@@ -12,24 +12,33 @@ autotests = false
 [[test]]
 name = "postgres"
 
+[[test]]
+name = "sql_writer"
+
+[features]
+default = ["tls"]
+tls = ["dep:rustls", "dep:rustls-native-certs", "dep:tokio-rustls"]
+
 [dependencies]
 anyhow.workspace = true
-async-stream.workspace = true
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 byteorder = "1"
 bytes = "1"
+fallible-iterator = "0.2"
 futures.workspace = true
 log.workspace = true
 postgres-protocol = "0"
-postgres-types = "0"
+postgres-types = { version = "0", features = ["with-time-0_3", "with-uuid-1"] }
 rust_decimal = { workspace = true, features = ["db-tokio-postgres"] }
-rustls.workspace = true
-rustls-native-certs = "0.8"
+rustls = { workspace = true, optional = true }
+rustls-native-certs = { version = "0.8", optional = true }
 tank-core.workspace = true
 time.workspace = true
 tokio.workspace = true
-tokio-postgres = { version = "0.7", features = ["with-time-0_3", "with-uuid-1"] }
-tokio-postgres-rustls = "0.14"
+tokio-rustls = { version = "0.26", optional = true }
+url.workspace = true
 uuid.workspace = true
+wtx.workspace = true
 
 [dev-dependencies]
 indoc.workspace = true

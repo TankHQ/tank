@@ -1,79 +1,75 @@
-use crate::{
-    PostgresConnection, PostgresDriver, PostgresPrepared, ValueWrap,
-    util::stream_postgres_row_to_tank_row,
-};
-use futures::{
-    future::{Either, TryFutureExt},
-    stream::{Stream, TryStreamExt},
-};
-use tank_core::{AsQuery, Error, Executor, Query, QueryResult, RawQuery, Result, Row, Transaction};
+use crate::{PostgresConnection, PostgresDriver, PostgresPrepared};
+use futures::stream::Stream;
+use std::future::Future;
+use tank_core::{AsQuery, Error, Executor, QueryResult, Result, Row, Transaction};
+use wtx::database::DbClient as _;
 
 /// Postgres transaction.
-pub struct PostgresTransaction<'c>(pub(crate) tokio_postgres::Transaction<'c>);
+///
+/// `wtx` has no dedicated transaction object, so this holds a mutable borrow of
+/// the connection and issues `BEGIN`, `COMMIT`, and `ROLLBACK` explicitly.
+pub struct PostgresTransaction<'c> {
+    pub(crate) connection: &'c mut PostgresConnection,
+}
 
 impl<'c> PostgresTransaction<'c> {
-    pub async fn new(client: &'c mut PostgresConnection) -> Result<Self> {
-        Ok(Self(
-            client
-                .client
-                .transaction()
-                .await
-                .inspect_err(|e| log::error!("{e:#}"))?,
-        ))
+    pub(crate) async fn new(connection: &'c mut PostgresConnection) -> Result<Self> {
+        connection
+            .client
+            .execute_ignored("BEGIN")
+            .await
+            .map_err(Error::new)
+            .inspect_err(|e| log::error!("{e:#}"))?;
+        Ok(Self { connection })
     }
 }
 
 impl<'c> Transaction<'c> for PostgresTransaction<'c> {
     fn commit(self) -> impl Future<Output = Result<()>> + Send {
-        self.0.commit().map_err(|e| {
-            let error = Error::new(e);
-            log::error!("{error:#}");
-            error
-        })
+        async move {
+            self.connection
+                .client
+                .execute_ignored("COMMIT")
+                .await
+                .map_err(Error::new)
+                .inspect_err(|e| log::error!("{e:#}"))
+        }
     }
 
     fn rollback(self) -> impl Future<Output = Result<()>> + Send {
-        self.0.rollback().map_err(|e| {
-            let error = Error::new(e);
-            log::error!("{error:#}");
-            error
-        })
+        async move {
+            self.connection
+                .client
+                .execute_ignored("ROLLBACK")
+                .await
+                .map_err(Error::new)
+                .inspect_err(|e| log::error!("{e:#}"))
+        }
     }
 }
 
 impl Executor for PostgresTransaction<'_> {
     type Driver = PostgresDriver;
 
-    async fn do_prepare(&mut self, sql: &str) -> Result<PostgresPrepared> {
-        Ok(PostgresPrepared::new(
-            self.0
-                .prepare(sql)
-                .await
-                .inspect_err(|e| log::error!("{e:#}"))?,
-        ))
+    fn accepts_multiple_statements(&self) -> bool {
+        false
     }
+
+    fn do_prepare(&mut self, sql: &str) -> impl Future<Output = Result<PostgresPrepared>> + Send {
+        self.connection.do_prepare(sql)
+    }
+
     fn run<'s>(
         &'s mut self,
         query: impl AsQuery<PostgresDriver> + 's,
     ) -> impl Stream<Item = Result<QueryResult<impl Row + 's>>> + Send {
-        let mut query = query.as_query(&self.driver());
-        stream_postgres_row_to_tank_row(async move || match query.as_mut() {
-            Query::Raw(RawQuery(sql)) => {
-                let stream = self
-                    .0
-                    .query_raw(sql.as_str(), Vec::<ValueWrap>::new())
-                    .await?;
-                Ok(Either::Left(stream))
-            }
-            Query::Prepared(prepared) => {
-                let params = prepared.take_params()?;
-                let portal = self
-                    .0
-                    .bind_raw(&prepared.statement, params.into_iter())
-                    .await?;
-                Ok(Either::Right(self.0.query_portal_raw(&portal, 0).await?))
-            }
-        })
-        .inspect_err(|e| log::error!("{e:#}"))
+        self.connection.run(query)
+    }
+
+    fn fetch<'s>(
+        &'s mut self,
+        query: impl AsQuery<PostgresDriver> + 's,
+    ) -> impl Stream<Item = Result<impl Row + 's>> + Send {
+        self.connection.fetch(query)
     }
 }

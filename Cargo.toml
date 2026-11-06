@@ -55,6 +55,7 @@ tokio = { version = "1", features = [
 ] }
 url = "2"
 uuid = "1"
+wtx = { version = "0.53", default-features = false, features = ["crypto-alr", "getrandom", "optimizations", "postgres", "std", "tokio", "uuid"] }
 
 [package]
 name = "tank"

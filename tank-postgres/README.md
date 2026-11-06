@@ -15,9 +15,9 @@ It maps Tank operations and queries to native Postgres commands. Use it with the
 📦 **Crate:** https://crates.io/crates/tank-postgres
 
 ## Features
-- Async connection and execution via [`tokio-postgres`](https://crates.io/crates/tokio-postgres)
-- TLS via [`rustls`](https://crates.io/crates/rustls) and [`tokio-postgres-rustls`](https://crates.io/crates/tokio-postgres-rustls), including client certificate authentication
-- Fast bulk inserts using the COPY binary protocol
+- Async connection and execution via [`wtx`](https://crates.io/crates/wtx)
+- TLS via [`rustls`](https://crates.io/crates/rustls) and [`tokio-rustls`](https://crates.io/crates/tokio-rustls), enabled by the default `tls` feature, including client certificate authentication
+- Borrowed row decoding and reusable prepared queries
 
 ## Install
 ```sh
