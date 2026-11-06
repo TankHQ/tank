@@ -58,6 +58,8 @@ const drivers = [
   { name: "MySQL", section: "mysql-mariadb" },
   { name: "MariaDB", section: "mysql-mariadb" },
   { name: "DuckDB", section: "duckdb" },
+  { name: "ClickHouse", section: "clickhouse" },
+  { name: "chDB", section: "chdb" },
   { name: "MongoDB", section: "mongodb" },
   { name: "ScyllaDB", section: "scylladb-cassandra" },
   { name: "Cassandra", section: "scylladb-cassandra" },
@@ -69,7 +71,7 @@ const drivers = [
 Welcome to the armored division, commander. **Tank (Table Abstraction & Navigation Kit)**: the Rust data layer. Define your entities once and issue the same explicit orders across SQL and NoSQL backends, from a local SQLite file to a Postgres cluster or a distributed ScyllaDB deployment.
 
 <dl class="home-stats">
-  <div><dt>10</dt><dd>Database backends</dd></div>
+  <div><dt>{{ drivers.length }}</dt><dd>Database backends</dd></div>
   <div><dt>1</dt><dd>Entity model</dd></div>
   <div><dt>0</dt><dd>Boilerplate</dd></div>
   <div><dt>100%</dt><dd>Async API</dd></div>
@@ -123,7 +125,7 @@ pub struct Operator {
 ###### 02 · Live Fire
 ## Every maneuver, one typed API
 
-Below are sample Rust operations and representative SQL or native query output for each backend. Each card defines its own entities and uses illustrative UUIDs. Bulk-insert SQL may represent a native ingestion path. Swipe through the deck to cycle maneuvers and inspect the live fire across backends.
+Below are sample Rust operations and representative SQL or native query output for selected backends. Each card defines its own entities and uses illustrative UUIDs. Bulk-insert SQL may represent a native ingestion path. Swipe through the deck to cycle maneuvers and inspect the live fire across backends.
 
 <SwipeDeck>
 
