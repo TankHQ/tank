@@ -26,6 +26,8 @@ All drivers live in separate crates behind `tank-core` traits and are validated 
 - [SQLite](https://crates.io/crates/tank-sqlite)
 - [MySQL / MariaDB](https://crates.io/crates/tank-mysql)
 - [DuckDB](https://crates.io/crates/tank-duckdb)
+- [ClickHouse](https://crates.io/crates/tank-clickhouse)
+- [chDB](https://crates.io/crates/tank-chdb)
 - [MongoDB](https://crates.io/crates/tank-mongodb)
 - [ScyllaDB / Cassandra](https://crates.io/crates/tank-scylladb)
 - [Valkey / Redis](https://crates.io/crates/tank-valkey)
