@@ -253,7 +253,7 @@ impl SqlFragmentWriter for ScyllaDBSqlWriter {
         self.write_identifier(context, out, &column.name(), true);
         out.push(' ');
         let len = out.len();
-        self.write_column_overridden_type(context, out, column, &column.column_type);
+        self.write_column_overridden_type(context, out, column, &column.type_override);
         let didnt_write_type = out.len() == len;
         if didnt_write_type {
             SqlCoreWriter::write_column_type(self, context, out, &column.value);

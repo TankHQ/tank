@@ -6,9 +6,9 @@ use std::{
 };
 use tank_core::{
     AnyQuery, BinaryOpType, Case, ColumnDef, Context, Dataset, Expression, Fragment,
-    GenericSqlWriter, Interval, IsTrue, PrimaryKeyType, Result, SqlCoreWriter,
-    SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, UpdateQuery,
-    Value, separated_by, write_escaped,
+    GenericSqlWriter, Interval, IsTrue, PrimaryKeyType, Result, SqlCoreWriter, SqlExpressionWriter,
+    SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, UpdateQuery, Value, separated_by,
+    write_escaped,
 };
 use time::{OffsetDateTime, PrimitiveDateTime};
 
@@ -383,7 +383,7 @@ impl SqlFragmentWriter for ClickHouseSqlWriter {
         out.push(' ');
 
         let len = out.len();
-        self.write_column_overridden_type(context, out, column, &column.column_type);
+        self.write_column_overridden_type(context, out, column, &column.type_override);
         let overridden = out.len() > len;
 
         if !overridden {

@@ -14,7 +14,6 @@ use chdb_rust::{
         },
         datatypes::{DataType, Field, Schema, TimeUnit},
     },
-    connection::Connection as RawConnection,
     insert_record_batch_direct,
 };
 use std::{
@@ -36,7 +35,7 @@ use tank_core::{
 /// Wrapper around an embedded chDB connection.
 #[derive(Debug)]
 pub struct ChDBConnection {
-    pub(crate) inner: RawConnection,
+    pub(crate) inner: chdb_rust::connection::Connection,
     pub(crate) labels: RowLabels,
 }
 
@@ -46,7 +45,7 @@ impl ChDBConnection {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
     fn arrow_field(column: &ColumnDef) -> Option<Field> {
-        if !column.column_type.is_empty() {
+        if !column.type_override.is_empty() {
             return None;
         }
         let nullable = column.nullable && column.primary_key == PrimaryKeyType::None;
@@ -372,7 +371,7 @@ impl Connection for ChDBConnection {
         if let Some(path) = path.as_deref() {
             args.push(path);
         }
-        let inner = RawConnection::open(&args)
+        let inner = chdb_rust::connection::Connection::open(&args)
             .map_err(Error::new)
             .with_context(make_context)?;
         Ok(Self {

@@ -99,7 +99,7 @@ pub struct ColumnDef {
     /// Column identity.
     pub column_ref: ColumnRef,
     /// Explicit SQL types.
-    pub column_type: BTreeMap<&'static str, &'static str>,
+    pub type_override: BTreeMap<&'static str, &'static str>,
     /// Type descriptor.
     pub value: ValueOwned,
     /// Is nullable.
