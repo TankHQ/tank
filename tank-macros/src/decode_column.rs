@@ -18,7 +18,7 @@ pub(crate) struct ColumnMetadata {
     pub(crate) ignored: bool,
     pub(crate) ty: Type,
     pub(crate) name: String,
-    pub(crate) column_type: BTreeMap<String, String>,
+    pub(crate) type_override: BTreeMap<String, String>,
     pub(crate) conversion_type: Option<Type>,
     pub(crate) value: ValueOwned,
     pub(crate) nullable: bool,
@@ -38,7 +38,7 @@ impl Debug for ColumnMetadata {
             .field("ident", &self.ident)
             .field("ty", &"..")
             .field("name", &self.name)
-            .field("column_type", &self.column_type)
+            .field("type_override", &self.type_override)
             .field(
                 "conversion_type",
                 &self.conversion_type.to_token_stream().to_string(),
@@ -139,7 +139,7 @@ pub fn decode_column(field: &Field) -> ColumnMetadata {
         ignored: false,
         ty: field.ty.clone(),
         name,
-        column_type: Default::default(),
+        type_override: Default::default(),
         conversion_type: Default::default(),
         value: ValueOwned::Null,
         nullable: false,
@@ -173,10 +173,10 @@ pub fn decode_column(field: &Field) -> ColumnMetadata {
                         panic!("Cannot parse `name`, example: `#[tank(name = \"my_column\")]`");
                     };
                     metadata.name = v.value();
-                } else if name == "column_type" {
-                    let column_type = parse2::<TypeEntries>(value.clone())
-                        .expect("Cannot parse `column_type`, example: `#[tank(column_type = (postgres = \"TEXT\", mysql = \"VARCHAR(255)\")]`");
-                    metadata.column_type = column_type.types;
+                } else if name == "type_override" {
+                    let type_override = parse2::<TypeEntries>(value.clone())
+                        .expect("Cannot parse `type_override`, example: `#[tank(type_override = (postgres = \"TEXT\", mysql = \"VARCHAR(255)\"))]`");
+                    metadata.type_override = type_override.types;
                 } else if name == "conversion_type" {
                     metadata.conversion_type = parse2::<Type>(value.clone())
                         .expect("Cannot parse `conversion_type`, example: `#[tank(conversion_type = crate::TypeWrap)]`")

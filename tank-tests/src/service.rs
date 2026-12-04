@@ -2,7 +2,7 @@
 use crate::silent_logs;
 use std::sync::LazyLock;
 use tank::{
-    AsValue, Entity, Error, Executor, Result, Sql, Value, ValueOwned, anyhow, cols, expr,
+    Entity, Executor, Result, Sql, cols, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use tokio::sync::Mutex;
@@ -17,35 +17,35 @@ pub struct HostPort {
     pub port: u16,
 }
 
-impl AsValue for HostPort {
-    fn as_empty_value() -> ValueOwned {
-        Value::Varchar(None)
+impl tank::AsValue for HostPort {
+    fn as_empty_value() -> tank::ValueOwned {
+        tank::Value::Varchar(None)
     }
 
-    fn as_value<'a>(self) -> Value<'a>
+    fn as_value<'a>(self) -> tank::Value<'a>
     where
         Self: 'a,
     {
-        Value::Varchar(Some(format!("{}:{}", self.host, self.port).into()))
+        tank::Value::Varchar(Some(format!("{}:{}", self.host, self.port).into()))
     }
 
-    fn decode_value(value: impl AsValue) -> Result<Self>
+    fn decode_value(value: impl tank::AsValue) -> tank::Result<Self>
     where
         Self: Sized,
     {
         // Always call try_as before checking the received value
-        match value.as_value().try_as(&Value::Varchar(None)) {
-            Ok(Value::Varchar(Some(v))) => {
-                let context = || anyhow!("Failed to parse HostPort from value `{v}`");
+        match value.as_value().try_as(&tank::Value::Varchar(None)) {
+            Ok(tank::Value::Varchar(Some(v))) => {
+                let context = || tank::anyhow!("Failed to parse HostPort from value `{v}`");
                 let (host, port) = v.split_once(':').ok_or_else(context)?;
                 Ok(Self {
                     host: host.to_string(),
                     port: port
                         .parse::<u16>()
-                        .map_err(|e| Error::new(e).context(context()))?,
+                        .map_err(|e| tank::Error::new(e).context(context()))?,
                 })
             }
-            _ => Err(anyhow!(
+            _ => Err(tank::anyhow!(
                 "Could not convert value into HostPort (expected Value::Varchar)",
             )),
         }

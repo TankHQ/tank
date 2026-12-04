@@ -76,7 +76,7 @@ Callers emitting complete statements only need `SqlWriter` in scope, which requi
 Override only differences from the generic fallback:
 - Identifier quoting style
 - Column type mapping
-- `column_type` overrides via `write_column_overridden_type`, keyed by the driver name (`postgres`, `sqlite`, `mysql`, `mariadb`, `duckdb`, `scylladb`, `cassandra`)
+- `type_override` via `write_column_overridden_type`, keyed by the driver name (`postgres`, `sqlite`, `mysql`, `mariadb`, `duckdb`, `scylladb`, `cassandra`)
 - Literal escaping quirks (BLOB, INTERVAL, UUID, INET, arrays)
 - Parameter placeholder (override `write_question_mark`) if not `?`
 - Schema operations (override as no-ops if the engine lacks schemas, as SQLite does)

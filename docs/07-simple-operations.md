@@ -24,7 +24,7 @@ The SQL below uses PostgreSQL syntax. Other drivers choose their own column type
 ```rust [Rust]
 use std::pin::pin;
 use tank::{
-    AnyQuery, Driver, Entity, QueryResult, RowsAffected, Sql, SqlWriter, anyhow, expr,
+    Driver, Entity, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use time::{Date, OffsetDateTime, macros::date};

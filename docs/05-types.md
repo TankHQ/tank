@@ -77,7 +77,7 @@ Driver-specific limits:
 - `Array(T)` and `Map(K,V)` describe SQL rendering, not general collection round-trip or parameter-binding support. Inferred arrays, lists, and maps are not nullable at the column level, even inside `Option`. Both drivers exclude these collection cases from the shared integration suite.
 - chDB decodes JSON nulls as `Value::Null`, strings as `Value::Varchar`, and other JSON values as `Value::Json`; entity decoding then uses `AsValue` conversions. Unlike the native ClickHouse driver, chDB's shared suite does not cover full-range large integers or nonfinite floats.
 
-Nullable non-key scalar fields are rendered as `Nullable(T)`. Both drivers use the `clickhouse` override key, including when the driver is chDB: `#[tank(column_type = (clickhouse = "Nullable(String)"))]`. Overrides are emitted verbatim, without automatic nullability wrapping. See [table and constraint semantics](04-capabilities.md#generated-tables-and-save).
+Nullable non-key scalar fields are rendered as `Nullable(T)`. Both drivers use the `clickhouse` override key, including when the driver is chDB: `#[tank(type_override = (clickhouse = "Nullable(String)"))]`. Overrides are emitted verbatim, without automatic nullability wrapping. See [table and constraint semantics](04-capabilities.md#generated-tables-and-save).
 
 ## Wrapper Types
 Built-in wrappers usable directly in entities infer the SQL type from the inner type. Persisted fields must also be cloneable:
@@ -97,16 +97,12 @@ To handle custom types, implement [`tank::AsValue`](https://docs.rs/tank/latest/
 ### Example: Custom Struct
 Here’s a `host:port` example that encodes a network address as a string that must be stored in a single column:
 
-```rust
-use tank::{AsValue, Error, Result, Value, ValueOwned, anyhow};
-
-<!--@include: @/../tank-tests/src/service.rs#host-port-->
-```
+<<< @/../tank-tests/src/service.rs#host-port
 
 ### Example: Conversion Type
 When the custom type lives outside your crate or when you want to change the serialization logic for known types, you can use a conversion wrapper type that implements `AsValue`.
 
-For recognized field types, changing the stored representation may also require a matching `column_type` override. One `AsValue` implementation handles both `MethodWrap` and `MethodWrap::<Option<Method>>`. `TryFrom` rejects SQL `NULL` for required methods, while optional methods preserve it as `None`. The example uses `http::Method`, also re-exported as `reqwest::Method`.
+For recognized field types, changing the stored representation may also require a matching `type_override`. One `AsValue` implementation handles both `MethodWrap` and `MethodWrap::<Option<Method>>`. `TryFrom` rejects SQL `NULL` for required methods, while optional methods preserve it as `None`. The example uses `http::Method`, also re-exported as `reqwest::Method`.
 
 <<< @/../tests/conversion_type.rs#method-conversion
 

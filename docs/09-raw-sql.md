@@ -21,19 +21,54 @@ Example building 9 statements (3 *CREATE TABLE*, 3 *INSERT INTO* and 3 *SELECT*)
 use tank::{AnyQuery, Driver, Entity, Sql, SqlWriter, stream::TryStreamExt};
 
 #[derive(Entity)]
-struct One { a1: u32, string: String, c1: u64 }
+struct One {
+    a1: u32,
+    string: String,
+    c1: u64,
+}
 #[derive(Entity)]
-struct Two { a2: u32, string: String }
+struct Two {
+    a2: u32,
+    string: String,
+}
 #[derive(Entity)]
-struct Three { string: String }
+struct Three {
+    string: String,
+}
 
 let writer = executor.driver().sql_writer();
 let mut query = AnyQuery::default();
 writer.write_create_table(&mut query, One::table(), true);
 writer.write_create_table(&mut query, Two::table(), true);
 writer.write_create_table(&mut query, Three::table(), true);
-writer.write_insert(&mut query, Sql().insert_into(Two::table()).values(&[Two { a2: 21, string: "aaa".into() }, Two { a2: 22, string: "bbb".into() }, Two { a2: 23, string: "eee".into() }]));
-writer.write_insert(&mut query, Sql().insert_into(Three::table()).values(&[Three { string: "ddd".into() }, Three { string: "ccc".into() }]));
+writer.write_insert(
+    &mut query,
+    Sql().insert_into(Two::table()).values(&[
+        Two {
+            a2: 21,
+            string: "aaa".into(),
+        },
+        Two {
+            a2: 22,
+            string: "bbb".into(),
+        },
+        Two {
+            a2: 23,
+            string: "eee".into(),
+        },
+    ]),
+);
+writer.write_insert(
+    &mut query,
+    Sql().insert_into(Three::table()).values(&[
+        Three {
+            string: "ddd".into(),
+        },
+        Three {
+            string: "ccc".into(),
+        },
+    ]),
+);
 writer.write_select(
     &mut query,
     Sql()
@@ -41,7 +76,14 @@ writer.write_select(
         .from(Three::table())
         .where_expr(true),
 );
-writer.write_insert(&mut query, Sql().insert_into(One::table()).values(&[One { a1: 11, string: "zzz".into(), c1: 512 }]));
+writer.write_insert(
+    &mut query,
+    Sql().insert_into(One::table()).values(&[One {
+        a1: 11,
+        string: "zzz".into(),
+        c1: 512,
+    }]),
+);
 writer.write_select(
     &mut query,
     Sql()
@@ -63,10 +105,9 @@ let results = executor.run(query).try_collect::<Vec<_>>().await?;
 ### Mixed Results
 A statement can yield `Affected` or one or more `Row` values; an empty SELECT can yield no items. Collect and filter as needed:
 ```rust
-use tank::QueryResult;
 let rows = results
     .into_iter()
-    .filter_map(|r| match r { QueryResult::Row(row) => Some(row), _ => None })
+    .filter_map(|r| match r { tank::QueryResult::Row(row) => Some(row), _ => None })
     .collect::<Vec<_>>();
 ```
 

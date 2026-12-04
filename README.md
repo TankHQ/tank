@@ -70,9 +70,8 @@ cargo add tank-duckdb
 3) Define unit schematics
 ```rust
 use std::borrow::Cow;
-use tank::{Entity, Result};
 
-#[derive(Entity)]
+#[derive(tank::Entity)]
 #[tank(schema = "army")]
 pub struct Tank {
     #[tank(primary_key)]
@@ -90,10 +89,10 @@ pub struct Tank {
 4) Fire a query
 ```rust
 use std::collections::HashSet;
-use tank::{ConnectionPool, Driver, PoolConfig, expr, stream::TryStreamExt};
+use tank::{ConnectionPool, Driver, Entity, PoolConfig, expr, stream::TryStreamExt};
 use tank_duckdb::DuckDBDriver;
 
-async fn data() -> Result<()> {
+async fn data() -> tank::Result<()> {
     let driver = DuckDBDriver::new();
     let pool = driver
         .connect_pool(
@@ -187,7 +186,7 @@ async fn data() -> Result<()> {
 }
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> tank::Result<()> {
     data().await
 }
 ```

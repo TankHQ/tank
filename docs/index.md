@@ -95,10 +95,9 @@ Field operations shouldn't require filling out forms in triplicate. Rig a plain 
 
 ```rust [schema.rs]
 use std::collections::HashMap;
-use tank::Entity;
 use uuid::Uuid;
 
-#[derive(Entity)]
+#[derive(tank::Entity)]
 #[tank(schema = "army", name = "deployments")]
 pub struct Deployment {
     #[tank(primary_key)]
@@ -112,7 +111,7 @@ pub struct Deployment {
     pub transient_cache: HashMap<String, String>,
 }
 
-#[derive(Entity)]
+#[derive(tank::Entity)]
 #[tank(schema = "army", name = "operators")]
 pub struct Operator {
     #[tank(primary_key)]

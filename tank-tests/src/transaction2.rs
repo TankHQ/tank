@@ -13,7 +13,7 @@ struct Account {
     balance: FixedDecimal<12, 2>,
     active: bool,
     metadata: Option<String>,
-    #[tank(column_type = (sqlite = "BLOB"))]
+    #[tank(type_override = (sqlite = "BLOB"))]
     payload: Option<Box<[u8]>>,
 }
 

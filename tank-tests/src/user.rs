@@ -20,9 +20,9 @@ static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 pub struct UserProfile {
     #[tank(name = "user_id")]
     pub id: Uuid,
-    #[tank(unique, column_type = (mysql = "VARCHAR(128)"))]
+    #[tank(unique, type_override = (mysql = "VARCHAR(128)"))]
     pub username: String,
-    #[tank(unique, column_type = (mysql = "VARCHAR(128)"))]
+    #[tank(unique, type_override = (mysql = "VARCHAR(128)"))]
     pub email: String,
     pub full_name: Option<String>,
     #[tank(default = 0)]

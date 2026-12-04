@@ -45,10 +45,10 @@ The helpers below take a caller-owned driver and return opaque pools without box
 Postgres is your heavy artillery: powerful, networked, built for sustained campaigns with multiple units coordinating strikes.
 
 ```rust
-use tank::{ConnectionPool, Driver, PoolConfig, Result};
+use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_postgres::PostgresDriver;
 
-async fn establish_postgres_connection(driver: &PostgresDriver) -> Result<impl ConnectionPool<PostgresDriver>> {
+async fn establish_postgres_connection(driver: &PostgresDriver) -> tank::Result<impl ConnectionPool<PostgresDriver>> {
     let pool = driver
         .connect_pool(
             "postgres://tank-user:armored@127.0.0.1:5432/military?sslmode=require&sslrootcert=ROOT_PATH&sslcert=CERT_PATH&sslkey=KEY_PATH",
@@ -75,10 +75,10 @@ Parameters:
 SQLite is the lone wolf operative, deep behind enemy lines: lightweight, reliable, zero configuration. Deploy anywhere, anytime.
 
 ```rust
-use tank::{ConnectionPool, Driver, PoolConfig, Result};
+use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_sqlite::SQLiteDriver;
 
-async fn establish_sqlite_connection(driver: &SQLiteDriver) -> Result<impl ConnectionPool<SQLiteDriver>> {
+async fn establish_sqlite_connection(driver: &SQLiteDriver) -> tank::Result<impl ConnectionPool<SQLiteDriver>> {
     let pool = driver
         .connect_pool(
             "sqlite://database.sqlite?mode=rwc",
@@ -108,10 +108,10 @@ Additional URL parameters are passed directly to the SQLite API. See the full li
 MySQL is the battle-hardened workhorse of the digital front: widely deployed, solid transactional engine, broad tooling ecosystem.
 
 ```rust
-use tank::{ConnectionPool, Driver, PoolConfig, Result};
+use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_mysql::MySQLDriver;
 
-async fn establish_mysql_connection(driver: &MySQLDriver) -> Result<impl ConnectionPool<MySQLDriver>> {
+async fn establish_mysql_connection(driver: &MySQLDriver) -> tank::Result<impl ConnectionPool<MySQLDriver>> {
     let pool = driver
         .connect_pool(
             "mysql://tank-mysql-user@localhost:3306/operations_db?require_ssl=true&ssl_ca=/home/user/Git/tank/tank-mysql/tests/assets/ca.pem&ssl_cert=/home/user/Git/tank/tank-mysql/tests/assets/client-cert.pem&ssl_key=/home/user/Git/tank/tank-mysql/tests/assets/client-key.pem",
@@ -141,15 +141,14 @@ Additional URL parameters are passed directly to the mysql_async API. See the fu
 DuckDB is your embedded artillery piece: fast, local, and always ready. Perfect for rapid deployment scenarios and testing under fire.
 
 ```rust
-use tank::{ConnectionPool, Driver, PoolConfig, Result};
+use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_duckdb::DuckDBDriver;
 
-async fn establish_duckdb_connection(driver: &DuckDBDriver) -> Result<impl ConnectionPool<DuckDBDriver>> {
+async fn establish_duckdb_connection(
+    driver: &DuckDBDriver,
+) -> tank::Result<impl ConnectionPool<DuckDBDriver>> {
     let pool = driver
-        .connect_pool(
-            "duckdb://database.duckdb?mode=rw",
-            PoolConfig::new(),
-        )
+        .connect_pool("duckdb://database.duckdb?mode=rw", PoolConfig::new())
         .await?;
     Ok(pool)
 }
@@ -171,10 +170,12 @@ The `mode` parameter provides a common syntax for specifying connection access, 
 ClickHouse is your long-range artillery battery: columnar, massively parallel, built to flatten mountains of data into a single decisive figure.
 
 ```rust
-use tank::{ConnectionPool, Driver, PoolConfig, Result};
+use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_clickhouse::ClickHouseDriver;
 
-async fn establish_clickhouse_connection(driver: &ClickHouseDriver) -> Result<impl ConnectionPool<ClickHouseDriver>> {
+async fn establish_clickhouse_connection(
+    driver: &ClickHouseDriver,
+) -> tank::Result<impl ConnectionPool<ClickHouseDriver>> {
     let pool = driver
         .connect_pool(
             "clickhouse://default@127.0.0.1:9000/default",
@@ -201,13 +202,13 @@ The only supported query parameter is `tcp_nodelay`: it defaults to `true` and a
 chDB is mobile artillery: long-range firepower embedded in your own line, no emplacement, no supply line.
 
 ```rust
-use tank::{ConnectionPool, Driver, PoolConfig, Result};
+use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_chdb::ChDBDriver;
 
-async fn establish_chdb_connection(driver: &ChDBDriver) -> Result<impl ConnectionPool<ChDBDriver>> {
-    let pool = driver
-        .connect_pool("chdb://", PoolConfig::new())
-        .await?;
+async fn establish_chdb_connection(
+    driver: &ChDBDriver,
+) -> tank::Result<impl ConnectionPool<ChDBDriver>> {
+    let pool = driver.connect_pool("chdb://", PoolConfig::new()).await?;
     Ok(pool)
 }
 ```
@@ -231,10 +232,12 @@ See [ClickHouse/chDB capabilities](04-capabilities.md#clickhouse-and-chdb), [typ
 MongoDB is your guerrilla special forces unit operating in the "fog of war", gathering intel in whatever format it arrives.
 
 ```rust
-use tank::{ConnectionPool, Driver, PoolConfig, Result};
+use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_mongodb::MongoDBDriver;
 
-async fn establish_mongodb_connection(driver: &MongoDBDriver) -> Result<impl ConnectionPool<MongoDBDriver>> {
+async fn establish_mongodb_connection(
+    driver: &MongoDBDriver,
+) -> tank::Result<impl ConnectionPool<MongoDBDriver>> {
     let pool = driver
         .connect_pool(
             "mongodb://tank-user:armored@127.0.0.1:27017/military?directConnection=true&authSource=admin&tls=true&tlsCAFile=/home/user/Git/tank/tank-mongodb/tests/assets/ca.pem&tlsCertificateKeyFile=/home/user/Git/tank/tank-mongodb/tests/assets/client.pem",
@@ -254,10 +257,12 @@ The database name is required in the URL path. Tank returns an error if it is mi
 Valkey is your in-memory supply depot for caches, sessions, queues, rate limits, and hot-path counters. This driver speaks both Valkey and Redis.
 
 ```rust
-use tank::{ConnectionPool, Driver, PoolConfig, Result};
+use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_valkey::ValkeyDriver;
 
-async fn establish_valkey_connection(driver: &ValkeyDriver) -> Result<impl ConnectionPool<ValkeyDriver>> {
+async fn establish_valkey_connection(
+    driver: &ValkeyDriver,
+) -> tank::Result<impl ConnectionPool<ValkeyDriver>> {
     let pool = driver
         .connect_pool(
             "valkeys://valkey-commander:supreme@127.0.0.1:32823/0?sslrootcert=/home/user/Git/tank/tank-valkey/tests/assets/ca.pem&sslcert=/home/user/Git/tank/tank-valkey/tests/assets/client-cert.pem&sslkey=/home/user/Git/tank/tank-valkey/tests/assets/client-key.pem",
@@ -287,10 +292,12 @@ Both the certificate and the private key are required together when either is gi
 ScyllaDB is the rapid-response strike force: distributed, built to swarm data with relentless, low-latency fire.
 
 ```rust
-use tank::{ConnectionPool, Driver, PoolConfig, Result};
+use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_scylladb::ScyllaDBDriver;
 
-async fn establish_scylla_connection(driver: &ScyllaDBDriver) -> Result<impl ConnectionPool<ScyllaDBDriver>> {
+async fn establish_scylla_connection(
+    driver: &ScyllaDBDriver,
+) -> tank::Result<impl ConnectionPool<ScyllaDBDriver>> {
     let pool = driver
         .connect_pool(
             "scylladb://localhost:9142/scylla_keyspace?ssl_ca=/home/user/Git/tank/tank-scylladb/tests/assets/ca.pem&ssl_cert=/home/user/Git/tank/tank-scylladb/tests/assets/client-cert.pem&ssl_key=/home/user/Git/tank/tank-scylladb/tests/assets/client-key.pem",
@@ -339,7 +346,7 @@ Parameters:
 The parameters are used to create an object of type [`SessionBuilder`](https://docs.rs/scylla/latest/scylla/client/session_builder/type.SessionBuilder.html). Please check the Scylla documentation for more detailed information.
 
 > [!NOTE]
-> **Cassandra support**: both `scylladb://` and `cassandra://` URLs are accepted. On connect the driver inspects the cluster metadata and switches to the Cassandra dialect when it reaches an Apache Cassandra node, which changes the `column_type` override key and the batch-size setting it reads from the server.
+> **Cassandra support**: both `scylladb://` and `cassandra://` URLs are accepted. On connect the driver inspects the cluster metadata and switches to the Cassandra dialect when it reaches an Apache Cassandra node, which changes the `type_override` key and the batch-size setting it reads from the server.
 
 ## Dynamic Pool
 
@@ -348,7 +355,7 @@ The parameters are used to create an object of type [`SessionBuilder`](https://d
 Use [`into_box()`](https://docs.rs/tank/latest/tank/trait.ConnectionPool.html#tymethod.into_box) or [`into_arc()`](https://docs.rs/tank/latest/tank/trait.ConnectionPool.html#tymethod.into_arc) to type-erase the pool into a `Box<dyn ConnectionPool<D>>` or `Arc<dyn ConnectionPool<D>>` respectively. Both can be stored in struct fields. Use `Arc` for a clonable shared handle:
 
 ```rust
-use tank::{ConnectionPool, Driver, PoolConfig, Result};
+use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_postgres::PostgresDriver;
 
 type DBType = PostgresDriver;
@@ -357,7 +364,7 @@ struct AppState {
 }
 
 impl AppState {
-    async fn new(db_url: &'static str) -> Result<Self> {
+    async fn new(db_url: &'static str) -> tank::Result<Self> {
         let pool = DBType::new()
             .connect_pool(db_url, PoolConfig::new())
             .await?
@@ -370,7 +377,7 @@ impl AppState {
 The boxed pool is used identically to the concrete pool. Call `.get().await?` to borrow a connection, and all query operations work as usual:
 
 ```rust
-async fn run(state: &AppState) -> Result<()> {
+async fn run(state: &AppState) -> tank::Result<()> {
     let mut connection = state.db_connection.get().await?;
     Tank::create_table(&mut connection, true, true).await?;
     Ok(())

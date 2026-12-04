@@ -26,7 +26,7 @@ pub struct Author {
 pub struct Book {
     #[cfg(not(feature = "disable-arrays"))]
     pub isbn: [u8; 13],
-    #[tank(column_type = (mysql = "VARCHAR(255)"))]
+    #[tank(type_override = (mysql = "VARCHAR(255)"))]
     pub title: String,
     /// Main author
     #[tank(references = Author::id)]
