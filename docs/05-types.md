@@ -72,11 +72,11 @@ Driver-specific limits:
 
 ### ClickHouse and chDB
 - Blobs are stored as uppercase hexadecimal text in a `String` column, not raw binary. Converting back to a Rust blob hex-decodes the string; arbitrary externally populated binary strings are not guaranteed to round-trip.
-- Times are formatted strings. Durations/intervals are strings containing total nanoseconds followed by `ns`; calendar month components are flattened, not preserved as calendar arithmetic. Offset timestamps are normalized to UTC, losing the original offset.
-- The default `Date` column has a narrower range than Rust dates; the shared tests use 1970-01-01 through 2149-06-06 rather than historical or very large dates. `DateTime64(9,'UTC')` also has backend range limits.
-- Decimal decoding is limited by `rust_decimal::Decimal`; `Decimal(38,...)` does not imply arbitrary 38-digit Rust values. For fractional prepared parameters, use an appropriately sized `FixedDecimal<W,S>`: precision is not inferred for plain fractional `Decimal` bindings.
+- Times are formatted strings. Durations/intervals are strings containing total nanoseconds followed by `ns`. Calendar month components are flattened, not preserved as calendar arithmetic. Offset timestamps are normalized to UTC, losing the original offset.
+- The default `Date` column has a narrower range than Rust dates. Shared tests use 1970-01-01 through 2149-06-06 rather than historical or very large dates. `DateTime64(9,'UTC')` also has backend range limits.
+- Decimal decoding is limited by `rust_decimal::Decimal`. `Decimal(38,...)` does not imply arbitrary 38-digit Rust values. For fractional prepared parameters, use an appropriately sized `FixedDecimal<W,S>`: precision is not inferred for plain fractional `Decimal` bindings.
 - `Array(T)` and `Map(K,V)` describe SQL rendering, not general collection round-trip or parameter-binding support. Inferred arrays, lists, and maps are not nullable at the column level, even inside `Option`. Both drivers exclude these collection cases from the shared integration suite.
-- chDB decodes JSON nulls as `Value::Null`, strings as `Value::Varchar`, and other JSON values as `Value::Json`; entity decoding then uses `AsValue` conversions. Unlike the native ClickHouse driver, chDB's shared suite does not cover full-range large integers or nonfinite floats.
+- chDB decodes JSON nulls as `Value::Null`, strings as `Value::Varchar`, and other JSON values as `Value::Json`. Entity decoding then uses `AsValue` conversions. Unlike the native ClickHouse driver, chDB's shared suite does not cover full-range large integers or nonfinite floats.
 
 Nullable non-key scalar fields are rendered as `Nullable(T)`. Both drivers use the `clickhouse` override key, including when the driver is chDB: `#[tank(type_override = (clickhouse = "Nullable(String)"))]`. Overrides are emitted verbatim, without automatic nullability wrapping. See [table and constraint semantics](04-capabilities.md#generated-tables-and-save).
 
