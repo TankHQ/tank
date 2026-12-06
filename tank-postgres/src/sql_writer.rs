@@ -255,6 +255,9 @@ impl SqlExpressionWriter for PostgresSqlWriter {
         args: &[&dyn Expression],
     ) {
         match function {
+            s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
+                out.push_str("CAST(CURRENT_TIMESTAMP AT TIME ZONE 'UTC' AS DATE)");
+            }
             s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
                 out.push_str("CAST(EXTRACT(EPOCH FROM NOW()) * 1000 AS BIGINT)");
             }

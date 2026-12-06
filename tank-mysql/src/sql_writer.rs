@@ -454,6 +454,12 @@ impl SqlExpressionWriter for MySQLSqlWriter {
         args: &[&dyn Expression],
     ) {
         match function {
+            s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
+                out.push_str("UTC_DATE()");
+            }
+            s if s.eq_ignore_ascii_case("current_timestamp") && args.is_empty() => {
+                out.push_str("UTC_TIMESTAMP()");
+            }
             s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
                 out.push_str("CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED)");
             }

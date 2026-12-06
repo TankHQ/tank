@@ -138,6 +138,9 @@ impl SqlExpressionWriter for DuckDBSqlWriter {
         args: &[&dyn Expression],
     ) {
         match function {
+            s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
+                out.push_str("CAST(current_timestamp AT TIME ZONE 'UTC' AS DATE)");
+            }
             s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
                 out.push_str("epoch_ms(current_timestamp)");
             }

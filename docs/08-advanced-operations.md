@@ -118,6 +118,8 @@ Only the functions below are accepted by the query builder. Names are matched ca
 > [!NOTE]
 > `LOG` is the natural logarithm (base e) and `LOG10` is base 10 across all drivers.
 >
+> `CURRENT_TIMESTAMP()`, `CURRENT_DATE()`, and `CURRENT_TIMESTAMP_MS()` return UTC values across all drivers.
+>
 > SQLite requires compile-time `SQLITE_ENABLE_MATH_FUNCTIONS` for the extended math functions, which is omitted from the bundled build. To link your own SQLite build instead, add `tank-sqlite` with `default-features = false` in `Cargo.toml`.
 
 > [!NOTE]

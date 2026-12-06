@@ -365,11 +365,11 @@ impl SqlExpressionWriter for ClickHouseSqlWriter {
         let flipped;
         let (function, args) = match function {
             s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
-                out.push_str("today()");
+                out.push_str("toDate(now('UTC'))");
                 return;
             }
             s if s.eq_ignore_ascii_case("current_timestamp") && args.is_empty() => {
-                out.push_str("now64()");
+                out.push_str("now64(6, 'UTC')");
                 return;
             }
             s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
