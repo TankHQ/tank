@@ -71,7 +71,7 @@ Driver-specific limits:
 - Prepared parameters have additional restrictions: MySQL collections and DuckDB arrays/lists/maps are not supported. Valkey blob round trips are not supported reliably, despite Redis strings being binary-safe.
 
 ### ClickHouse and chDB
-- Blobs are stored as uppercase hexadecimal text in a `String` column, not raw binary. Converting back to a Rust blob hex-decodes the string; arbitrary externally populated binary strings are not guaranteed to round-trip.
+- Blobs are stored as uppercase hexadecimal text in a `String` column, not raw binary. Converting back to a Rust blob hex-decodes the string. Arbitrary externally populated binary strings are not guaranteed to round-trip.
 - Times are formatted strings. Durations/intervals are strings containing total nanoseconds followed by `ns`. Calendar month components are flattened, not preserved as calendar arithmetic. Offset timestamps are normalized to UTC, losing the original offset.
 - The default `Date` column has a narrower range than Rust dates. Shared tests use 1970-01-01 through 2149-06-06 rather than historical or very large dates. `DateTime64(9,'UTC')` also has backend range limits.
 - Decimal decoding is limited by `rust_decimal::Decimal`. `Decimal(38,...)` does not imply arbitrary 38-digit Rust values. For fractional prepared parameters, use an appropriately sized `FixedDecimal<W,S>`: precision is not inferred for plain fractional `Decimal` bindings.
@@ -82,7 +82,7 @@ Nullable non-key scalar fields are rendered as `Nullable(T)`. Both drivers use t
 
 ## Wrapper Types
 Built-in wrappers usable directly in entities infer the SQL type from the inner type. Persisted fields must also be cloneable:
-- `Option<T>`: Nullable column where supported. See the ClickHouse/chDB collection and primary-key exceptions above.
+- `Option<T>`: Nullable column where supported.
 - `Cow<'static, str>`
 - `Box<T>`
 - `Cell<T>`
