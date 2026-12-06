@@ -89,15 +89,10 @@ mod tests {
                 .await
                 .unwrap();
         {
-            let mut query = AnyQuery::default();
-            Sql()
-                .select(cols!(CAST(if range == 1000000 {
-                    "invalid"
-                } else {
-                    range as String
-                } as i64)))
-                .from(expr!(range(1000010)))
-                .write_into(&DRIVER.sql_writer(), &mut query);
+            let mut query = AnyQuery::new(
+                "SELECT CAST(CASE WHEN range = 1000000 THEN 'invalid' ELSE CAST(range AS TEXT) END AS BIGINT) FROM range(1000010);\n"
+                    .into(),
+            );
             Sql()
                 .create_table(MustNotRun::table())
                 .write_into(&DRIVER.sql_writer(), &mut query);
@@ -230,19 +225,7 @@ mod tests {
             DuckDBConnection::connect(&DuckDBDriver::new(), "duckdb://:memory:?threads=1".into())
                 .await
                 .unwrap();
-        let mut query = AnyQuery::default();
-        Sql()
-            .select(cols!(CAST(if range == 1000000 {
-                "invalid"
-            } else {
-                CAST(range as String)
-            } as i64)))
-            .from(expr!(range(1000010)))
-            .write_into(&DRIVER.sql_writer(), &mut query);
-        Sql()
-            .select(cols!(42))
-            .from(expr!(range(1)))
-            .write_into(&DRIVER.sql_writer(), &mut query);
+        let query = "SELECT CAST(CASE WHEN range = 1000000 THEN 'invalid' ELSE CAST(range AS TEXT) END AS BIGINT) FROM range(1000010);\nSELECT 42 FROM range(1);";
         assert!(connection.execute(query).await.is_err());
         assert_eq!(
             connection

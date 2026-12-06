@@ -14,6 +14,7 @@ mod custom;
 mod decimals;
 mod enums;
 mod fixtures;
+mod functions;
 mod identifiers;
 mod insane;
 mod insert_builder;
@@ -21,6 +22,7 @@ mod interval;
 mod json_blob;
 mod keywords;
 mod kv_storage;
+mod lambda;
 mod limits;
 mod math;
 mod metrics;
@@ -62,6 +64,7 @@ pub use custom::*;
 pub use decimals::*;
 pub use enums::*;
 pub use fixtures::*;
+pub use functions::*;
 pub use identifiers::*;
 pub use insane::*;
 pub use insert_builder::*;
@@ -69,6 +72,7 @@ pub use interval::*;
 pub use json_blob::*;
 pub use keywords::*;
 pub use kv_storage::*;
+pub use lambda::*;
 pub use limits::*;
 use log::LevelFilter;
 pub use math::*;
@@ -233,6 +237,9 @@ pub async fn execute_tests<D: Driver + 'static>(pool: &mut impl ConnectionPool<D
         boxed(times),
         #[cfg(not(feature = "disable-case"))]
         boxed(case),
+        #[cfg(not(feature = "disable-lambda"))]
+        boxed(lambda),
+        boxed(functions),
         boxed(math),
         boxed(metrics),
         boxed(other_types),

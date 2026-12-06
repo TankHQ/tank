@@ -42,6 +42,7 @@ tank-tests = { path = "../tank-tests", features = [
     "disable-glob",
     "disable-groups",
     "disable-joins",
+    "disable-lambda",
     "disable-multiple-statements",
     "disable-nested-collections",
     "disable-old-dates",

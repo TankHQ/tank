@@ -9,8 +9,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use tank::{
-    AsValue, Entity, Executor, Result, Sql, Value, ValueOwned, anyhow, current_timestamp_ms, expr,
-    join,
+    AsValue, Entity, Executor, Result, Sql, Value, ValueOwned, anyhow, expr, join,
     stream::{StreamExt, TryStreamExt},
 };
 use tokio::sync::Mutex;
@@ -182,7 +181,7 @@ pub async fn requests(executor: &mut impl Executor) -> Result<()> {
                         && (RequestLimit::interval_ms == NULL && Request::end_timestamp_ms == NULL
                             || RequestLimit::interval_ms != NULL
                                 && Request::end_timestamp_ms
-                                    >= current_timestamp_ms!() - RequestLimit::interval_ms)
+                                    >= CURRENT_TIMESTAMP_MS() - RequestLimit::interval_ms)
                 ))
                 .group_by([
                     RequestLimit::target_pattern,

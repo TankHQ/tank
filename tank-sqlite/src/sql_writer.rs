@@ -3,9 +3,9 @@ use std::{
     mem,
 };
 use tank_core::{
-    AnyQuery, ColumnDef, ColumnRef, Context, Expression, GenericSqlWriter, SqlCoreWriter,
-    SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value,
-    write_escaped,
+    AnyQuery, ColumnDef, ColumnRef, Context, Expression, ExpressionVisitor, GenericSqlWriter,
+    Operand, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter,
+    TableRef, Value, WriteCall, write_escaped,
 };
 
 /// SQL writer for SQLite dialect.
@@ -171,8 +171,48 @@ impl SqlValueWriter for SQLiteSqlWriter {
 }
 
 impl SqlExpressionWriter for SQLiteSqlWriter {
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("(unixepoch('subsec') * 1000)");
+    fn write_call(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        function: &str,
+        args: &[&dyn Expression],
+    ) {
+        match function {
+            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+                out.push_str("(unixepoch('subsec') * 1000)");
+            }
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
+                out.push_str("CAST(unixepoch(");
+                args[0].write_query(self, context, out);
+                out.push_str(", 'subsec') * 1000 AS INTEGER)");
+            }
+            s if (s.eq_ignore_ascii_case("year")
+                || s.eq_ignore_ascii_case("month")
+                || s.eq_ignore_ascii_case("day")
+                || s.eq_ignore_ascii_case("hour")
+                || s.eq_ignore_ascii_case("minute")
+                || s.eq_ignore_ascii_case("second"))
+                && args.len() == 1 =>
+            {
+                let fmt = match s {
+                    s if s.eq_ignore_ascii_case("year") => "%Y",
+                    s if s.eq_ignore_ascii_case("month") => "%m",
+                    s if s.eq_ignore_ascii_case("day") => "%d",
+                    s if s.eq_ignore_ascii_case("hour") => "%H",
+                    s if s.eq_ignore_ascii_case("minute") => "%M",
+                    _ => "%S",
+                };
+                out.push_str("CAST(strftime('");
+                out.push_str(fmt);
+                out.push_str("', ");
+                args[0].write_query(self, context, out);
+                out.push_str(") AS INTEGER)");
+            }
+            _ => {
+                WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+            }
+        }
     }
 }
 

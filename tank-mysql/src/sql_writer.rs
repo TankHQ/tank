@@ -3,9 +3,9 @@ use std::{
     fmt::Write,
 };
 use tank_core::{
-    AnyQuery, ColumnDef, Context, EitherIterator, Error, Expression, Fragment, GenericSqlWriter,
-    Interval, PrimaryKeyType, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter,
-    SqlValueWriter, SqlWriter, Value, separated_by, write_escaped,
+    AnyQuery, ColumnDef, Context, EitherIterator, Error, Expression, ExpressionVisitor, Fragment,
+    GenericSqlWriter, Interval, Operand, PrimaryKeyType, SqlCoreWriter, SqlExpressionWriter,
+    SqlFragmentWriter, SqlValueWriter, SqlWriter, Value, WriteCall, separated_by, write_escaped,
 };
 use time::{OffsetDateTime, PrimitiveDateTime};
 
@@ -332,8 +332,26 @@ impl SqlValueWriter for MySQLSqlWriter {
 }
 
 impl SqlExpressionWriter for MySQLSqlWriter {
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED)");
+    fn write_call(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        function: &str,
+        args: &[&dyn Expression],
+    ) {
+        match function {
+            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+                out.push_str("CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED)");
+            }
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
+                out.push_str("CAST(UNIX_TIMESTAMP(");
+                args[0].write_query(self, context, out);
+                out.push_str(") * 1000 AS SIGNED)");
+            }
+            _ => {
+                WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+            }
+        }
     }
 }
 

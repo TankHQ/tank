@@ -4,9 +4,10 @@ use indoc::indoc;
 use std::fmt::Write;
 use std::{collections::BTreeMap, iter};
 use tank_core::{
-    AnyQuery, ColumnDef, Context, Dataset, Expression, Fragment, GenericSqlWriter, InsertIntoQuery,
-    Interval, IsTrue, PrimaryKeyType, Result, SqlCoreWriter, SqlExpressionWriter,
-    SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value, future::Either, separated_by,
+    AnyQuery, ColumnDef, Context, Dataset, Expression, ExpressionVisitor, Fragment,
+    GenericSqlWriter, InsertIntoQuery, Interval, IsTrue, Operand, PrimaryKeyType, Result,
+    SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef,
+    Value, WriteCall, future::Either, separated_by,
 };
 use uuid::Uuid;
 
@@ -238,8 +239,32 @@ impl SqlValueWriter for ScyllaDBSqlWriter {
 }
 
 impl SqlExpressionWriter for ScyllaDBSqlWriter {
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("toUnixTimestamp(currentTimestamp())");
+    fn write_call(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        function: &str,
+        args: &[&dyn Expression],
+    ) {
+        match function {
+            s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
+                out.push_str("currentDate()");
+            }
+            s if s.eq_ignore_ascii_case("current_timestamp") && args.is_empty() => {
+                out.push_str("currentTimestamp()");
+            }
+            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+                out.push_str("toUnixTimestamp(currentTimestamp())");
+            }
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
+                out.push_str("toUnixTimestamp(");
+                args[0].write_query(self, context, out);
+                out.push(')');
+            }
+            _ => {
+                WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+            }
+        }
     }
 }
 

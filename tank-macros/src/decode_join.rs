@@ -1,7 +1,7 @@
 use proc_macro2::{TokenStream, TokenTree};
 use quote::{TokenStreamExt, quote};
 use syn::{
-    Expr, Ident, Path, Result, custom_keyword, parenthesized,
+    Expr, Ident, Path, Result, Token, custom_keyword, parenthesized,
     parse::{Parse, ParseBuffer, ParseStream, discouraged::Speculative},
     parse2,
     token::Paren,
@@ -91,20 +91,36 @@ impl Parse for JoinMemberParsed {
         if let Ok(join) = input.parse::<JoinParsed>() {
             return Ok(Self(join.0));
         }
-        let table: Path = if let Ok(table) = input.parse::<Path>() {
-            table
-        } else if let Ok(table) = input.parse::<Ident>() {
-            table.into()
+        let table_ref = if input.peek(Token![#]) {
+            input.parse::<Token![#]>()?;
+            let var: Ident = input.parse()?;
+            quote! { ::tank::TableRef::from(#var) }
         } else {
-            return Err(input.error("Expected a table or some nested join"));
+            let table: Path = if let Ok(table) = input.parse::<Path>() {
+                table
+            } else if let Ok(table) = input.parse::<Ident>() {
+                table.into()
+            } else {
+                return Err(input.error("Expected a table or some nested join"));
+            };
+            if input.peek(Token![.]) {
+                input.parse::<Token![.]>()?;
+                let Some(schema) = table.get_ident() else {
+                    return Err(input.error("Expected a schema identifier before `.`"));
+                };
+                let name = input.parse::<Ident>()?;
+                quote! { ::tank::TableRef::from((stringify!(#schema), stringify!(#name))) }
+            } else {
+                quote! { <#table as ::tank::Entity>::table() }
+            }
         };
         if input.peek(Ident) {
             let alias = input.parse::<Ident>()?;
             Ok(Self(
-                quote! { <#table as ::tank::Entity>::table().with_alias(stringify!(#alias).into()) },
+                quote! { #table_ref.with_alias(stringify!(#alias).into()) },
             ))
         } else {
-            Ok(Self(quote! { <#table as ::tank::Entity>::table() }))
+            Ok(Self(table_ref))
         }
     }
 }

@@ -78,9 +78,27 @@ It accepts a subset of Rust syntax with additional sentinel tokens for SQL seman
 - `CAST((2 > 1) as i32)` casting expression (mind the parentheses), the type names are automatically converted by the driver
 - `if RadioLog::signal_strength > -20 { "strong" } else { "weak" }` conditional: becomes `CASE WHEN signal_strength > -20 THEN 'strong' ELSE 'weak' END`, `else if`
 - `match Operator::service_rank { 1 => "recruit", 2 | 3 => "veteran", _ => "officer" }` conditional: becomes `CASE service_rank WHEN 1 THEN 'recruit' WHEN 2 THEN 'veteran' WHEN 3 THEN 'veteran' ELSE 'officer' END`.
-- `current_timestamp_ms!()` milliseconds since epoch. Each driver renders it in its own dialect: `CAST(EXTRACT(EPOCH FROM NOW()) * 1000 AS BIGINT)`, `(unixepoch('subsec') * 1000)`, `epoch_ms(current_timestamp)`, ...
+- `|x, y| 2 * x + y` lambda expressions for higher-order functions such as `FILTER` and `TRANSFORM`.
+- `CURRENT_TIMESTAMP_MS()` milliseconds since epoch. Each driver renders it in its own dialect: `CAST(EXTRACT(EPOCH FROM NOW()) * 1000 AS BIGINT)`, `(unixepoch('subsec') * 1000)`, `epoch_ms(current_timestamp)`, ...
 
 Parentheses obey standard Rust precedence. Empty invocation (`expr!()`) yields `false`. Ultimately, the drivers decide if and how these expressions are translated into the specific query language.
+
+### Portable Functions
+
+Only the functions below are accepted by the query builder. Names are matched case-insensitively and translated for each supporting driver. Unknown functions log an error and are not rendered: use raw SQL for dialect-specific functions or UDFs.
+
+- **Aggregates**: `AVG`, `COUNT`, `MAX`, `MIN`, `SUM`
+- **Null handling**: `COALESCE`, `NULLIF`
+- **Strings**: `LOWER`, `UPPER`, `LENGTH`, `TRIM`, `LTRIM`, `RTRIM`, `CONCAT`, `REPLACE`
+- **Basic math**: `ABS`, `ROUND`
+- **Extended math**: `CEIL`, `FLOOR`, `SQRT`, `POW`, `EXP`, `LOG`, `LOG10`, `SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN`, `ATAN2`
+- **Collections**: `FILTER(col, |x| pred)`, `TRANSFORM(col, |x| expr)`
+- **Time**: `CURRENT_TIMESTAMP()`, `CURRENT_DATE()`, `CURRENT_TIMESTAMP_MS()`, `UNIX_TIMESTAMP_MS(ts)`, `YEAR(ts)`, `MONTH(ts)`, `DAY(ts)`, `HOUR(ts)`, `MINUTE(ts)`, `SECOND(ts)`
+
+> [!NOTE]
+> `LOG` is the natural logarithm (base e) and `LOG10` is base 10 across all drivers.
+>
+> SQLite requires compile-time `SQLITE_ENABLE_MATH_FUNCTIONS` for the extended math functions, which is omitted from the bundled build. To link your own SQLite build instead, add `tank-sqlite` with `default-features = false` in `Cargo.toml`.
 
 > [!NOTE]
 > The Rust cast expression (`as`) can mean different things depending on context.

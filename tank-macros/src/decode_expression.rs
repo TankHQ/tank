@@ -2,7 +2,7 @@ use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{
     BinOp, Block, Expr, ExprGroup, ExprLit, ExprMacro, ExprPath, LitStr, Macro, Member, Pat, Path,
-    Stmt, Type, TypePath, spanned::Spanned,
+    ReturnType, Stmt, Type, TypePath, spanned::Spanned,
 };
 use tank_core::{decode_type, matches_path};
 
@@ -280,8 +280,6 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
                 quote! { ::tank::Operand::Asterisk }
             } else if matches_path(path, &["tank", "question_mark"]) {
                 quote! { ::tank::Operand::QuestionMark }
-            } else if matches_path(path, &["tank", "current_timestamp_ms"]) {
-                quote! { ::tank::Operand::CurrentTimestampMs }
             } else {
                 quote! { #path!(#tokens) }
             }
@@ -328,6 +326,41 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
             case_tokens(Some(decode_expression(&v.expr)), when, otherwise)
         }
         Expr::Block(v) => decode_branch(&v.block),
+        Expr::Closure(v) => {
+            if v.lifetimes.is_some()
+                || v.constness.is_some()
+                || v.movability.is_some()
+                || v.asyncness.is_some()
+                || v.capture.is_some()
+                || !matches!(v.output, ReturnType::Default)
+            {
+                panic!(
+                    "Lambda expressions do not support modifiers or explicit return types, found `{}`",
+                    v.to_token_stream()
+                );
+            }
+            let params = v
+                .inputs
+                .iter()
+                .map(|pat| match pat {
+                    Pat::Ident(ident)
+                        if ident.attrs.is_empty()
+                            && ident.by_ref.is_none()
+                            && ident.mutability.is_none()
+                            && ident.subpat.is_none() =>
+                    {
+                        LitStr::new(&ident.ident.to_string(), ident.ident.span())
+                    }
+                    Pat::Wild(wild) => LitStr::new("_", wild.span()),
+                    _ => panic!(
+                        "Lambda parameters must be plain identifiers, found `{}`",
+                        pat.to_token_stream()
+                    ),
+                })
+                .collect::<Vec<_>>();
+            let body = decode_expression(&v.body);
+            quote! { ::tank::Operand::Lambda(&[#(#params),*], &#body) }
+        }
         Expr::MethodCall(_) => todo!("Expr::MethodCall"),
         Expr::Paren(v) => decode_expression(&v.expr),
         Expr::Path(ExprPath { path, .. }) => {

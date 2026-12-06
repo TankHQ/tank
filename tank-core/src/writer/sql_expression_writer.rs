@@ -1,29 +1,45 @@
 use crate::{
-    AnyQuery, BinaryOp, BinaryOpType, Case, Expression, Fragment, Operand, Order, Ordered, UnaryOp,
-    UnaryOpType, WriteInList, possibly_parenthesized, separated_by,
+    AnyQuery, BinaryOp, BinaryOpType, Case, Expression, ExpressionVisitor, Fragment, Operand,
+    Order, Ordered, UnaryOp, UnaryOpType, WriteCall, WriteInList, possibly_parenthesized,
+    separated_by,
     writer::{Context, SqlValueWriter},
 };
 
 /// Expression rendering: operands, operators, precedence, and functions.
 pub trait SqlExpressionWriter: SqlValueWriter {
-    fn write_function(
+    fn write_call(
         &self,
         context: &mut Context,
         out: &mut AnyQuery,
         function: &str,
         args: &[&dyn Expression],
     ) {
-        out.push_str(function);
-        out.push('(');
-        separated_by(
-            out,
-            args,
-            |out, expr| {
-                expr.write_query(self.as_dyn(), context, out);
-            },
-            ",",
-        );
-        out.push(')');
+        WriteCall.visit_operand(self.as_dyn(), context, out, &Operand::Call(function, args));
+    }
+
+    fn write_lambda(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        params: &[&str],
+        body: &dyn Expression,
+    ) {
+        if params.len() == 1 {
+            self.write_identifier(context, out, params[0], false);
+        } else {
+            out.push('(');
+            separated_by(
+                out,
+                params,
+                |out, param| {
+                    self.write_identifier(context, out, param, false);
+                },
+                ", ",
+            );
+            out.push(')');
+        }
+        out.push_str(" -> ");
+        body.write_query(self.as_dyn(), context, out);
     }
 
     /// Precedence table for unary operators.
@@ -135,20 +151,16 @@ pub trait SqlExpressionWriter: SqlValueWriter {
             Operand::Type(v) => self.write_column_type(context, out, v),
             Operand::Variable(v) => self.write_value(context, out, v),
             Operand::Value(v) => self.write_value(context, out, v),
-            Operand::Call(f, args) => self.write_function(context, out, f, args),
+            Operand::Call(f, args) => self.write_call(context, out, f, args),
+            Operand::Lambda(params, body) => self.write_lambda(context, out, params, *body),
             Operand::Asterisk => drop(out.push('*')),
             Operand::QuestionMark => self.write_question_mark(context, out),
-            Operand::CurrentTimestampMs => self.write_current_timestamp_ms(context, out),
         };
     }
 
     fn write_question_mark(&self, context: &mut Context, out: &mut AnyQuery) {
         context.counter += 1;
         out.push('?');
-    }
-
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("NOW()");
     }
 
     fn write_unary_op(

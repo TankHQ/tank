@@ -228,6 +228,8 @@ pub fn join(input: TokenStream) -> TokenStream {
 /// - `alpha == ? && beta > ?` prepared statement parameters
 /// - `col == NULL`, `col != NULL` null check, it becomes `IS NULL`/`IS NOT NULL`
 /// - `COUNT(*)`, `SUM(RadioLog::signal_strength)` function calls and aggregates
+/// - `CURRENT_TIMESTAMP_MS()` milliseconds since Unix epoch (translated per driver)
+/// - `|x, y| 2 * x + y` lambda expressions for higher-order functions (`FILTER`, `TRANSFORM`)
 /// - `1 as u128` type casting
 /// - `PI` identifiers
 /// - `value != "ab%" as LIKE` pattern matching, it becomes `value NOT LIKE 'ab%'`,

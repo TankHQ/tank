@@ -5,10 +5,10 @@ use std::{
     fmt::Write,
 };
 use tank_core::{
-    AnyQuery, BinaryOpType, Case, ColumnDef, Context, Dataset, Expression, Fragment,
-    GenericSqlWriter, Interval, IsTrue, PrimaryKeyType, Result, SqlCoreWriter, SqlExpressionWriter,
-    SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, UpdateQuery, Value, separated_by,
-    write_escaped,
+    AnyQuery, BinaryOpType, Case, ColumnDef, Context, Dataset, Expression, ExpressionVisitor,
+    Fragment, GenericSqlWriter, Interval, IsLambda, IsTrue, Operand, PrimaryKeyType, Result,
+    SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef,
+    UpdateQuery, Value, WriteCall, separated_by, write_escaped,
 };
 use time::{OffsetDateTime, PrimitiveDateTime};
 
@@ -317,6 +317,73 @@ impl SqlValueWriter for ClickHouseSqlWriter {
 }
 
 impl SqlExpressionWriter for ClickHouseSqlWriter {
+    fn write_call(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        function: &str,
+        args: &[&dyn Expression],
+    ) {
+        let flipped;
+        let (function, args) = match function {
+            s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
+                out.push_str("today()");
+                return;
+            }
+            s if s.eq_ignore_ascii_case("current_timestamp") && args.is_empty() => {
+                out.push_str("now64()");
+                return;
+            }
+            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+                out.push_str("toUnixTimestamp64Milli(now64())");
+                return;
+            }
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
+                ("toUnixTimestamp64Milli", args)
+            }
+            s if s.eq_ignore_ascii_case("year") && args.len() == 1 => ("toYear", args),
+            s if s.eq_ignore_ascii_case("month") && args.len() == 1 => ("toMonth", args),
+            s if s.eq_ignore_ascii_case("day") && args.len() == 1 => ("toDayOfMonth", args),
+            s if s.eq_ignore_ascii_case("hour") && args.len() == 1 => ("toHour", args),
+            s if s.eq_ignore_ascii_case("minute") && args.len() == 1 => ("toMinute", args),
+            s if s.eq_ignore_ascii_case("second") && args.len() == 1 => ("toSecond", args),
+            s if s.eq_ignore_ascii_case("filter")
+                && args.len() == 2
+                && args[1].accept_visitor(&mut IsLambda, self, context, out) =>
+            {
+                flipped = [args[1], args[0]];
+                ("arrayFilter", flipped.as_slice())
+            }
+            s if s.eq_ignore_ascii_case("transform")
+                && args.len() == 2
+                && args[1].accept_visitor(&mut IsLambda, self, context, out) =>
+            {
+                flipped = [args[1], args[0]];
+                ("arrayMap", flipped.as_slice())
+            }
+            s if s.eq_ignore_ascii_case("ltrim") => ("trimLeft", args),
+            s if s.eq_ignore_ascii_case("rtrim") => ("trimRight", args),
+            s if s.eq_ignore_ascii_case("replace") => ("replaceAll", args),
+            s if s.eq_ignore_ascii_case("concat") => ("concat", args),
+            s if s.eq_ignore_ascii_case("atan2") => ("atan2", args),
+            _ => {
+                WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+                return;
+            }
+        };
+        out.push_str(function);
+        out.push('(');
+        separated_by(
+            out,
+            args,
+            |out, expr| {
+                expr.write_query(self, context, out);
+            },
+            ",",
+        );
+        out.push(')');
+    }
+
     fn write_question_mark(&self, context: &mut Context, out: &mut AnyQuery) {
         let id = context.counter;
         context.counter += 1;
@@ -340,10 +407,6 @@ impl SqlExpressionWriter for ClickHouseSqlWriter {
             BinaryOpType::NotLike => ("NOT like(materialize(", "), ", ")", true, true),
             other => GenericSqlWriter.expression_binary_op_fragments(context, other),
         }
-    }
-
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("toUnixTimestamp64Milli(now64())");
     }
 
     fn write_case(&self, context: &mut Context, out: &mut AnyQuery, value: &Case) {

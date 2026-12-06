@@ -23,5 +23,5 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-tank-tests = { path = "../tank-tests", features = ["disable-transactions"] }
+tank-tests = { path = "../tank-tests", features = ["disable-lambda", "disable-transactions"] }
 tokio.workspace = true

@@ -1,7 +1,7 @@
 #![allow(unused_imports)]
 use std::{pin::pin, sync::LazyLock};
 use tank::{
-    Driver, Entity, Executor, Result, cols, expr, join,
+    Driver, Entity, Executor, Result, anyhow, cols, expr, join,
     stream::{StreamExt, TryStreamExt},
 };
 use time::{Date, Month, OffsetDateTime, Time, UtcOffset, macros::date};

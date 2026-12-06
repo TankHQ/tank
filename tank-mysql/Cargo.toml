@@ -48,6 +48,7 @@ tank.workspace = true
 tank-tests = { path = "../tank-tests", features = [
     "disable-glob",
     "disable-infinity",
+    "disable-lambda",
     "disable-large-integers",
     "disable-large-intervals",
     "disable-multiple-statements",

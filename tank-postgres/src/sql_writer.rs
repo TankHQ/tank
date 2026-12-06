@@ -1,8 +1,8 @@
 use std::{collections::BTreeMap, fmt::Write};
 use tank_core::{
-    AnyQuery, ColumnDef, Context, Dataset, Expression, Fragment, SqlCoreWriter,
-    SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value,
-    separated_by,
+    AnyQuery, ColumnDef, Context, Dataset, Expression, ExpressionVisitor, Fragment, Operand,
+    SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef,
+    Value, WriteCall, separated_by,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time};
 
@@ -221,8 +221,51 @@ impl SqlExpressionWriter for PostgresSqlWriter {
         let _ = write!(out, "${}", context.counter);
     }
 
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("CAST(EXTRACT(EPOCH FROM NOW()) * 1000 AS BIGINT)");
+    fn write_call(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        function: &str,
+        args: &[&dyn Expression],
+    ) {
+        match function {
+            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+                out.push_str("CAST(EXTRACT(EPOCH FROM NOW()) * 1000 AS BIGINT)");
+            }
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
+                out.push_str("CAST(EXTRACT(EPOCH FROM ");
+                args[0].write_query(self, context, out);
+                out.push_str(") * 1000 AS BIGINT)");
+            }
+            s if (s.eq_ignore_ascii_case("year")
+                || s.eq_ignore_ascii_case("month")
+                || s.eq_ignore_ascii_case("day")
+                || s.eq_ignore_ascii_case("hour")
+                || s.eq_ignore_ascii_case("minute"))
+                && args.len() == 1 =>
+            {
+                let field = match s {
+                    s if s.eq_ignore_ascii_case("year") => "YEAR",
+                    s if s.eq_ignore_ascii_case("month") => "MONTH",
+                    s if s.eq_ignore_ascii_case("day") => "DAY",
+                    s if s.eq_ignore_ascii_case("hour") => "HOUR",
+                    _ => "MINUTE",
+                };
+                out.push_str("CAST(EXTRACT(");
+                out.push_str(field);
+                out.push_str(" FROM ");
+                args[0].write_query(self, context, out);
+                out.push_str(") AS INTEGER)");
+            }
+            s if s.eq_ignore_ascii_case("second") && args.len() == 1 => {
+                out.push_str("CAST(FLOOR(EXTRACT(SECOND FROM ");
+                args[0].write_query(self, context, out);
+                out.push_str(")) AS INTEGER)");
+            }
+            _ => {
+                WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+            }
+        }
     }
 }
 

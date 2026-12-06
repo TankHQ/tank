@@ -29,6 +29,7 @@ url.workspace = true
 tank-tests = { path = "../tank-tests", features = [
     "disable-arrays",
     "disable-intervals",
+    "disable-lambda",
     "disable-large-decimals",
     "disable-large-integers",
     "disable-lists",

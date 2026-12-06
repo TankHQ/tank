@@ -758,6 +758,10 @@ mod tests {
                 > BinaryOpType::Subtraction.precedence(&WRITER)
         );
         assert!(BinaryOpType::And.precedence(&WRITER) > BinaryOpType::Or.precedence(&WRITER));
+        assert!(
+            Operand::Lambda(&["x"], &Operand::LitInt(1)).precedence(&WRITER)
+                < BinaryOpType::Or.precedence(&WRITER)
+        );
     }
 
     #[test]
@@ -775,7 +779,6 @@ mod tests {
         assert_eq!(Operand::LitStr("x"), Operand::LitStr("x"));
         assert_eq!(Operand::Asterisk, Operand::Asterisk);
         assert_eq!(Operand::QuestionMark, Operand::QuestionMark);
-        assert_eq!(Operand::CurrentTimestampMs, Operand::CurrentTimestampMs);
         assert_eq!(
             Operand::Type(Value::Int32(None)),
             Operand::Type(Value::Int32(None))
@@ -788,6 +791,10 @@ mod tests {
         assert_ne!(Operand::LitBool(true), Operand::LitBool(false));
         assert_ne!(Operand::LitBool(true), Operand::LitInt(1));
         assert_ne!(Operand::LitInt(0), Operand::LitInt(1));
+        assert_ne!(
+            Operand::Lambda(&["x"], &Operand::LitInt(1)),
+            Operand::Lambda(&["x"], &Operand::LitInt(1))
+        );
     }
 
     #[test]
@@ -939,38 +946,34 @@ mod tests {
     }
 
     #[test]
-    fn timestamp_ms_macro() {
-        {
-            let expr = expr!(current_timestamp_ms!());
-            assert!(matches!(expr, Operand::CurrentTimestampMs));
-            let mut query = AnyQuery::default();
-            expr.write_query(
-                &WRITER,
-                &mut Context::new(Fragment::SqlSelect, false),
-                &mut query,
-            );
-            assert_eq!(query.as_str(), "NOW()");
+    fn current_timestamp_ms() {
+        let expr = expr!(CURRENT_TIMESTAMP_MS());
+        assert!(matches!(expr, Operand::Call("CURRENT_TIMESTAMP_MS", [])));
+        let mut query = AnyQuery::default();
+        expr.write_query(
+            &WRITER,
+            &mut Context::new(Fragment::SqlSelect, false),
+            &mut query,
+        );
+        assert_eq!(query.as_str(), "NOW()");
 
-            let expr = expr!(col > current_timestamp_ms!() - 1000);
-            let mut query = AnyQuery::default();
-            expr.write_query(
-                &WRITER,
-                &mut Context::new(Fragment::SqlSelect, false),
-                &mut query,
-            );
-            assert_eq!(query.as_str(), "col > NOW() - 1000");
-        }
-        {
-            let expr = expr!(tank::current_timestamp_ms!());
-            assert!(matches!(expr, Operand::CurrentTimestampMs));
-            let mut query = AnyQuery::default();
-            expr.write_query(
-                &WRITER,
-                &mut Context::new(Fragment::SqlSelect, false),
-                &mut query,
-            );
-            assert_eq!(query.as_str(), "NOW()");
-        }
+        let expr = expr!(col > CURRENT_TIMESTAMP_MS() - 1000);
+        let mut query = AnyQuery::default();
+        expr.write_query(
+            &WRITER,
+            &mut Context::new(Fragment::SqlSelect, false),
+            &mut query,
+        );
+        assert_eq!(query.as_str(), "col > NOW() - 1000");
+
+        let expr = expr!(current_timestamp_ms());
+        let mut query = AnyQuery::default();
+        expr.write_query(
+            &WRITER,
+            &mut Context::new(Fragment::SqlSelect, false),
+            &mut query,
+        );
+        assert_eq!(query.as_str(), "NOW()");
     }
 
     #[test]
@@ -1033,12 +1036,12 @@ mod tests {
             format!("{:?}", Operand::Call("F", &[])),
             "Call(\"F\", \"..\")"
         );
+        assert_eq!(
+            format!("{:?}", Operand::Lambda(&["x"], &Operand::LitInt(1))),
+            "Lambda([\"x\"], \"..\")"
+        );
         assert_eq!(format!("{:?}", Operand::Asterisk), "Asterisk");
         assert_eq!(format!("{:?}", Operand::QuestionMark), "QuestionMark");
-        assert_eq!(
-            format!("{:?}", Operand::CurrentTimestampMs),
-            "CurrentTimestampMs"
-        );
     }
 
     #[test]
@@ -1255,5 +1258,72 @@ mod tests {
         let as_dyn: &dyn Expression = (&base).into();
         assert_eq!(as_dyn.precedence(&WRITER), base.precedence(&WRITER));
         assert_eq!((&base).as_identifier(&mut ctx), "1");
+    }
+
+    #[test]
+    fn lambda_expressions() {
+        #[derive(Entity)]
+        struct Item {
+            values: Vec<i32>,
+            factor: i32,
+        }
+
+        let render = |expression: &dyn Expression| {
+            let mut out = AnyQuery::default();
+            expression.write_query(
+                &WRITER,
+                &mut Context::new(Fragment::SqlSelect, false),
+                &mut out,
+            );
+            out.as_str().into_owned()
+        };
+
+        let single = expr!(|x| x > 0);
+        assert!(matches!(single, Operand::Lambda(["x"], _)));
+        assert_eq!(render(&single), "x -> x > 0");
+
+        let multi = expr!(|x, y| x + y);
+        assert!(matches!(multi, Operand::Lambda(["x", "y"], _)));
+        assert_eq!(render(&multi), "(x, y) -> x + y");
+
+        let empty = expr!(|| 1);
+        assert!(matches!(empty, Operand::Lambda([], _)));
+        assert_eq!(render(&empty), "() -> 1");
+
+        let wild = expr!(|x, _| x * 2);
+        assert!(matches!(wild, Operand::Lambda(["x", "_"], _)));
+        assert_eq!(render(&wild), "(x, _) -> x * 2");
+
+        assert_eq!(render(&expr!(|x| { x + 1 })), "x -> x + 1");
+
+        let threshold = 5;
+        let filtered = expr!(FILTER(Item::values, |x| x > #threshold && x < 20));
+        assert_eq!(
+            render(&filtered),
+            r#"FILTER("values",x -> x > 5 AND x < 20)"#
+        );
+
+        let transformed = expr!(TRANSFORM(Item::values, |x, i| x * Item::factor + i));
+        assert_eq!(
+            render(&transformed),
+            r#"TRANSFORM("values",(x, i) -> x * "factor" + i)"#
+        );
+
+        assert_eq!(
+            render(&expr!(FILTER(Item::values, |x| x > ?))),
+            r#"FILTER("values",x -> x > ?)"#
+        );
+
+        assert_eq!(
+            render(&expr!(TRANSFORM(Item::values, |x| if x > 0 {
+                x
+            } else {
+                0
+            }))),
+            r#"TRANSFORM("values",x -> CASE WHEN x > 0 THEN x ELSE 0 END)"#
+        );
+
+        assert_eq!(render(&expr!(|x| |y| x + y)), "x -> y -> x + y");
+        assert_eq!(render(&expr!((|x| x > 0) as pred)), r#"(x -> x > 0) AS "pred""#);
     }
 }

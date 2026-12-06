@@ -357,7 +357,7 @@ mod tests {
                     && Telemetry::currency == ("USD", "EUR", "GBP") as IN
                     && ((Telemetry::flags << 1) & 15) > ?
                     && Telemetry::samples[1] + -Telemetry::discount >= ?
-                    && Telemetry::recorded_at <= current_timestamp_ms!()
+                    && Telemetry::recorded_at <= CURRENT_TIMESTAMP_MS()
             ))
             .group_by([Telemetry::region, Telemetry::currency])
             .having(expr!(

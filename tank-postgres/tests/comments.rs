@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 use indoc::indoc;
 use tank::{
-    ConnectionPool, Driver, Entity, Executor, Sql, cols, expr,
+    ConnectionPool, Driver, Entity, Executor, Sql, cols, expr, join,
     stream::{StreamExt, TryStreamExt},
 };
 
@@ -21,7 +21,6 @@ struct CommentedEntity {
 }
 
 #[derive(Entity, Debug, PartialEq)]
-#[tank(schema = "information_schema", name = "columns")]
 struct PgColumn {
     table_schema: String,
     table_name: String,
@@ -44,25 +43,22 @@ pub(crate) async fn comments<D: Driver>(pool: &mut impl ConnectionPool<D>) {
 
     let query = Sql()
         .select(cols!(
-            PgColumn::table_schema,
-            PgColumn::table_name,
-            PgColumn::column_name,
-            PgColumn::ordinal_position,
-            col_description(
-                to_regclass("comment_schema.commented_entity"),
-                PgColumn::ordinal_position
-            ) as comment
+            n.nspname as table_schema,
+            c.relname as table_name,
+            a.attname as column_name,
+            a.attnum as ordinal_position,
+            d.description as comment
         ))
-        .from(PgColumn::table())
+        .from(join!(
+            pg_catalog.pg_description d
+                JOIN pg_catalog.pg_class c ON d.objoid == c.oid
+                JOIN pg_catalog.pg_namespace n ON c.relnamespace == n.oid
+                JOIN pg_catalog.pg_attribute a ON a.attrelid == c.oid && a.attnum == d.objsubid
+        ))
         .where_expr(expr!(
-            PgColumn::table_schema == "comment_schema"
-                && PgColumn::table_name == "commented_entity"
-                && col_description(
-                    to_regclass("comment_schema.commented_entity"),
-                    PgColumn::ordinal_position
-                ) != NULL
+            n.nspname == "comment_schema" && c.relname == "commented_entity"
         ))
-        .order_by(cols!(PgColumn::ordinal_position ASC))
+        .order_by(cols!(a.attnum ASC))
         .build(&connection.driver());
     let rows = connection
         .fetch(query)

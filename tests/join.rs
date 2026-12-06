@@ -605,4 +605,21 @@ mod tests {
         let error = parse_str::<JoinType>("SIDE JOIN").expect_err("Invalid join should fail");
         assert!(error.to_string().contains("Not a join keyword"));
     }
+
+    #[test]
+    fn join_table_refs() {
+        let orders = TableRef::from(("sales", "orders"));
+        let items = "order_items";
+        let join = join!(
+            #orders o
+                JOIN #items i ON o.id == i.order_id
+                LEFT JOIN pg_catalog.pg_class c ON i.rel == c.oid
+        );
+        let mut query = AnyQuery::default();
+        join.write_table_name(&WRITER, &mut Default::default(), &mut query);
+        assert_eq!(
+            query.as_str(),
+            r#""sales"."orders" o JOIN "order_items" i ON o.id = i.order_id LEFT JOIN "pg_catalog"."pg_class" c ON i.rel = c.oid"#
+        );
+    }
 }

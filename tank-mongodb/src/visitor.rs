@@ -694,3 +694,74 @@ impl ExpressionVisitor for NegateNumber {
         false
     }
 }
+
+#[derive(Default, Debug)]
+pub struct RenderLambda {
+    pub param: String,
+    pub body: Bson,
+    pub matched: bool,
+}
+impl RenderLambda {
+    fn bind_var(bson: &mut Bson, param: &str) {
+        match bson {
+            Bson::String(s) => {
+                if let Some(rest) = s.strip_prefix('$')
+                    && (rest == param
+                        || rest
+                            .strip_prefix(param)
+                            .is_some_and(|tail| tail.starts_with('.')))
+                {
+                    s.insert(0, '$');
+                }
+            }
+            Bson::Array(items) => {
+                for item in items {
+                    Self::bind_var(item, param);
+                }
+            }
+            Bson::Document(doc) => {
+                for (k, v) in doc.iter_mut() {
+                    if matches!(k.as_str(), "$filter" | "$map")
+                        && let Bson::Document(inner) = v
+                        && inner.get_str("as").ok() == Some(param)
+                    {
+                        if let Some(input) = inner.get_mut("input") {
+                            Self::bind_var(input, param);
+                        }
+                        continue;
+                    }
+                    Self::bind_var(v, param);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+impl ExpressionVisitor for RenderLambda {
+    fn visit_operand(
+        &mut self,
+        writer: &dyn SqlWriter,
+        context: &mut Context,
+        _out: &mut AnyQuery,
+        value: &Operand,
+    ) -> bool {
+        let Operand::Lambda([param], body) = value else {
+            return false;
+        };
+        let mut query = MongoDBSqlWriter::make_prepared();
+        body.write_query(writer, context, &mut query);
+        let Some(mut bson) = query
+            .as_prepared::<MongoDBDriver>()
+            .and_then(MongoDBPrepared::current_bson)
+            .map(mem::take)
+        else {
+            log::error!("Failed to render lambda body in MongoDBSqlWriter");
+            return false;
+        };
+        Self::bind_var(&mut bson, param);
+        self.param = (*param).to_string();
+        self.body = bson;
+        self.matched = true;
+        true
+    }
+}

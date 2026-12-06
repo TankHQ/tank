@@ -2,8 +2,8 @@ use crate::{
     AggregatePayload, BatchPayload, CreateCollectionPayload, CreateDatabasePayload, DeletePayload,
     DropCollectionPayload, DropDatabasePayload, FieldType, FindManyPayload, FindOnePayload,
     InsertManyPayload, InsertOnePayload, IsField, MongoDBDriver, MongoDBPrepared, NegateNumber,
-    Payload, RowWrap, UpsertPayload, WriteMatchExpression, glob_to_regex, like_to_regex,
-    value_to_bson,
+    Payload, RenderLambda, RowWrap, UpsertPayload, WriteMatchExpression, glob_to_regex,
+    like_to_regex, value_to_bson,
 };
 use mongodb::{
     Namespace,
@@ -48,6 +48,41 @@ pub struct MongoDBSqlWriter {}
 impl MongoDBSqlWriter {
     pub fn make_prepared() -> AnyQuery {
         AnyQuery::Prepared(Box::new(MongoDBPrepared::default()))
+    }
+
+    fn render_expr(&self, context: &mut Context, expr: &dyn Expression) -> Option<Bson> {
+        let mut query = Self::make_prepared();
+        expr.write_query(self, context, &mut query);
+        query
+            .as_prepared::<MongoDBDriver>()
+            .and_then(MongoDBPrepared::current_bson)
+            .map(mem::take)
+    }
+
+    fn render_lambda_call(
+        &self,
+        context: &mut Context,
+        args: &[&dyn Expression],
+        body_key: &str,
+    ) -> Option<Bson> {
+        let mut lambda = RenderLambda::default();
+        if !args[1].accept_visitor(&mut lambda, self, context, &mut AnyQuery::default())
+            || !lambda.matched
+        {
+            return None;
+        }
+        let input = self.render_expr(context, args[0])?;
+        let mut spec = doc! { "input": input, "as": lambda.param };
+        spec.insert(body_key, lambda.body);
+        Some(spec.into())
+    }
+
+    fn render_trim(&self, context: &mut Context, args: &[&dyn Expression]) -> Option<Bson> {
+        let mut spec = doc! { "input": self.render_expr(context, args[0])? };
+        if args.len() == 2 {
+            spec.insert("chars", self.render_expr(context, args[1])?);
+        }
+        Some(spec.into())
     }
 
     /// INSERT ... SELECT as an aggregation, whose final `$merge` stage inserts the documents.
@@ -599,19 +634,6 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
         context.counter += 1;
     }
 
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        let Some(target) = out
-            .as_prepared::<MongoDBDriver>()
-            .and_then(MongoDBPrepared::current_bson)
-        else {
-            log::error!(
-                "Failed to get the bson in MongoDBSqlWriter::write_expression_operand_current_timestamp_ms"
-            );
-            return;
-        };
-        *target = doc! { "$toLong": "$$NOW" }.into();
-    }
-
     fn write_unary_op(
         &self,
         context: &mut Context,
@@ -813,13 +835,147 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
         document.insert("$switch", doc! { "branches": branches, "default": default });
     }
 
-    fn write_function(
+    fn write_call(
         &self,
         context: &mut Context,
         out: &mut AnyQuery,
         function: &str,
         args: &[&dyn Expression],
     ) {
+        let mut always_array = false;
+        let (function, arg) = match function {
+            s if s.eq_ignore_ascii_case("abs") => ("$abs", None),
+            s if s.eq_ignore_ascii_case("acos") => ("$acos", None),
+            s if s.eq_ignore_ascii_case("asin") => ("$asin", None),
+            s if s.eq_ignore_ascii_case("atan") => ("$atan", None),
+            s if s.eq_ignore_ascii_case("atan2") => ("$atan2", None),
+            s if s.eq_ignore_ascii_case("avg") => ("$avg", None),
+            s if s.eq_ignore_ascii_case("ceil") => ("$ceil", None),
+            s if s.eq_ignore_ascii_case("coalesce") && args.len() == 1 => {
+                return args[0].write_query(self, context, out);
+            }
+            s if s.eq_ignore_ascii_case("coalesce") => ("$ifNull", None),
+            s if s.eq_ignore_ascii_case("concat") => {
+                always_array = true;
+                ("$concat", None)
+            }
+            s if s.eq_ignore_ascii_case("cos") => ("$cos", None),
+            s if s.eq_ignore_ascii_case("count") => {
+                return self.write_call(context, out, "sum", &[&Operand::LitInt(1)]);
+            }
+            s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => (
+                "$dateTrunc",
+                Some(doc! { "date": "$$NOW", "unit": "day" }.into()),
+            ),
+            s if s.eq_ignore_ascii_case("current_timestamp") && args.is_empty() => {
+                let Some(target) = out
+                    .as_prepared::<MongoDBDriver>()
+                    .and_then(MongoDBPrepared::current_bson)
+                else {
+                    log::error!("Failed to get the bson in MongoDBSqlWriter::write_call");
+                    return;
+                };
+                *target = Bson::String("$$NOW".into());
+                return;
+            }
+            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+                ("$toLong", Some(Bson::String("$$NOW".into())))
+            }
+            s if s.eq_ignore_ascii_case("day") && args.len() == 1 => ("$dayOfMonth", None),
+            s if s.eq_ignore_ascii_case("exp") => ("$exp", None),
+            s if s.eq_ignore_ascii_case("filter") && args.len() == 2 => {
+                let Some(spec) = self.render_lambda_call(context, args, "cond") else {
+                    log::error!("Failed to render FILTER in MongoDBSqlWriter");
+                    return;
+                };
+                ("$filter", Some(spec))
+            }
+            s if s.eq_ignore_ascii_case("floor") => ("$floor", None),
+            s if s.eq_ignore_ascii_case("hour") && args.len() == 1 => ("$hour", None),
+            s if s.eq_ignore_ascii_case("length") => ("$strLenCP", None),
+            s if s.eq_ignore_ascii_case("log") => ("$ln", None),
+            s if s.eq_ignore_ascii_case("log10") => ("$log10", None),
+            s if s.eq_ignore_ascii_case("lower") => ("$toLower", None),
+            s if s.eq_ignore_ascii_case("ltrim") && matches!(args.len(), 1 | 2) => {
+                let Some(spec) = self.render_trim(context, args) else {
+                    log::error!("Failed to render LTRIM in MongoDBSqlWriter");
+                    return;
+                };
+                ("$ltrim", Some(spec))
+            }
+            s if s.eq_ignore_ascii_case("max") => ("$max", None),
+            s if s.eq_ignore_ascii_case("min") => ("$min", None),
+            s if s.eq_ignore_ascii_case("minute") && args.len() == 1 => ("$minute", None),
+            s if s.eq_ignore_ascii_case("month") && args.len() == 1 => ("$month", None),
+            s if s.eq_ignore_ascii_case("nullif") && args.len() == 2 => {
+                let (Some(lhs), Some(rhs)) = (
+                    self.render_expr(context, args[0]),
+                    self.render_expr(context, args[1]),
+                ) else {
+                    log::error!("Failed to render arguments of NULLIF in MongoDBSqlWriter");
+                    return;
+                };
+                (
+                    "$cond",
+                    Some(Bson::Array(vec![
+                        doc! { "$eq": [lhs.clone(), rhs] }.into(),
+                        Bson::Null,
+                        lhs,
+                    ])),
+                )
+            }
+            s if s.eq_ignore_ascii_case("pow") => ("$pow", None),
+            s if s.eq_ignore_ascii_case("replace") && args.len() == 3 => {
+                let (Some(input), Some(find), Some(replacement)) = (
+                    self.render_expr(context, args[0]),
+                    self.render_expr(context, args[1]),
+                    self.render_expr(context, args[2]),
+                ) else {
+                    log::error!("Failed to render arguments of REPLACE in MongoDBSqlWriter");
+                    return;
+                };
+                (
+                    "$replaceAll",
+                    Some(doc! { "input": input, "find": find, "replacement": replacement }.into()),
+                )
+            }
+            s if s.eq_ignore_ascii_case("round") => ("$round", None),
+            s if s.eq_ignore_ascii_case("rtrim") && matches!(args.len(), 1 | 2) => {
+                let Some(spec) = self.render_trim(context, args) else {
+                    log::error!("Failed to render RTRIM in MongoDBSqlWriter");
+                    return;
+                };
+                ("$rtrim", Some(spec))
+            }
+            s if s.eq_ignore_ascii_case("second") && args.len() == 1 => ("$second", None),
+            s if s.eq_ignore_ascii_case("sin") => ("$sin", None),
+            s if s.eq_ignore_ascii_case("sqrt") => ("$sqrt", None),
+            s if s.eq_ignore_ascii_case("sum") => ("$sum", None),
+            s if s.eq_ignore_ascii_case("tan") => ("$tan", None),
+            s if s.eq_ignore_ascii_case("transform") && args.len() == 2 => {
+                let Some(spec) = self.render_lambda_call(context, args, "in") else {
+                    log::error!("Failed to render TRANSFORM in MongoDBSqlWriter");
+                    return;
+                };
+                ("$map", Some(spec))
+            }
+            s if s.eq_ignore_ascii_case("trim") && matches!(args.len(), 1 | 2) => {
+                let Some(spec) = self.render_trim(context, args) else {
+                    log::error!("Failed to render TRIM in MongoDBSqlWriter");
+                    return;
+                };
+                ("$trim", Some(spec))
+            }
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
+                ("$toLong", None)
+            }
+            s if s.eq_ignore_ascii_case("upper") => ("$toUpper", None),
+            s if s.eq_ignore_ascii_case("year") && args.len() == 1 => ("$year", None),
+            s => {
+                log::error!("Unknown function: ${s}");
+                return;
+            }
+        };
         let Some(document) = out
             .as_prepared::<MongoDBDriver>()
             .and_then(MongoDBPrepared::switch_to_document)
@@ -829,57 +985,45 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
             );
             return;
         };
-        let function = match function {
-            s if s.eq_ignore_ascii_case("abs") => "$abs",
-            s if s.eq_ignore_ascii_case("acos") => "$acos",
-            s if s.eq_ignore_ascii_case("asin") => "$asin",
-            s if s.eq_ignore_ascii_case("atan") => "$atan",
-            s if s.eq_ignore_ascii_case("atan2") => "$atan2",
-            s if s.eq_ignore_ascii_case("avg") => "$avg",
-            s if s.eq_ignore_ascii_case("ceil") => "$ceil",
-            s if s.eq_ignore_ascii_case("cos") => "$cos",
-            s if s.eq_ignore_ascii_case("count") => {
-                return self.write_function(context, out, "sum", &[&Operand::LitInt(1)]);
+        let arg = match arg {
+            Some(arg) => arg,
+            None => {
+                let mut query = Self::make_prepared();
+                if args.len() == 1 && !always_array {
+                    args[0].write_query(self, context, &mut query);
+                } else {
+                    self.write_list(
+                        context,
+                        &mut query,
+                        &mut args.iter().map(Deref::deref),
+                        None,
+                        false,
+                    );
+                }
+                let Some(arg) = query
+                    .as_prepared::<MongoDBDriver>()
+                    .and_then(MongoDBPrepared::current_bson)
+                    .map(mem::take)
+                else {
+                    log::error!(
+                        "The query returned from write_query (out) does not have a current bson"
+                    );
+                    return;
+                };
+                arg
             }
-            s if s.eq_ignore_ascii_case("exp") => "$exp",
-            s if s.eq_ignore_ascii_case("floor") => "$floor",
-            s if s.eq_ignore_ascii_case("log") => "$ln",
-            s if s.eq_ignore_ascii_case("log10") => "$log10",
-            s if s.eq_ignore_ascii_case("max") => "$max",
-            s if s.eq_ignore_ascii_case("min") => "$min",
-            s if s.eq_ignore_ascii_case("pow") => "$pow",
-            s if s.eq_ignore_ascii_case("round") => "$round",
-            s if s.eq_ignore_ascii_case("sin") => "$sin",
-            s if s.eq_ignore_ascii_case("sqrt") => "$sqrt",
-            s if s.eq_ignore_ascii_case("sum") => "$sum",
-            s if s.eq_ignore_ascii_case("tan") => "$tan",
-            _ => {
-                log::error!("Unknown function: ${function}");
-                return;
-            }
-        };
-        let len = args.len();
-        let mut query = Self::make_prepared();
-        if len == 1 {
-            args[0].write_query(self, context, &mut query);
-        } else {
-            self.write_list(
-                context,
-                &mut query,
-                &mut args.iter().map(Deref::deref),
-                None,
-                false,
-            );
-        };
-        let Some(arg) = query
-            .as_prepared::<MongoDBDriver>()
-            .and_then(MongoDBPrepared::current_bson)
-            .map(mem::take)
-        else {
-            log::error!("The query returned from write_query (out) does not have a current bson");
-            return;
         };
         document.insert(function, arg);
+    }
+
+    fn write_lambda(
+        &self,
+        _context: &mut Context,
+        _out: &mut AnyQuery,
+        _params: &[&str],
+        _body: &dyn Expression,
+    ) {
+        log::error!("MongoDB does not support lambda expressions");
     }
 }
 

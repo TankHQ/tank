@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 use tank_core::{
-    AnyQuery, BinaryOpType, ColumnDef, Context, GenericSqlWriter, Interval, SqlCoreWriter,
-    SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, Value, separated_by,
+    AnyQuery, BinaryOpType, ColumnDef, Context, Expression, ExpressionVisitor, GenericSqlWriter,
+    Interval, IsLambda, Operand, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter,
+    SqlValueWriter, SqlWriter, Value, WriteCall, separated_by,
 };
 
 /// SQL writer for the DuckDB dialect.
@@ -70,6 +71,43 @@ impl SqlValueWriter for DuckDBSqlWriter {
 }
 
 impl SqlExpressionWriter for DuckDBSqlWriter {
+    fn write_call(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        function: &str,
+        args: &[&dyn Expression],
+    ) {
+        match function {
+            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+                out.push_str("epoch_ms(current_timestamp)");
+            }
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
+                out.push_str("epoch_ms(");
+                args[0].write_query(self, context, out);
+                out.push(')');
+            }
+            s if s.eq_ignore_ascii_case("transform")
+                && args.len() == 2
+                && args[1].accept_visitor(&mut IsLambda, self, context, out) =>
+            {
+                out.push_str("apply(");
+                separated_by(
+                    out,
+                    args,
+                    |out, expr| {
+                        expr.write_query(self, context, out);
+                    },
+                    ",",
+                );
+                out.push(')');
+            }
+            _ => {
+                WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+            }
+        }
+    }
+
     fn expression_binary_op_fragments(
         &self,
         context: &Context,
@@ -81,8 +119,24 @@ impl SqlExpressionWriter for DuckDBSqlWriter {
         }
     }
 
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("epoch_ms(current_timestamp)");
+    fn write_lambda(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        params: &[&str],
+        body: &dyn Expression,
+    ) {
+        out.push_str("lambda ");
+        separated_by(
+            out,
+            params,
+            |out, param| {
+                self.write_identifier(context, out, param, false);
+            },
+            ", ",
+        );
+        out.push_str(": ");
+        body.write_query(self, context, out);
     }
 }
 

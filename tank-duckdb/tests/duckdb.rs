@@ -133,7 +133,7 @@ mod tests {
         init_logs();
         let writer = duckdb_writer();
         let mut out = AnyQuery::default();
-        writer.write_current_timestamp_ms(&mut Context::empty(), &mut out);
+        writer.write_call(&mut Context::empty(), &mut out, "CURRENT_TIMESTAMP_MS", &[]);
         assert_eq!(out.as_str(), "epoch_ms(current_timestamp)");
     }
 
