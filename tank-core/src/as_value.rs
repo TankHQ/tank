@@ -190,9 +190,8 @@ macro_rules! impl_as_value {
                     $fast_pat => Ok($unwrap),
                     mut other => {
                         let res = fallback(&mut other);
-                        // Pass `&mut` + `mem::take` instead of by-value `Value` so LLVM does not
-                        // coalesce the match scrutinee into a `byval` stack slot on the hot path,
-                        // then `forget` the `Value::Null` left behind to omit inline drop glue.
+                        // Pass `&mut` so the fast arm stays in registers (by-value spills `Value` to the stack because too large).
+                        // Fallback replaced other with Value::Null, so skip redundant drop check on return.
                         #[inline(never)]
                         fn fallback(value: &mut Value<'_>) -> Result<$source> {
                             let value = mem::take(value);
@@ -428,9 +427,8 @@ macro_rules! impl_as_value {
                     $fast_pat => Ok($unwrap),
                     mut other => {
                         let res = fallback(&mut other);
-                        // Pass `&mut` + `mem::take` instead of by-value `Value` so LLVM does not
-                        // coalesce the match scrutinee into a `byval` stack slot on the hot path,
-                        // then `forget` the `Value::Null` left behind to omit inline drop glue.
+                        // Pass `&mut` so the fast arm stays in registers (by-value spills `Value` to the stack because too large).
+                        // Fallback replaced other with Value::Null, so skip redundant drop check on return.
                         #[inline(never)]
                         fn fallback(value: &mut Value<'_>) -> Result<$source> {
                             let value = mem::take(value);
