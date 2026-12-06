@@ -103,7 +103,7 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
     {
         // #region cheat-sheet-insert
         EntityExample::insert_one(&mut connection, &entity).await?;
-        EntityExample::insert_many(&mut connection, [&entity2]).await?;
+        EntityExample::insert_many(&mut connection, [&entity2, &entity3]).await?;
         // #endregion cheat-sheet-insert
 
         assert!(
