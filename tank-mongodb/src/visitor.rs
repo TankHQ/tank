@@ -3,8 +3,8 @@ use mongodb::bson::{Bson, Document, Regex, doc};
 use std::{borrow::Cow, iter, mem, sync::Arc};
 use tank_core::{
     AnyQuery, AsValue, BinaryOp, BinaryOpType, Case, ColumnRef, Context, Expression,
-    ExpressionVisitor, IsConstant, IsFalse, IsTrue, Operand, Ordered, SqlWriter, UnaryOp,
-    UnaryOpType, Value, ValueOwned,
+    ExpressionVisitor, IsConstant, IsFalse, IsJsonAccess, IsNull, IsTrue, JsonKey, Operand,
+    Ordered, SqlWriter, UnaryOp, UnaryOpType, Value, ValueOwned,
 };
 
 pub type AggregateAliases = Arc<Vec<(Bson, String)>>;
@@ -22,8 +22,22 @@ pub struct IsField<'a> {
     pub field: FieldType,
     pub known_columns: Arc<Vec<&'a String>>,
     pub aggregate_aliases: AggregateAliases,
+    pub allow_nested: bool,
 }
 impl IsField<'_> {
+    fn into_field_path(self, context: &mut Context) -> Option<String> {
+        match self.field {
+            FieldType::None => None,
+            FieldType::Identifier(v) => Some(v),
+            FieldType::Column(mut v) => {
+                if !context.table_ref.is_empty() {
+                    v.schema = "".into();
+                }
+                Some(v.as_identifier(context))
+            }
+        }
+    }
+
     fn resolve_expression(
         &mut self,
         writer: &dyn SqlWriter,
@@ -126,9 +140,57 @@ impl ExpressionVisitor for IsField<'_> {
         &mut self,
         writer: &dyn SqlWriter,
         context: &mut Context,
-        _out: &mut AnyQuery,
+        out: &mut AnyQuery,
         value: &BinaryOp<&dyn Expression, &dyn Expression>,
     ) -> bool {
+        if self.allow_nested {
+            match value.op {
+                BinaryOpType::FieldAccess => {
+                    let mut base = IsField {
+                        known_columns: self.known_columns.clone(),
+                        aggregate_aliases: self.aggregate_aliases.clone(),
+                        allow_nested: true,
+                        ..Default::default()
+                    };
+                    if value.lhs.accept_visitor(&mut base, writer, context, out)
+                        && let Some(mut path) = base.into_field_path(context)
+                    {
+                        let field = value.rhs.as_identifier(&mut Context::empty());
+                        if !field.is_empty() && !field.contains('.') && !field.starts_with('$') {
+                            path.push('.');
+                            path.push_str(&field);
+                            self.field = FieldType::Identifier(path);
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                BinaryOpType::Indexing
+                | BinaryOpType::JsonAccess
+                | BinaryOpType::JsonAccessText => {
+                    let mut base = IsField {
+                        known_columns: self.known_columns.clone(),
+                        aggregate_aliases: self.aggregate_aliases.clone(),
+                        allow_nested: true,
+                        ..Default::default()
+                    };
+                    if value.lhs.accept_visitor(&mut base, writer, context, out)
+                        && let Some(mut path) = base.into_field_path(context)
+                        && let Some(JsonKey::Str(key)) = JsonKey::extract(value.rhs)
+                        && !key.is_empty()
+                        && !key.contains('.')
+                        && !key.starts_with('$')
+                    {
+                        path.push('.');
+                        path.push_str(&key);
+                        self.field = FieldType::Identifier(path);
+                        return true;
+                    }
+                    return false;
+                }
+                _ => {}
+            }
+        }
         self.resolve_expression(writer, context, value)
     }
     fn visit_case(
@@ -341,6 +403,76 @@ impl ExpressionVisitor for WriteMatchExpression<'_> {
                 *target = doc! { root: Bson::Array(args) }.into();
                 break 'wrote;
             }
+            if matches!(value.op, BinaryOpType::Is | BinaryOpType::IsNot) {
+                let mut l_json = IsJsonAccess::default();
+                let mut r_json = IsJsonAccess::default();
+                let l_is_json = value.lhs.accept_visitor(&mut l_json, writer, context, out);
+                let r_is_json = value.rhs.accept_visitor(&mut r_json, writer, context, out);
+                let l_null = value.lhs.accept_visitor(&mut IsNull, writer, context, out);
+                let r_null = value.rhs.accept_visitor(&mut IsNull, writer, context, out);
+                let json_null = if l_is_json && r_null {
+                    Some((value.lhs, l_json.as_text))
+                } else if r_is_json && l_null {
+                    Some((value.rhs, r_json.as_text))
+                } else {
+                    None
+                };
+                if let Some((json_expr, as_text)) = json_null {
+                    let is_not = value.op == BinaryOpType::IsNot;
+                    let mut field = IsField {
+                        known_columns: self.known_columns.clone(),
+                        aggregate_aliases: self.aggregate_aliases.clone(),
+                        allow_nested: true,
+                        ..Default::default()
+                    };
+                    let matched_field = json_expr.accept_visitor(&mut field, writer, context, out);
+                    let Some(target) = out
+                        .as_prepared::<MongoDBDriver>()
+                        .and_then(MongoDBPrepared::current_bson)
+                    else {
+                        log::error!("Failed to get the bson in WriteMatchExpression::visit_binary_op");
+                        return false;
+                    };
+                    if !as_text {
+                        // `->` compared to NULL tests key existence, treating JSON `null` as present.
+                        if matched_field
+                            && let Some(path) = field.into_field_path(context)
+                        {
+                            *target = doc! { path: { "$exists": is_not } }.into();
+                            is_expr = false;
+                            break 'wrote;
+                        }
+                        let mut rendered = MongoDBSqlWriter::make_prepared();
+                        json_expr.write_query(writer, context, &mut rendered);
+                        if let Some(expr_bson) = rendered
+                            .as_prepared::<MongoDBDriver>()
+                            .and_then(MongoDBPrepared::current_bson)
+                            .map(mem::take)
+                        {
+                            let op = if is_not { "$ne" } else { "$eq" };
+                            *target = doc! { op: [{ "$type": expr_bson }, "missing"] }.into();
+                            is_expr = true;
+                            break 'wrote;
+                        }
+                    } else if !matched_field {
+                        // In `$expr`, missing != null, so coalesce with `$ifNull` to match SQL `->>`.
+                        let mut rendered = MongoDBSqlWriter::make_prepared();
+                        json_expr.write_query(writer, context, &mut rendered);
+                        if let Some(expr_bson) = rendered
+                            .as_prepared::<MongoDBDriver>()
+                            .and_then(MongoDBPrepared::current_bson)
+                            .map(mem::take)
+                        {
+                            let op = if is_not { "$ne" } else { "$eq" };
+                            *target =
+                                doc! { op: [{ "$ifNull": [expr_bson, Bson::Null] }, Bson::Null] }
+                                    .into();
+                            is_expr = true;
+                            break 'wrote;
+                        }
+                    }
+                }
+            }
             if matches!(
                 value.op,
                 BinaryOpType::In
@@ -363,11 +495,13 @@ impl ExpressionVisitor for WriteMatchExpression<'_> {
                 let mut l_column = IsField {
                     known_columns: self.known_columns.clone(),
                     aggregate_aliases: self.aggregate_aliases.clone(),
+                    allow_nested: true,
                     ..Default::default()
                 };
                 let mut r_column = IsField {
                     known_columns: self.known_columns.clone(),
                     aggregate_aliases: self.aggregate_aliases.clone(),
+                    allow_nested: true,
                     ..Default::default()
                 };
                 let l_constant = value

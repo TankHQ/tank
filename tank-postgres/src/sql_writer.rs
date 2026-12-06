@@ -1,8 +1,9 @@
 use std::{collections::BTreeMap, fmt::Write};
 use tank_core::{
-    AnyQuery, ColumnDef, Context, Dataset, Expression, ExpressionVisitor, Fragment, Operand,
-    SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef,
-    Value, WriteCall, separated_by,
+    AnyQuery, BinaryOp, BinaryOpType, ColumnDef, Context, Dataset, Expression, ExpressionVisitor,
+    Fragment, GenericSqlWriter, Operand, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter,
+    SqlValueWriter, SqlWriter, TableRef, Value, WriteBinaryOp, WriteCall, WriteOneBasedIndexing,
+    separated_by,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time};
 
@@ -216,6 +217,31 @@ impl SqlValueWriter for PostgresSqlWriter {
 }
 
 impl SqlExpressionWriter for PostgresSqlWriter {
+    fn expression_binary_op_fragments(
+        &self,
+        context: &Context,
+        op_type: BinaryOpType,
+    ) -> (&str, &str, &str, bool, bool) {
+        match op_type {
+            // PostgreSQL requires parentheses around composite expressions before `.field`.
+            BinaryOpType::FieldAccess => ("(", ").", "", true, true),
+            _ => GenericSqlWriter.expression_binary_op_fragments(context, op_type),
+        }
+    }
+
+    fn write_binary_op(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &BinaryOp<&dyn Expression, &dyn Expression>,
+    ) {
+        if value.op == BinaryOpType::Indexing {
+            WriteOneBasedIndexing.visit_binary_op(self, context, out, value);
+        } else {
+            WriteBinaryOp.visit_binary_op(self, context, out, value);
+        }
+    }
+
     fn write_question_mark(&self, context: &mut Context, out: &mut AnyQuery) {
         context.counter += 1;
         let _ = write!(out, "${}", context.counter);

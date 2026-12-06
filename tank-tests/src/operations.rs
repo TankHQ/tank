@@ -1,5 +1,4 @@
 #![allow(unused_imports)]
-use anyhow::anyhow;
 use std::{pin::pin, sync::LazyLock};
 use tank::{
     Driver, Entity, Executor, Result, anyhow, cols, expr, join,

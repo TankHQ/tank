@@ -1,9 +1,10 @@
 use crate::{
-    AnyQuery, BinaryOp, BinaryOpType, Case, ColumnRef, Context, Expression, GenericSqlWriter,
-    Operand, Order, Ordered, Result, SqlWriter, UnaryOp, Value, ValueOwned, separated_by,
+    AnyQuery, BinaryOp, BinaryOpType, Case, ColumnRef, Context, Expression, Fragment,
+    GenericSqlWriter, Operand, Order, Ordered, Result, SqlWriter, UnaryOp, UnaryOpType, Value,
+    ValueOwned, possibly_parenthesized, separated_by,
 };
 use anyhow::anyhow;
-use std::borrow::Cow;
+use std::{borrow::Cow, fmt::Write};
 
 pub trait ExpressionVisitor {
     fn visit_column(
@@ -354,6 +355,296 @@ impl ExpressionVisitor for WriteInList {
             }
             _ => return false,
         }
+        true
+    }
+}
+
+#[derive(Default, Debug, Copy, Clone)]
+pub struct IsNull;
+impl ExpressionVisitor for IsNull {
+    fn visit_operand(
+        &mut self,
+        _writer: &dyn SqlWriter,
+        _context: &mut Context,
+        _out: &mut AnyQuery,
+        value: &Operand,
+    ) -> bool {
+        match value {
+            Operand::Null => true,
+            Operand::Variable(v) => v.is_null(),
+            Operand::Value(v) => v.is_null(),
+            _ => false,
+        }
+    }
+}
+
+/// Matches a `BinaryOpType::JsonAccess` (`->`) or `BinaryOpType::JsonAccessText` (`->>`) node.
+#[derive(Default, Debug, Copy, Clone)]
+pub struct IsJsonAccess {
+    pub as_text: bool,
+}
+impl ExpressionVisitor for IsJsonAccess {
+    fn visit_binary_op(
+        &mut self,
+        _writer: &dyn SqlWriter,
+        _context: &mut Context,
+        _out: &mut AnyQuery,
+        value: &BinaryOp<&dyn Expression, &dyn Expression>,
+    ) -> bool {
+        match value.op {
+            BinaryOpType::JsonAccess => {
+                self.as_text = false;
+                true
+            }
+            BinaryOpType::JsonAccessText => {
+                self.as_text = true;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Extracts the target `Value` type descriptor from an `Operand::Type` expression.
+#[derive(Default, Debug)]
+pub struct ExtractType(pub Option<ValueOwned>);
+impl ExpressionVisitor for ExtractType {
+    fn visit_operand(
+        &mut self,
+        _writer: &dyn SqlWriter,
+        _context: &mut Context,
+        _out: &mut AnyQuery,
+        value: &Operand,
+    ) -> bool {
+        if let Operand::Type(v) = value {
+            self.0 = Some(v.clone().into_owned());
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Static JSON object key or array index extracted from a `->` / `->>` right-hand side.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JsonKey {
+    Str(String),
+    Int(i128),
+}
+impl JsonKey {
+    /// Extracts a static key or index from an expression, returning `None` for dynamic expressions.
+    pub fn extract(expression: &dyn Expression) -> Option<Self> {
+        let mut visitor = ExtractJsonKey(None);
+        expression.accept_visitor(
+            &mut visitor,
+            &GenericSqlWriter,
+            &mut Context::empty(),
+            &mut AnyQuery::default(),
+        );
+        visitor.0
+    }
+
+    /// True if `key` is an ASCII identifier safe to write unquoted after `.` in a JSONPath.
+    pub fn is_simple_ident(key: &str) -> bool {
+        !key.is_empty()
+            && key
+                .bytes()
+                .enumerate()
+                .all(|(i, b)| b.is_ascii_alphabetic() || b == b'_' || (i > 0 && b.is_ascii_digit()))
+    }
+
+    /// Appends this key as a JSONPath step (`.key`, `."escaped"`, or `[index]`) to `out`.
+    pub fn append_json_path(&self, out: &mut String) {
+        match self {
+            Self::Str(key) => {
+                out.push('.');
+                if Self::is_simple_ident(key) {
+                    out.push_str(key);
+                } else if let Ok(quoted) = serde_json::to_string(key) {
+                    out.push_str(&quoted);
+                } else {
+                    out.push('"');
+                    out.push_str(key);
+                    out.push('"');
+                }
+            }
+            Self::Int(index) => {
+                let _ = write!(out, "[{index}]");
+            }
+        }
+    }
+
+    /// Renders this single key as a root-anchored JSONPath (`$.key`, `$."escaped"`, or `$[index]`).
+    pub fn to_json_path(&self) -> String {
+        let mut out = String::from("$");
+        self.append_json_path(&mut out);
+        out
+    }
+}
+
+struct ExtractJsonKey(Option<JsonKey>);
+impl ExtractJsonKey {
+    fn from_value(value: &Value<'_>) -> Option<JsonKey> {
+        match value {
+            Value::Varchar(Some(v)) => Some(JsonKey::Str(v.to_string())),
+            Value::Char(Some(v)) => Some(JsonKey::Str(v.to_string())),
+            Value::Int8(Some(v)) => Some(JsonKey::Int((*v).into())),
+            Value::Int16(Some(v)) => Some(JsonKey::Int((*v).into())),
+            Value::Int32(Some(v)) => Some(JsonKey::Int((*v).into())),
+            Value::Int64(Some(v)) => Some(JsonKey::Int((*v).into())),
+            Value::Int128(Some(v)) => Some(JsonKey::Int(**v)),
+            Value::UInt8(Some(v)) => Some(JsonKey::Int((*v).into())),
+            Value::UInt16(Some(v)) => Some(JsonKey::Int((*v).into())),
+            Value::UInt32(Some(v)) => Some(JsonKey::Int((*v).into())),
+            Value::UInt64(Some(v)) => Some(JsonKey::Int((*v).into())),
+            Value::UInt128(Some(v)) => i128::try_from(**v).ok().map(JsonKey::Int),
+            _ => None,
+        }
+    }
+}
+impl ExpressionVisitor for ExtractJsonKey {
+    fn visit_operand(
+        &mut self,
+        _writer: &dyn SqlWriter,
+        _context: &mut Context,
+        _out: &mut AnyQuery,
+        value: &Operand,
+    ) -> bool {
+        self.0 = match value {
+            Operand::LitStr(v) => Some(JsonKey::Str((*v).to_string())),
+            Operand::LitInt(v) => Some(JsonKey::Int(*v)),
+            Operand::Variable(v) => Self::from_value(v),
+            Operand::Value(v) => Self::from_value(v),
+            _ => None,
+        };
+        self.0.is_some()
+    }
+
+    fn visit_unary_op(
+        &mut self,
+        writer: &dyn SqlWriter,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &UnaryOp<&dyn Expression>,
+    ) -> bool {
+        if value.op != UnaryOpType::Negative {
+            return false;
+        }
+        let mut inner = ExtractJsonKey(None);
+        if value.arg.accept_visitor(&mut inner, writer, context, out)
+            && let Some(JsonKey::Int(n)) = inner.0
+            && let Some(neg) = n.checked_neg()
+        {
+            self.0 = Some(JsonKey::Int(neg));
+            return true;
+        }
+        false
+    }
+}
+
+/// Default renderer for [`BinaryOp`] expressions, handling precedence, parentheses, and fragments.
+#[derive(Default, Debug, Copy, Clone)]
+pub struct WriteBinaryOp;
+impl ExpressionVisitor for WriteBinaryOp {
+    fn visit_binary_op(
+        &mut self,
+        writer: &dyn SqlWriter,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &BinaryOp<&dyn Expression, &dyn Expression>,
+    ) -> bool {
+        // Standard SQL does not allow select-list aliases in GROUP BY/ORDER BY.
+        if value.op == BinaryOpType::Alias
+            && matches!(
+                context.fragment,
+                Fragment::SqlSelectOrderBy | Fragment::SqlSelectGroupBy
+            )
+        {
+            value.lhs.write_query(writer, context, out);
+            return true;
+        }
+        let (prefix, infix, suffix, lhs_parenthesized, rhs_parenthesized) =
+            writer.expression_binary_op_fragments(context, value.op);
+        let precedence = writer.expression_binary_op_precedence(&value.op);
+        out.push_str(prefix);
+        possibly_parenthesized!(
+            out,
+            !lhs_parenthesized && value.lhs.precedence(writer) < precedence,
+            value.lhs.write_query(writer, context, out)
+        );
+        out.push_str(infix);
+        let mut switched;
+        let context = match value.op {
+            BinaryOpType::Cast | BinaryOpType::Alias | BinaryOpType::FieldAccess => {
+                switched = context.switch_fragment(match value.op {
+                    BinaryOpType::Cast => Fragment::Casting,
+                    BinaryOpType::Alias => Fragment::Aliasing,
+                    _ => Fragment::FieldAccess,
+                });
+                &mut switched.current
+            }
+            _ => context,
+        };
+        if matches!(value.op, BinaryOpType::In | BinaryOpType::NotIn)
+            && value
+                .rhs
+                .accept_visitor(&mut WriteInList, writer, context, out)
+        {
+            out.push_str(suffix);
+        } else {
+            possibly_parenthesized!(
+                out,
+                !rhs_parenthesized && value.rhs.precedence(writer) <= precedence,
+                value.rhs.write_query(writer, context, out)
+            );
+            out.push_str(suffix);
+        }
+        true
+    }
+}
+
+/// Renders 0-based `lhs[rhs]` indexing for SQL dialects whose arrays are 1-based.
+///
+/// Shifts non-negative integer literals, variables, and dynamic expressions by `+ 1`,
+/// while keeping negative indices and string map keys unchanged.
+#[derive(Default, Debug, Copy, Clone)]
+pub struct WriteOneBasedIndexing;
+impl ExpressionVisitor for WriteOneBasedIndexing {
+    fn visit_binary_op(
+        &mut self,
+        writer: &dyn SqlWriter,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &BinaryOp<&dyn Expression, &dyn Expression>,
+    ) -> bool {
+        if value.op != BinaryOpType::Indexing {
+            return false;
+        }
+        let precedence = writer.expression_binary_op_precedence(&value.op);
+        possibly_parenthesized!(
+            out,
+            value.lhs.precedence(writer) < precedence,
+            value.lhs.write_query(writer, context, out)
+        );
+        out.push('[');
+        match JsonKey::extract(value.rhs) {
+            Some(JsonKey::Int(n)) if n >= 0 => {
+                writer.write_value_i128(context, out, n.saturating_add(1));
+            }
+            Some(JsonKey::Int(_)) | Some(JsonKey::Str(_)) => {
+                value.rhs.write_query(writer, context, out);
+            }
+            None => {
+                let add_prec = writer.expression_binary_op_precedence(&BinaryOpType::Addition);
+                possibly_parenthesized!(
+                    out,
+                    value.rhs.precedence(writer) < add_prec,
+                    value.rhs.write_query(writer, context, out)
+                );
+                out.push_str(" + 1");
+            }
+        }
+        out.push(']');
         true
     }
 }

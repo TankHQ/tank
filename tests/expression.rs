@@ -1326,4 +1326,112 @@ mod tests {
         assert_eq!(render(&expr!(|x| |y| x + y)), "x -> y -> x + y");
         assert_eq!(render(&expr!((|x| x > 0) as pred)), r#"(x -> x > 0) AS "pred""#);
     }
+
+    #[test]
+    fn json_access() {
+        #[derive(Entity)]
+        #[tank(name = "docs")]
+        struct Doc {
+            id: i32,
+            data: serde_json::Value,
+        }
+
+        let render = |e: &dyn Expression| {
+            let mut out = AnyQuery::default();
+            e.write_query(&WRITER, &mut Context::new(Fragment::SqlSelect, false), &mut out);
+            out.as_str().into_owned()
+        };
+
+        let simple = expr!(Doc::data ->> "name" == "tank");
+        assert!(matches!(
+            simple,
+            BinaryOp {
+                op: BinaryOpType::Equal,
+                lhs: BinaryOp {
+                    op: BinaryOpType::JsonAccessText,
+                    lhs: ColumnRef { name: Cow::Borrowed("data"), .. },
+                    rhs: Operand::LitStr("name"),
+                },
+                rhs: Operand::LitStr("tank"),
+            }
+        ));
+        assert_eq!(render(&simple), r#""data" ->> 'name' = 'tank'"#);
+
+        let chained = expr!(Doc::data -> "nested" -> "numbers" ->> 0);
+        assert_eq!(render(&chained), r#""data" -> 'nested' -> 'numbers' ->> 0"#);
+
+        let tight = expr!(Doc::data->"a"->>0);
+        assert_eq!(render(&tight), r#""data" -> 'a' ->> 0"#);
+
+        let key = "field";
+        assert_eq!(render(&expr!(Doc::data ->> #key == ?)), r#""data" ->> 'field' = ?"#);
+        assert_eq!(render(&expr!(Doc::data ->> ? == "v")), r#""data" ->> ? = 'v'"#);
+        assert_eq!(
+            render(&expr!(CAST(Doc::data -> "nested" ->> "n" as i32) > 5)),
+            r#"CAST("data" -> 'nested' ->> 'n' AS INTEGER) > 5"#
+        );
+        assert_eq!(
+            render(&expr!(Doc::data ->> "name" == "ta%" as LIKE)),
+            r#""data" ->> 'name' LIKE 'ta%'"#
+        );
+        assert_eq!(
+            render(&expr!(Doc::data -> "missing" == NULL)),
+            r#""data" -> 'missing' IS NULL"#
+        );
+        assert_eq!(
+            render(&expr!((Doc::data ->> "n") + 1)),
+            r#"("data" ->> 'n') + 1"#
+        );
+        assert_eq!(
+            render(&expr!(Doc::data ->> "n" + 1)),
+            r#"("data" ->> 'n') + 1"#
+        );
+        assert_eq!(
+            render(&expr!(Doc::data ->> "name" as name)),
+            r#"("data" ->> 'name') AS "name""#
+        );
+        assert_eq!(
+            render(&expr!(Doc::data -> "arr" ->> -1)),
+            r#""data" -> 'arr' ->> -1"#
+        );
+        assert_eq!(render(&expr!(Doc::id - 1 > 0)), r#""id" - 1 > 0"#);
+    }
+
+    #[test]
+    fn field_access() {
+        #[derive(Entity)]
+        #[tank(name = "users")]
+        struct User {
+            id: i32,
+            info: String,
+        }
+
+        let render = |e: &dyn Expression, qualify: bool| {
+            let mut out = AnyQuery::default();
+            e.write_query(&WRITER, &mut Context::new(Fragment::SqlSelect, qualify), &mut out);
+            out.as_str().into_owned()
+        };
+
+        let expr = expr!(User::info.age >= 30);
+        assert!(matches!(
+            expr,
+            BinaryOp {
+                op: BinaryOpType::GreaterEqual,
+                lhs: BinaryOp {
+                    op: BinaryOpType::FieldAccess,
+                    lhs: ColumnRef { name: Cow::Borrowed("info"), .. },
+                    rhs: Operand::LitIdent("age"),
+                },
+                rhs: Operand::LitInt(30),
+            }
+        ));
+        assert_eq!(render(&expr, false), r#""info"."age" >= 30"#);
+        assert_eq!(render(&expr, true), r#""users"."info"."age" >= 30"#);
+        assert_eq!(
+            render(&expr!(User::info.meta.priority == 1), false),
+            r#""info"."meta"."priority" = 1"#
+        );
+        // Single-identifier dot chains still produce `LitField` for aliases and raw identifiers.
+        assert!(matches!(expr!(u.age), Operand::LitField(["u", "age"])));
+    }
 }

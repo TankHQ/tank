@@ -220,6 +220,11 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
             "North" | "South" => 1,
             _ => 2,
         });
+        expr!(tags[0] == "urgent");
+        expr!(settings["theme"] == "dark");
+        expr!(EntityExample::metadata.age >= 30);
+        expr!(EntityExample::metadata -> "address" ->> "city" == "Rome");
+        expr!(CAST(EntityExample::metadata -> "scores" ->> 0 as i32) > 10);
         // #endregion cheat-sheet-expressions
     }
 

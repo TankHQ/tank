@@ -154,7 +154,7 @@ impl From<&Value<'_>> for CBox<duckdb_logical_type> {
                     Value::UInt128(..) => DUCKDB_TYPE_DUCKDB_TYPE_UHUGEINT,
                     Value::Float32(..) => DUCKDB_TYPE_DUCKDB_TYPE_FLOAT,
                     Value::Float64(..) => DUCKDB_TYPE_DUCKDB_TYPE_DOUBLE,
-                    Value::Char(..) | Value::Varchar(..) | Value::IpAddr(..) => {
+                    Value::Char(..) | Value::Varchar(..) | Value::IpAddr(..) | Value::Json(..) => {
                         DUCKDB_TYPE_DUCKDB_TYPE_VARCHAR
                     }
                     Value::Blob(..) => DUCKDB_TYPE_DUCKDB_TYPE_BLOB,
@@ -236,6 +236,10 @@ impl TryFrom<&Value<'_>> for CBox<duckdb_value> {
                 Value::IpAddr(Some(v)) => {
                     let address = v.to_string();
                     duckdb_create_varchar_length(address.as_ptr() as _, address.len() as _)
+                }
+                Value::Json(Some(v)) => {
+                    let json = v.to_string();
+                    duckdb_create_varchar_length(json.as_ptr() as _, json.len() as _)
                 }
                 Value::Array(Some(v), t) | Value::List(Some(v), t) => {
                     let mut values = v.iter().map(Self::try_from).collect::<Result<Box<[_]>>>()?;

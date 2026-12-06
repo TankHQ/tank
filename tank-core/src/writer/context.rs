@@ -8,6 +8,7 @@ pub enum Fragment {
     None,
     Aliasing,
     Casting,
+    FieldAccess,
     Json,
     JsonKey,
     ParameterBinding,
@@ -29,11 +30,11 @@ pub enum Fragment {
     SqlSelectGroupBy,
     SqlSelectHaving,
     SqlSelectOrderBy,
-    Timestamp,
     SqlSelectWhere,
     SqlUpdate,
     SqlUpdateSet,
     SqlUpdateWhere,
+    Timestamp,
 }
 
 /// Holds state during SQL generation, including current fragment, table context, and formatting options.

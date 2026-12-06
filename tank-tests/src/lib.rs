@@ -19,7 +19,6 @@ mod identifiers;
 mod insane;
 mod insert_builder;
 mod interval;
-mod json_blob;
 mod keywords;
 mod kv_storage;
 mod lambda;
@@ -42,6 +41,7 @@ mod select_options;
 mod service;
 mod shopping;
 mod simple;
+mod structured_data;
 mod time;
 mod trade;
 mod transaction1;
@@ -69,7 +69,6 @@ pub use identifiers::*;
 pub use insane::*;
 pub use insert_builder::*;
 pub use interval::*;
-pub use json_blob::*;
 pub use keywords::*;
 pub use kv_storage::*;
 pub use lambda::*;
@@ -97,6 +96,7 @@ pub use select_options::*;
 pub use service::*;
 pub use shopping::*;
 pub use simple::*;
+pub use structured_data::*;
 use std::{
     env, fs,
     future::Future,
@@ -213,7 +213,7 @@ pub async fn execute_tests<D: Driver + 'static>(pool: &mut impl ConnectionPool<D
         boxed(simple),
         boxed(kv_storage),
         boxed(binary),
-        boxed(json_blob),
+        boxed(structured_data),
         boxed(trade_simple),
         boxed(trade_multiple),
         boxed(insert_builder),

@@ -3,9 +3,10 @@ use std::{
     mem,
 };
 use tank_core::{
-    AnyQuery, ColumnDef, ColumnRef, Context, Expression, ExpressionVisitor, GenericSqlWriter,
-    Operand, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter,
-    TableRef, Value, WriteCall, write_escaped,
+    AnyQuery, BinaryOp, BinaryOpType, ColumnDef, ColumnRef, Context, Expression, ExpressionVisitor,
+    GenericSqlWriter, JsonKey, Operand, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter,
+    SqlValueWriter, SqlWriter, TableRef, Value, WriteBinaryOp, WriteCall, possibly_parenthesized,
+    write_escaped,
 };
 
 /// SQL writer for SQLite dialect.
@@ -171,6 +172,44 @@ impl SqlValueWriter for SQLiteSqlWriter {
 }
 
 impl SqlExpressionWriter for SQLiteSqlWriter {
+    fn write_binary_op(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &BinaryOp<&dyn Expression, &dyn Expression>,
+    ) {
+        if matches!(
+            value.op,
+            BinaryOpType::JsonAccess | BinaryOpType::JsonAccessText
+        ) {
+            let rewritten = match JsonKey::extract(value.rhs) {
+                // Keys starting with `$` would otherwise be parsed as JSONPath by SQLite.
+                Some(ref key @ JsonKey::Str(ref s)) if s.starts_with('$') => {
+                    Some(key.to_json_path())
+                }
+                // SQLite uses `$[#-N]` for negative array indices in JSON paths.
+                Some(JsonKey::Int(n)) if n < 0 => Some(format!("$[#{n}]")),
+                _ => None,
+            };
+            if let Some(path) = rewritten {
+                let precedence = self.expression_binary_op_precedence(&value.op);
+                possibly_parenthesized!(
+                    out,
+                    value.lhs.precedence(self) < precedence,
+                    value.lhs.write_query(self, context, out)
+                );
+                out.push_str(if value.op == BinaryOpType::JsonAccessText {
+                    " ->> "
+                } else {
+                    " -> "
+                });
+                self.write_string(context, out, &path);
+                return;
+            }
+        }
+        WriteBinaryOp.visit_binary_op(self, context, out, value);
+    }
+
     fn write_call(
         &self,
         context: &mut Context,

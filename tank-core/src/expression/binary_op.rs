@@ -8,7 +8,10 @@ use std::mem;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BinaryOpType {
+    FieldAccess,
     Indexing,
+    JsonAccess,
+    JsonAccessText,
     Cast,
     Multiplication,
     Division,

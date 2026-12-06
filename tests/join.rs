@@ -74,6 +74,14 @@ mod tests {
             r#""my_data"."alpha" INNER JOIN "bravo" ON "my_data"."alpha"."a" = "bravo"."first""#
         );
 
+        let join = join!(Alpha INNER JOIN Bravo ON Alpha::_b ->> "id" == Bravo::_second);
+        let mut query = AnyQuery::default();
+        join.write_table_name(&WRITER, &mut Default::default(), &mut query);
+        assert_eq!(
+            query.as_str(),
+            r#""my_data"."alpha" INNER JOIN "bravo" ON "my_data"."alpha"."b" ->> 'id' = "bravo"."second""#
+        );
+
         let join = join!(Alpha FULL OUTER JOIN Bravo ON Alpha::_a == Bravo::_first);
         assert!(matches!(
             join,

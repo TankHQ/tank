@@ -1,6 +1,6 @@
 use crate::{
     AnyQuery, BinaryOp, BinaryOpType, Case, Expression, ExpressionVisitor, Fragment, Operand,
-    Order, Ordered, UnaryOp, UnaryOpType, WriteCall, WriteInList, possibly_parenthesized,
+    Order, Ordered, UnaryOp, UnaryOpType, WriteBinaryOp, WriteCall, possibly_parenthesized,
     separated_by,
     writer::{Context, SqlValueWriter},
 };
@@ -45,7 +45,7 @@ pub trait SqlExpressionWriter: SqlValueWriter {
     /// Precedence table for unary operators.
     fn expression_unary_op_precedence(&self, value: &UnaryOpType) -> i32 {
         match value {
-            UnaryOpType::Negative => 1250,
+            UnaryOpType::Negative => 1450,
             UnaryOpType::Not => 250,
         }
     }
@@ -71,18 +71,21 @@ pub trait SqlExpressionWriter: SqlValueWriter {
             BinaryOpType::NotRegexp => 400,
             BinaryOpType::Glob => 400,
             BinaryOpType::NotGlob => 400,
-            BinaryOpType::BitwiseOr => 500,
-            BinaryOpType::BitwiseAnd => 600,
-            BinaryOpType::ShiftLeft => 700,
-            BinaryOpType::ShiftRight => 700,
-            BinaryOpType::Subtraction => 800,
-            BinaryOpType::Addition => 800,
-            BinaryOpType::Multiplication => 900,
-            BinaryOpType::Division => 900,
-            BinaryOpType::Remainder => 900,
-            BinaryOpType::Indexing => 1000,
-            BinaryOpType::Cast => 1100,
-            BinaryOpType::Alias => 1200,
+            BinaryOpType::JsonAccess => 500,
+            BinaryOpType::JsonAccessText => 500,
+            BinaryOpType::BitwiseOr => 600,
+            BinaryOpType::BitwiseAnd => 700,
+            BinaryOpType::ShiftLeft => 800,
+            BinaryOpType::ShiftRight => 800,
+            BinaryOpType::Subtraction => 900,
+            BinaryOpType::Addition => 900,
+            BinaryOpType::Multiplication => 1000,
+            BinaryOpType::Division => 1000,
+            BinaryOpType::Remainder => 1000,
+            BinaryOpType::Indexing => 1100,
+            BinaryOpType::FieldAccess => 1200,
+            BinaryOpType::Cast => 1300,
+            BinaryOpType::Alias => 1400,
         }
     }
 
@@ -92,7 +95,10 @@ pub trait SqlExpressionWriter: SqlValueWriter {
         op_type: BinaryOpType,
     ) -> (&str, &str, &str, bool, bool) {
         match op_type {
+            BinaryOpType::FieldAccess => ("", ".", "", false, true),
             BinaryOpType::Indexing => ("", "[", "]", false, true),
+            BinaryOpType::JsonAccess => ("", " -> ", "", false, false),
+            BinaryOpType::JsonAccessText => ("", " ->> ", "", false, false),
             BinaryOpType::Cast => ("CAST(", " AS ", ")", true, true),
             BinaryOpType::Multiplication => ("", " * ", "", false, false),
             BinaryOpType::Division => ("", " / ", "", false, false),
@@ -132,9 +138,13 @@ pub trait SqlExpressionWriter: SqlValueWriter {
             Operand::LitInt(v) => self.write_value_i128(context, out, *v),
             Operand::LitFloat(v) => self.write_value_f64(context, out, *v),
             Operand::LitStr(v) => self.write_string(context, out, v),
-            Operand::LitIdent(v) => {
-                self.write_identifier(context, out, v, context.fragment == Fragment::Aliasing)
-            }
+            Operand::LitIdent(v) => self.write_identifier(
+                context,
+                out,
+                v,
+                context.fragment == Fragment::Aliasing
+                    || (context.fragment == Fragment::FieldAccess && context.quote_identifiers),
+            ),
             Operand::LitField(v) => {
                 let separator = self.separator();
                 for (i, part) in v.iter().enumerate() {
@@ -187,51 +197,7 @@ pub trait SqlExpressionWriter: SqlValueWriter {
         out: &mut AnyQuery,
         value: &BinaryOp<&dyn Expression, &dyn Expression>,
     ) {
-        // Standard SQL does not allow select-list aliases in GROUP BY/ORDER BY.
-        if value.op == BinaryOpType::Alias
-            && matches!(
-                context.fragment,
-                Fragment::SqlSelectOrderBy | Fragment::SqlSelectGroupBy
-            )
-        {
-            return value.lhs.write_query(self.as_dyn(), context, out);
-        }
-        let (prefix, infix, suffix, lhs_parenthesized, rhs_parenthesized) =
-            self.expression_binary_op_fragments(context, value.op);
-        let precedence = self.expression_binary_op_precedence(&value.op);
-        out.push_str(prefix);
-        possibly_parenthesized!(
-            out,
-            !lhs_parenthesized && value.lhs.precedence(self.as_dyn()) < precedence,
-            value.lhs.write_query(self.as_dyn(), context, out)
-        );
-        out.push_str(infix);
-        let mut switched;
-        let context = match value.op {
-            BinaryOpType::Cast | BinaryOpType::Alias => {
-                switched = context.switch_fragment(if value.op == BinaryOpType::Cast {
-                    Fragment::Casting
-                } else {
-                    Fragment::Aliasing
-                });
-                &mut switched.current
-            }
-            _ => context,
-        };
-        if matches!(value.op, BinaryOpType::In | BinaryOpType::NotIn)
-            && value
-                .rhs
-                .accept_visitor(&mut WriteInList, self.as_dyn(), context, out)
-        {
-            out.push_str(suffix);
-        } else {
-            possibly_parenthesized!(
-                out,
-                !rhs_parenthesized && value.rhs.precedence(self.as_dyn()) <= precedence,
-                value.rhs.write_query(self.as_dyn(), context, out)
-            );
-            out.push_str(suffix);
-        }
+        WriteBinaryOp.visit_binary_op(self.as_dyn(), context, out, value);
     }
 
     fn write_cast(
@@ -241,11 +207,11 @@ pub trait SqlExpressionWriter: SqlValueWriter {
         expr: &dyn Expression,
         ty: &dyn Expression,
     ) {
-        let mut context = context.switch_fragment(Fragment::Casting);
         out.push_str("CAST(");
-        expr.write_query(self.as_dyn(), &mut context.current, out);
+        expr.write_query(self.as_dyn(), context, out);
         out.push_str(" AS ");
-        ty.write_query(self.as_dyn(), &mut context.current, out);
+        let mut casting = context.switch_fragment(Fragment::Casting);
+        ty.write_query(self.as_dyn(), &mut casting.current, out);
         out.push(')');
     }
 

@@ -225,6 +225,8 @@ pub fn join(input: TokenStream) -> TokenStream {
 /// - `(a + b) * (c - d)` math operations: `+`, `-`, `*`, `/`, `%`
 /// - `(flags >> 1) & 3` bitwise operations: `|`, `&`, `<<`, `>>`
 /// - `[1, 2, 3][0]` array or map indexing
+/// - `User::metadata -> "address" ->> "city"` JSON access (`->` JSON value, `->>` scalar text, 0-based array indices)
+/// - `User::profile.age` struct field access
 /// - `alpha == ? && beta > ?` prepared statement parameters
 /// - `col == NULL`, `col != NULL` null check, it becomes `IS NULL`/`IS NOT NULL`
 /// - `COUNT(*)`, `SUM(RadioLog::signal_strength)` function calls and aggregates

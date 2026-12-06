@@ -361,7 +361,45 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
             let body = decode_expression(&v.body);
             quote! { ::tank::Operand::Lambda(&[#(#params),*], &#body) }
         }
-        Expr::MethodCall(_) => todo!("Expr::MethodCall"),
+        Expr::MethodCall(v) => {
+            let method = v.method.to_string();
+            if (method == "__tank_json" || method == "__tank_json_text") && v.args.len() == 1 {
+                let mut receiver = v.receiver.as_ref();
+                loop {
+                    match receiver {
+                        Expr::Group(g) => receiver = &g.expr,
+                        Expr::Paren(p) => receiver = &p.expr,
+                        _ => break,
+                    }
+                }
+                if let Expr::MethodCall(inner) = receiver
+                    && inner.method == "__tank_json_text"
+                {
+                    panic!(
+                        "Cannot access a JSON key after `->>` (which extracts text); use `->` for intermediate steps"
+                    );
+                }
+                let op = if method == "__tank_json" {
+                    quote! { ::tank::BinaryOpType::JsonAccess }
+                } else {
+                    quote! { ::tank::BinaryOpType::JsonAccessText }
+                };
+                let lhs = decode_expression(&v.receiver);
+                let rhs = decode_expression(&v.args[0]);
+                quote! {
+                    ::tank::BinaryOp {
+                        op: #op,
+                        lhs: #lhs,
+                        rhs: #rhs,
+                    }
+                }
+            } else {
+                panic!(
+                    "Unsupported method call `{}` in SQL expression",
+                    v.to_token_stream()
+                );
+            }
+        }
         Expr::Paren(v) => decode_expression(&v.expr),
         Expr::Path(ExprPath { path, .. }) => {
             if path.segments.len() > 1 {
@@ -380,33 +418,36 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
         }
         Expr::Field(v) => {
             let mut current = expr;
-            let mut segments = Vec::new();
-            let do_panic = || {
-                panic!(
-                    "Unexpected field expression {}, it should dot separated names like: namespace.table.column",
-                    v.to_token_stream().to_string()
-                )
-            };
-            loop {
-                match current {
-                    Expr::Field(field) => {
-                        match &field.member {
-                            Member::Named(ident) => segments.push(ident.to_string()),
-                            _ => do_panic(),
-                        }
-                        current = &field.base;
-                    }
-                    Expr::Path(path) => {
-                        for segment in path.path.segments.iter().rev() {
-                            segments.push(segment.ident.to_string());
-                        }
-                        break;
-                    }
-                    _ => do_panic(),
+            let mut fields = Vec::new();
+            while let Expr::Field(field) = current {
+                match &field.member {
+                    Member::Named(ident) => fields.push(ident.to_string()),
+                    _ => panic!(
+                        "Unexpected field expression {}, it should use named fields like `table.column` or `Entity::column.field`",
+                        v.to_token_stream().to_string()
+                    ),
                 }
+                current = unwrap_group(&field.base);
             }
-            let segments = segments.into_iter().rev().collect::<Vec<_>>();
-            quote! { ::tank::Operand::LitField(&[#(#segments),*]) }
+            if let Expr::Path(path) = current
+                && path.path.segments.len() == 1
+            {
+                fields.push(path.path.segments[0].ident.to_string());
+                let segments = fields.into_iter().rev().collect::<Vec<_>>();
+                quote! { ::tank::Operand::LitField(&[#(#segments),*]) }
+            } else {
+                let mut acc = decode_expression(current);
+                for field in fields.into_iter().rev() {
+                    acc = quote! {
+                        ::tank::BinaryOp {
+                            op: ::tank::BinaryOpType::FieldAccess,
+                            lhs: #acc,
+                            rhs: ::tank::Operand::LitIdent(#field),
+                        }
+                    };
+                }
+                acc
+            }
         }
         Expr::Array(v) => {
             let cells = v.elems.iter().map(decode_expression);

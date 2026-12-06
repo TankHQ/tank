@@ -238,7 +238,10 @@ impl MongoDBSqlWriter {
 
     pub fn expression_binary_op_key(value: BinaryOpType) -> &'static str {
         let result = match value {
+            BinaryOpType::FieldAccess => "",
             BinaryOpType::Indexing => "$arrayElemAt",
+            BinaryOpType::JsonAccess => "",
+            BinaryOpType::JsonAccessText => "",
             BinaryOpType::Cast => "",
             BinaryOpType::Multiplication => "$multiply",
             BinaryOpType::Division => "$divide",
@@ -719,6 +722,107 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
             // MongoDB is schemaless, render the operand as-is and let the value flow through
             BinaryOpType::Cast | BinaryOpType::Alias => {
                 return value.lhs.write_query(self, context, out);
+            }
+            BinaryOpType::FieldAccess => {
+                let Some(lhs) = self.render_expr(context, value.lhs) else {
+                    log::error!(
+                        "Failed to render lhs of FieldAccess in MongoDBSqlWriter::write_binary_op"
+                    );
+                    return;
+                };
+                let field = value.rhs.as_identifier(&mut Context::empty());
+                let Some(target) = out
+                    .as_prepared::<MongoDBDriver>()
+                    .and_then(MongoDBPrepared::current_bson)
+                else {
+                    log::error!(
+                        "Failed to get target bson for FieldAccess in MongoDBSqlWriter::write_binary_op"
+                    );
+                    return;
+                };
+                *target = match lhs {
+                    Bson::String(mut path)
+                        if path.starts_with('$')
+                            && !field.is_empty()
+                            && !field.contains('.')
+                            && !field.starts_with('$') =>
+                    {
+                        path.push('.');
+                        path.push_str(&field);
+                        Bson::String(path)
+                    }
+                    other => {
+                        let field_bson: Bson = if field.starts_with('$') {
+                            doc! { "$literal": field }.into()
+                        } else {
+                            Bson::String(field)
+                        };
+                        doc! { "$getField": { "field": field_bson, "input": other } }.into()
+                    }
+                };
+                return;
+            }
+            BinaryOpType::Indexing
+            | BinaryOpType::JsonAccess
+            | BinaryOpType::JsonAccessText => {
+                let Some(lhs) = self.render_expr(context, value.lhs) else {
+                    log::error!(
+                        "Failed to render lhs of {:?} in MongoDBSqlWriter::write_binary_op",
+                        value.op
+                    );
+                    return;
+                };
+                let Some(rhs) = self.render_expr(context, value.rhs) else {
+                    log::error!(
+                        "Failed to render rhs of {:?} in MongoDBSqlWriter::write_binary_op",
+                        value.op
+                    );
+                    return;
+                };
+                let rhs_is_const = value.rhs.accept_visitor(&mut IsConstant, self, context, out);
+                let Some(target) = out
+                    .as_prepared::<MongoDBDriver>()
+                    .and_then(MongoDBPrepared::current_bson)
+                else {
+                    log::error!(
+                        "Failed to get target bson for {:?} in MongoDBSqlWriter::write_binary_op",
+                        value.op
+                    );
+                    return;
+                };
+                *target = match (lhs, rhs) {
+                    (lhs, idx @ (Bson::Int32(_) | Bson::Int64(_))) => {
+                        doc! { "$arrayElemAt": [lhs, idx] }.into()
+                    }
+                    (lhs, rhs)
+                        if value.op == BinaryOpType::Indexing
+                            && !(rhs_is_const && matches!(rhs, Bson::String(_))) =>
+                    {
+                        doc! { "$arrayElemAt": [lhs, rhs] }.into()
+                    }
+                    (Bson::String(mut path), Bson::String(key))
+                        if path.starts_with('$')
+                            && !key.is_empty()
+                            && !key.contains('.')
+                            && !key.starts_with('$') =>
+                    {
+                        path.push('.');
+                        path.push_str(&key);
+                        Bson::String(path)
+                    }
+                    (lhs, rhs) => {
+                        // A constant string key starting with `$` must be wrapped in `$literal`
+                        // so MongoDB does not evaluate it as a field path reference.
+                        let field = match rhs {
+                            Bson::String(s) if rhs_is_const && s.starts_with('$') => {
+                                doc! { "$literal": s }.into()
+                            }
+                            other => other,
+                        };
+                        doc! { "$getField": { "field": field, "input": lhs } }.into()
+                    }
+                };
+                return;
             }
             _ => {}
         }
@@ -1306,6 +1410,7 @@ impl SqlWriter for MongoDBSqlWriter {
                     } else {
                         Default::default()
                     },
+                    allow_nested: true,
                     ..Default::default()
                 };
                 order.accept_visitor(&mut is_field, self, &mut context.current, out);

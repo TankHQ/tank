@@ -1,14 +1,15 @@
-use crate::ClickHousePrepared;
+use crate::{ClickHousePrepared, WriteJsonChain};
 use anyhow::anyhow;
 use std::{
     collections::{BTreeMap, HashMap},
     fmt::Write,
 };
 use tank_core::{
-    AnyQuery, BinaryOpType, Case, ColumnDef, Context, Dataset, Expression, ExpressionVisitor,
-    Fragment, GenericSqlWriter, Interval, IsLambda, IsTrue, Operand, PrimaryKeyType, Result,
-    SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef,
-    UpdateQuery, Value, WriteCall, separated_by, write_escaped,
+    AnyQuery, BinaryOp, BinaryOpType, Case, ColumnDef, Context, Dataset, Expression,
+    ExpressionVisitor, Fragment, GenericSqlWriter, Interval, IsLambda, IsTrue, Operand,
+    PrimaryKeyType, Result, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter,
+    SqlWriter, TableRef, UpdateQuery, Value, WriteBinaryOp, WriteCall, WriteOneBasedIndexing,
+    separated_by, write_escaped,
 };
 use time::{OffsetDateTime, PrimitiveDateTime};
 
@@ -167,6 +168,11 @@ impl SqlCoreWriter for ClickHouseSqlWriter {
     }
 
     fn write_column_type(&self, context: &mut Context, out: &mut AnyQuery, value: &Value) {
+        let wrap_nullable = context.fragment == Fragment::Casting
+            && !matches!(value, Value::Array(..) | Value::List(..) | Value::Map(..));
+        if wrap_nullable {
+            out.push_str("Nullable(");
+        }
         match value {
             Value::Boolean(..) => out.push_str("Bool"),
             Value::Int8(..) => out.push_str("Int8"),
@@ -207,12 +213,18 @@ impl SqlCoreWriter for ClickHouseSqlWriter {
             }
             Value::Map(_, t) => {
                 out.push_str("Map(");
-                self.write_column_type(context, out, &t.key);
+                {
+                    let mut key_ctx = context.switch_fragment(Fragment::None);
+                    self.write_column_type(&mut key_ctx.current, out, &t.key);
+                }
                 out.push(',');
                 self.write_column_type(context, out, &t.value);
                 out.push(')');
             }
             _ => log::error!("Unexpected tank::Value, ClickHouse does not support {value:?}"),
+        }
+        if wrap_nullable {
+            out.push(')');
         }
     }
 }
@@ -317,6 +329,32 @@ impl SqlValueWriter for ClickHouseSqlWriter {
 }
 
 impl SqlExpressionWriter for ClickHouseSqlWriter {
+    fn write_binary_op(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &BinaryOp<&dyn Expression, &dyn Expression>,
+    ) {
+        match value.op {
+            BinaryOpType::Indexing => {
+                WriteOneBasedIndexing.visit_binary_op(self, context, out, value);
+            }
+            BinaryOpType::JsonAccess => {
+                out.push_str("nullIf(JSONExtractRaw(");
+                WriteJsonChain.visit_binary_op(self, context, out, value);
+                out.push_str("), '')");
+            }
+            BinaryOpType::JsonAccessText => {
+                out.push_str("JSONExtract(");
+                WriteJsonChain.visit_binary_op(self, context, out, value);
+                out.push_str(", 'Nullable(String)')");
+            }
+            _ => {
+                WriteBinaryOp.visit_binary_op(self, context, out, value);
+            }
+        }
+    }
+
     fn write_call(
         &self,
         context: &mut Context,

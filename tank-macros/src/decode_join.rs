@@ -1,3 +1,4 @@
+use crate::frag_evaluated::flag_evaluated;
 use proc_macro2::{TokenStream, TokenTree};
 use quote::{TokenStreamExt, quote};
 use syn::{
@@ -27,7 +28,8 @@ fn parse_join_rhs(original: ParseStream, join: JoinType, lhs: TokenStream) -> Re
         };
         let (expr, expr_type, chained_join) = if on.is_some() {
             let (expr, chained_join) = take_until!(input, ParseBuffer::parse::<JoinType>);
-            let Ok(expr) = parse2::<Expr>(expr) else {
+            let flagged = flag_evaluated(expr);
+            let Ok(expr) = parse2::<Expr>(flagged) else {
                 return Err(input.error("Expected to find a valid expression after `ON`"));
             };
             (

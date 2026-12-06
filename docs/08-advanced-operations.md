@@ -67,6 +67,8 @@ It accepts a subset of Rust syntax with additional sentinel tokens for SQL seman
 - `(a + b) * (c - d)` math operations: `+`, `-`, `*`, `/`, `%`
 - `(flags >> 1) & 3` bitwise operations: `|`, `&`, `<<`, `>>`
 - `[1, 2, 3][0]` array or map indexing
+- `User::metadata -> "address" ->> "city"` JSON access (`->` value, `->>` scalar text, 0-based indices)
+- `User::profile.age` struct field access
 - `alpha == ? && beta > ?` prepared statement parameters
 - `COUNT(*)`, `SUM(RadioLog::signal_strength)` function calls and aggregates
 - `Operator::id as op_id` aliasing (column renaming)
@@ -83,7 +85,25 @@ It accepts a subset of Rust syntax with additional sentinel tokens for SQL seman
 
 Parentheses obey standard Rust precedence. Empty invocation (`expr!()`) yields `false`. Ultimately, the drivers decide if and how these expressions are translated into the specific query language.
 
-### Portable Functions
+## Cols
+[`tank::cols!()`](https://docs.rs/tank/latest/tank/macro.cols.html) builds a slice of projection expressions (optionally ordered). Each item is an expression (parsed via [`expr!`](#expr)) or an ordered expression when followed by `ASC` or `DESC`.
+
+Example of valid syntax
+- `RadioLog::transmission_time`
+- `Operator::service_rank as rank` aliasing
+- `RadioLog::signal_strength + 10` expressions
+- `AVG(RadioLog::signal_strength)` function calls
+- `Order::tags[0] as first_tag` array or list indexing (0-based)
+- `User::settings["theme"] as theme` map key access
+- `User::profile.age` struct field access
+- `User::metadata -> "address" ->> "city" as city` JSON key extraction
+- `*` wildcard
+- `COUNT(*)` counting
+- `operations.radio_log.rssi` raw database identifier
+- `Operator::enlisted DESC` ordering
+- `AVG(ABS(Operator::enlisted - operations.radio_log.tx_time)) as difference DESC` combination of the previous
+
+## Portable Functions
 
 Only the functions below are accepted by the query builder. Names are matched case-insensitively and translated for each supporting driver. Unknown functions log an error and are not rendered: use raw SQL for dialect-specific functions or UDFs.
 
@@ -113,19 +133,20 @@ Only the functions below are accepted by the query builder. Names are matched ca
 > - ScyllaDB / Cassandra: CQL has no conditional expressions, the database rejects the query.
 > - Valkey / Redis: the driver logs an error and does not render the expression.
 
-## Cols
-[`tank::cols!()`](https://docs.rs/tank/latest/tank/macro.cols.html) builds a slice of projection expressions (optionally ordered). Each item is an expression (parsed via [`expr!`](#expr)) or an ordered expression when followed by `ASC` or `DESC`.
+## Structured Data Access
 
-Example of valid syntax
-- `RadioLog::transmission_time`
-- `Operator::service_rank as rank` aliasing
-- `RadioLog::signal_strength + 10` expressions
-- `AVG(RadioLog::signal_strength)` function calls
-- `*` wildcard
-- `COUNT(*)` counting
-- `operations.radio_log.rssi` raw database identifier
-- `Operator::enlisted DESC` ordering
-- `AVG(ABS(Operator::enlisted - operations.radio_log.tx_time)) as difference DESC` combination of the previous
+Structured column types each have their own accessor syntax in `expr!`, `cols!`, and `join!`:
+- **Arrays and lists** (`[index]`): `Order::tags[0]`. Indexing is always 0-based across all drivers (translated to 1-based on PostgreSQL, DuckDB, and ClickHouse).
+- **Maps** (`["key"]`): `User::settings["theme"]` on dbs with map types (such as DuckDB, ClickHouse, MySQL, MariaDB, and MongoDB).
+- **Structs and composites** (`.field`): `User::profile.age` on engines with struct or composite columns (emits `"profile"."age"` on DuckDB and `("profile")."age"` on PostgreSQL).
+- **JSON** (`->` and `->>`): `User::metadata -> "address" ->> "city"`. Use `->` to extract a JSON value (keeping JSON `null` distinct from missing keys, so `col -> "k" != NULL` tests key existence) and `->>` to extract unquoted scalar text (mapping both missing keys and JSON `null` to SQL `NULL`). Chain `->` through nested objects and 0-based array indices, and wrap `->>` in `CAST(... as i32)` or `CAST(... as bool)` for typed comparisons.
+
+Drivers translate JSON access to their native syntax (`->` / `->>` on PostgreSQL, SQLite, and DuckDB, `JSON_EXTRACT` / `JSON_VALUE` on MySQL and MariaDB, `JSONExtract*` on ClickHouse and chDB, and dot paths / `$arrayElemAt` / `$getField` on MongoDB):
+
+<<< @/../tank-tests/src/structured_data.rs#structured-data-access
+
+> [!WARNING]
+> **JSON access** (`->` and `->>`) is not supported by ScyllaDB / Cassandra or Valkey / Redis.
 
 ## Update Queries
 `Sql().update(dataset)` builds an `UPDATE`. Each item of `set` is an assignment, written with `==` and rendered as `=`:

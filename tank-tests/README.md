@@ -30,10 +30,13 @@ The crate exposes opt-out feature flags ("disable-*") that skip entire capabilit
 | `disable-case`                | `if` / `match` / `CASE` expressions        |
 | `disable-glob`                | `GLOB` pattern matching                    |
 | `disable-groups`              | `GROUP BY` aggregations                    |
+| `disable-indexing`            | Array and list `[index]` expressions       |
 | `disable-infinity`            | Infinite floating point values             |
 | `disable-insert-select`       | `INSERT ... SELECT` statements             |
 | `disable-intervals`           | Interval / duration value types            |
 | `disable-joins`               | SQL join semantics                         |
+| `disable-json-access`         | JSON `->` and `->>` key extraction queries |
+| `disable-lambda`              | Lambda expressions (`FILTER`, `TRANSFORM`) |
 | `disable-large-dates`         | Very large dates                           |
 | `disable-large-decimals`      | Decimals beyond IEEE-754 double precision  |
 | `disable-large-integers`      | `i128`, `u128` and full-range `u64` values |

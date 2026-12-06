@@ -9,8 +9,8 @@ use tank_core::{
 };
 use tank_scylladb::{CassandraConnection, CassandraDriver, ScyllaDBConnection, ScyllaDBDriver};
 use tank_tests::{
-    ambiguity, cheat_sheet, custom, enums, generate_ssl_files, identifiers, interval, json_blob,
-    kv_storage, limits, metrics, nested, other_types, projections, save, service, simple,
+    ambiguity, cheat_sheet, custom, enums, generate_ssl_files, identifiers, interval, kv_storage,
+    limits, metrics, nested, other_types, projections, save, service, simple, structured_data,
     trade_multiple, trade_simple, transaction1,
 };
 use testcontainers_modules::{
@@ -41,7 +41,7 @@ pub async fn execute_tests<D: Driver>(pool: &mut impl ConnectionPool<D>) {
     // Baseline CRUD and simple values.
     do_test!(simple);
     do_test!(kv_storage);
-    do_test!(json_blob);
+    do_test!(structured_data);
     do_test!(projections);
     do_test!(save);
     do_test!(nested);

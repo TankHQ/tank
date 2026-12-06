@@ -154,6 +154,14 @@ pub(crate) fn extract_value<'a>(
             Type::VARCHAR | Type::TEXT | Type::NAME | Type::BPCHAR | Type::JSON | Type::XML => {
                 Value::Varchar(convert::<&str>(t, raw)?.map(Cow::Borrowed))
             }
+            Type::JSONB => Value::Varchar(
+                raw.map(|b| {
+                    // Binary JSONB wire format prefixes UTF-8 JSON text with version byte 1.
+                    let body = b.strip_prefix(&[1]).unwrap_or(b);
+                    std::str::from_utf8(body).map(Cow::Borrowed)
+                })
+                .transpose()?,
+            ),
             Type::BYTEA => Value::Blob(convert::<&[u8]>(t, raw)?.map(Cow::Borrowed)),
             Type::DATE => Value::Date(convert::<Date>(t, raw)?),
             Type::TIME => Value::Time(convert::<Time>(t, raw)?),
@@ -340,8 +348,8 @@ pub fn postgres_type_to_value(ty: &Type) -> ValueOwned {
         Type::INTERVAL_ARRAY => list(Value::Interval(None)),
         Type::UUID_ARRAY => list(Value::Uuid(None)),
         Type::INET_ARRAY => list(Value::IpAddr(None)),
-        Type::JSON_ARRAY => list(Value::Json(None)),
-        Type::JSON => Value::Json(None),
+        Type::JSON_ARRAY | Type::JSONB_ARRAY => list(Value::Json(None)),
+        Type::JSON | Type::JSONB => Value::Json(None),
         _ => Value::Null,
     }
 }

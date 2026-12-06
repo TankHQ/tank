@@ -46,6 +46,7 @@ Tank maps ordinary Rust types to the closest column types each driver supports, 
 | `Vec<T>`                  | `T[]`          | ❌        | `JSON` ⚠️                 | `JSON` ⚠️                 | `T[]`          | `Array(T)` ⚠️         | `Array`      | `LIST<T>`          | `List`       |
 | `HashMap<K,V>`            | ❌             | ❌        | `JSON` ⚠️                 | `JSON` ⚠️                 | `MAP(K,V)`     | `Map(K,V)` ⚠️         | `Document`   | `MAP<K,V>`         | `Hash`       |
 | `BTreeMap<K,V>`           | ❌             | ❌        | `JSON` ⚠️                 | `JSON` ⚠️                 | `MAP(K,V)`     | `Map(K,V)` ⚠️         | `Document`   | `MAP<K,V>`         | `Hash`       |
+| `serde_json::Value`       | `JSON`         | `TEXT`    | `JSON`                    | `JSON`                    | `JSON`         | `String` ⚠️           | `Document`   | `TEXT`             | `String`     |
 </div>
 
 `tank-chdb` shares the ClickHouse SQL column mappings, but uses JSONCompact rather than native binary result decoding. See [driver-specific limits](#clickhouse-and-chdb) below.
