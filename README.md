@@ -6,10 +6,6 @@
 
 **Tank (Table Abstraction & Navigation Kit)**: the Rust data layer
 
-[![Crates.io](https://img.shields.io/crates/v/tank.svg)](https://crates.io/crates/tank)
-[![Docs.rs](https://docs.rs/tank/badge.svg)](https://docs.rs/tank)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-
 📘 **Docs:** https://tankhq.github.io/tank
 
 🖥️ **Repo:** https://github.com/TankHQ/tank
