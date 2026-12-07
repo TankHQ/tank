@@ -74,6 +74,14 @@ mod tests {
             r#""my_data"."alpha" INNER JOIN "bravo" ON "my_data"."alpha"."a" = "bravo"."first""#
         );
 
+        let join = join!(Alpha INNER JOIN Bravo ON Alpha::_b ->> "id" == Bravo::_second);
+        let mut query = AnyQuery::default();
+        join.write_table_name(&WRITER, &mut Default::default(), &mut query);
+        assert_eq!(
+            query.as_str(),
+            r#""my_data"."alpha" INNER JOIN "bravo" ON "my_data"."alpha"."b" ->> 'id' = "bravo"."second""#
+        );
+
         let join = join!(Alpha FULL OUTER JOIN Bravo ON Alpha::_a == Bravo::_first);
         assert!(matches!(
             join,
@@ -357,7 +365,6 @@ mod tests {
                     },
                     rhs: TableRef {
                         name: Cow::Borrowed("bravo"),
-                        // alias: Cow::Borrowed(""),
                         ..
                     },
                     on: Some(BinaryOp {
@@ -604,5 +611,22 @@ mod tests {
     fn join_invalid_syntax() {
         let error = parse_str::<JoinType>("SIDE JOIN").expect_err("Invalid join should fail");
         assert!(error.to_string().contains("Not a join keyword"));
+    }
+
+    #[test]
+    fn join_table_refs() {
+        let orders = TableRef::from(("sales", "orders"));
+        let items = "order_items";
+        let join = join!(
+            #orders o
+                JOIN #items i ON o.id == i.order_id
+                LEFT JOIN pg_catalog.pg_class c ON i.rel == c.oid
+        );
+        let mut query = AnyQuery::default();
+        join.write_table_name(&WRITER, &mut Default::default(), &mut query);
+        assert_eq!(
+            query.as_str(),
+            r#""sales"."orders" o JOIN "order_items" i ON o.id = i.order_id LEFT JOIN "pg_catalog"."pg_class" c ON i.rel = c.oid"#
+        );
     }
 }

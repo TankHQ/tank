@@ -5,37 +5,7 @@ use std::{
     ops::{Add, AddAssign, Neg, Sub, SubAssign},
     time::Duration,
 };
-
-/// Time interval units.
-///
-/// Used for conversion and formatting.
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
-pub enum IntervalUnit {
-    Year,
-    Month,
-    Day,
-    Hour,
-    Minute,
-    Second,
-    Microsecond,
-    Nanosecond,
-}
-
-impl IntervalUnit {
-    pub fn from_bitmask(mask: u8) -> Result<IntervalUnit> {
-        Ok(match mask {
-            1 => IntervalUnit::Nanosecond,
-            2 => IntervalUnit::Microsecond,
-            4 => IntervalUnit::Second,
-            8 => IntervalUnit::Minute,
-            16 => IntervalUnit::Hour,
-            32 => IntervalUnit::Day,
-            64 => IntervalUnit::Month,
-            128 => IntervalUnit::Year,
-            _ => return Err(anyhow!("Invalid mask, it must be a single bit on")),
-        })
-    }
-}
+use time::macros::date;
 
 /// Calendar-aware time interval.
 ///
@@ -62,6 +32,7 @@ impl Interval {
     pub const NANOS_IN_HOUR: i128 = Self::NANOS_IN_SEC * 3600;
     pub const NANOS_IN_DAY: i128 = Self::SECS_IN_DAY as i128 * Self::NANOS_IN_SEC;
     pub const MICROS_IN_DAY: i128 = Self::SECS_IN_DAY as i128 * 1_000_000;
+    pub const EPOCH_JULIAN_DAY: i32 = date!(1970 - 01 - 01).to_julian_day();
 
     pub const fn new(months: i32, days: i32, nanos: i64) -> Self {
         Self {
@@ -220,7 +191,7 @@ impl Interval {
         let months_nanos = (self.months as f64) * days_in_month * (Interval::NANOS_IN_DAY as f64);
         let nanos = (months_nanos as i128).saturating_add(self.days_nanos());
         if nanos < 0 {
-            log::error!("Negative inverval `{self:?}` cannot be converted to `Duration`");
+            log::error!("Negative interval `{self:?}` cannot be converted to `Duration`");
             return Duration::ZERO;
         }
         let secs = (nanos / Interval::NANOS_IN_SEC) as u64;
@@ -256,7 +227,7 @@ impl Interval {
         if nanos != 0 {
             for (i, &(_, factor)) in self.units_and_factors().iter().skip(2).enumerate() {
                 if nanos % factor == 0 {
-                    let shift = 5 - i; // i:0..5
+                    let shift = 5 - i;
                     mask |= 1 << shift;
                     break;
                 }
@@ -386,5 +357,36 @@ impl From<Interval> for time::Duration {
                 .clamp(i64::MIN as i128, i64::MAX as i128) as i64,
             (value.nanos as i128 % Interval::NANOS_IN_SEC) as i32,
         )
+    }
+}
+
+/// Time interval units.
+///
+/// Used for conversion and formatting.
+#[derive(PartialEq, Eq, Clone, Copy, Debug)]
+pub enum IntervalUnit {
+    Year,
+    Month,
+    Day,
+    Hour,
+    Minute,
+    Second,
+    Microsecond,
+    Nanosecond,
+}
+
+impl IntervalUnit {
+    pub fn from_bitmask(mask: u8) -> Result<IntervalUnit> {
+        Ok(match mask {
+            1 => IntervalUnit::Nanosecond,
+            2 => IntervalUnit::Microsecond,
+            4 => IntervalUnit::Second,
+            8 => IntervalUnit::Minute,
+            16 => IntervalUnit::Hour,
+            32 => IntervalUnit::Day,
+            64 => IntervalUnit::Month,
+            128 => IntervalUnit::Year,
+            _ => return Err(anyhow!("Invalid mask, it must be a single bit on")),
+        })
     }
 }

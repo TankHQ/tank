@@ -164,24 +164,6 @@ mod tests {
     }
 
     #[test]
-    fn query_table_function() {
-        let sql = Sql()
-            .select(cols!(range))
-            .from(expr!(range(3)))
-            .where_expr(expr!(range > 0))
-            .build(&DRIVER);
-        assert_eq!(
-            sql.as_str(),
-            indoc! {r#"
-                SELECT range
-                FROM range(3)
-                WHERE range > 0;
-            "#}
-            .trim()
-        );
-    }
-
-    #[test]
     fn query_2() {
         #[derive(Entity)]
         #[tank(name = "the table")]

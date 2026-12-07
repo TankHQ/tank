@@ -1,7 +1,8 @@
 use crate::ValueWrap;
 use anyhow::anyhow;
-use mysql_async::Statement;
+use mysql_async::{Params, Statement};
 use std::{
+    any::Any,
     borrow::Cow,
     fmt::{self, Debug, Display},
     mem,
@@ -30,9 +31,9 @@ impl MySQLPrepared {
     }
 
     #[inline]
-    pub(crate) fn take_params(&mut self) -> Result<mysql_async::Params> {
+    pub(crate) fn take_params(&mut self) -> Result<Params> {
         self.index = 0;
-        Ok(mysql_async::Params::Positional(
+        Ok(Params::Positional(
             mem::take(&mut self.params)
                 .into_iter()
                 .map(|v| ValueWrap(Cow::Owned(v)).try_into())
@@ -43,7 +44,7 @@ impl MySQLPrepared {
 
 impl Prepared for MySQLPrepared {
     #[inline(always)]
-    fn as_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
 
@@ -69,11 +70,14 @@ impl Prepared for MySQLPrepared {
         if self.params.is_empty() {
             self.params.resize_with(len as _, Default::default);
         }
-        let target = self.params.get_mut(index as usize).ok_or(anyhow!(
-            "Index {index} cannot be bound, the query has only {len} parameters",
-        ))?;
+        let target = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.params.get_mut(i))
+            .ok_or_else(|| {
+                anyhow!("Index {index} cannot be bound, the query has only {len} parameters")
+            })?;
         *target = value.as_value().into_owned();
-        self.index = index + 1;
+        self.index = index.saturating_add(1);
         Ok(self)
     }
 }

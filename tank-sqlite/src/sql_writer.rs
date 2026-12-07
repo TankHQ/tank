@@ -3,14 +3,15 @@ use std::{
     mem,
 };
 use tank_core::{
-    AnyQuery, ColumnDef, ColumnRef, Context, Expression, GenericSqlWriter, SqlCoreWriter,
-    SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value,
+    AnyQuery, BinaryOp, BinaryOpType, ColumnDef, ColumnRef, Context, Expression, ExpressionVisitor,
+    GenericSqlWriter, JsonKey, Operand, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter,
+    SqlValueWriter, SqlWriter, TableRef, Value, WriteBinaryOp, WriteCall, possibly_parenthesized,
     write_escaped,
 };
 
 /// SQL writer for SQLite dialect.
 ///
-/// Emits SQLite specific SQL syntax to mantain compatibility with tank operations.
+/// Emits SQLite specific SQL syntax to maintain compatibility with tank operations.
 pub struct SQLiteSqlWriter {}
 
 impl SqlCoreWriter for SQLiteSqlWriter {
@@ -171,8 +172,86 @@ impl SqlValueWriter for SQLiteSqlWriter {
 }
 
 impl SqlExpressionWriter for SQLiteSqlWriter {
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("(unixepoch('subsec') * 1000)");
+    fn write_binary_op(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &BinaryOp<&dyn Expression, &dyn Expression>,
+    ) {
+        if matches!(
+            value.op,
+            BinaryOpType::JsonAccess | BinaryOpType::JsonAccessText
+        ) {
+            let rewritten = match JsonKey::extract(value.rhs) {
+                // Keys starting with `$` would otherwise be parsed as JSONPath by SQLite.
+                Some(ref key @ JsonKey::Str(ref s)) if s.starts_with('$') => {
+                    Some(key.to_json_path())
+                }
+                // SQLite uses `$[#-N]` for negative array indices in JSON paths.
+                Some(JsonKey::Int(n)) if n < 0 => Some(format!("$[#{n}]")),
+                _ => None,
+            };
+            if let Some(path) = rewritten {
+                let precedence = self.expression_binary_op_precedence(&value.op);
+                possibly_parenthesized!(
+                    out,
+                    value.lhs.precedence(self) < precedence,
+                    value.lhs.write_query(self, context, out)
+                );
+                out.push_str(if value.op == BinaryOpType::JsonAccessText {
+                    " ->> "
+                } else {
+                    " -> "
+                });
+                self.write_string(context, out, &path);
+                return;
+            }
+        }
+        WriteBinaryOp.visit_binary_op(self, context, out, value);
+    }
+
+    fn write_call(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        function: &str,
+        args: &[&dyn Expression],
+    ) {
+        match (function, args) {
+            (s, []) if s.eq_ignore_ascii_case("current_timestamp_ms") => {
+                out.push_str("(unixepoch('subsec') * 1000)");
+            }
+            (s, [arg]) if s.eq_ignore_ascii_case("unix_timestamp_ms") => {
+                out.push_str("CAST(unixepoch(");
+                arg.write_query(self, context, out);
+                out.push_str(", 'subsec') * 1000 AS INTEGER)");
+            }
+            (s, [arg])
+                if s.eq_ignore_ascii_case("year")
+                    || s.eq_ignore_ascii_case("month")
+                    || s.eq_ignore_ascii_case("day")
+                    || s.eq_ignore_ascii_case("hour")
+                    || s.eq_ignore_ascii_case("minute")
+                    || s.eq_ignore_ascii_case("second") =>
+            {
+                let fmt = match s {
+                    s if s.eq_ignore_ascii_case("year") => "%Y",
+                    s if s.eq_ignore_ascii_case("month") => "%m",
+                    s if s.eq_ignore_ascii_case("day") => "%d",
+                    s if s.eq_ignore_ascii_case("hour") => "%H",
+                    s if s.eq_ignore_ascii_case("minute") => "%M",
+                    _ => "%S",
+                };
+                out.push_str("CAST(strftime('");
+                out.push_str(fmt);
+                out.push_str("', ");
+                arg.write_query(self, context, out);
+                out.push_str(") AS INTEGER)");
+            }
+            _ => {
+                WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+            }
+        }
     }
 }
 
@@ -184,7 +263,7 @@ impl SqlFragmentWriter for SQLiteSqlWriter {
         limit: Option<u32>,
         offset: Option<u32>,
     ) {
-        // SQLite only accepts OFFSET after a LIMIT; -1 means unlimited.
+        // SQLite only accepts OFFSET after a LIMIT. -1 means unlimited.
         if limit.is_none() && offset.is_some() {
             out.push_str("\nLIMIT -1");
         }

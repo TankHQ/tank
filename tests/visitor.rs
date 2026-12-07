@@ -4,7 +4,8 @@ mod tests {
     use tank::{
         AnyQuery, CollectionType, Context, Entity, Expression, ExpressionVisitor, FindOrder,
         Fragment, GenericSqlWriter, IsAggregateFunction, IsAlias, IsAsterisk, IsConstant, IsFalse,
-        IsQuestionMark, IsTrue, Operand, Order, Value, ValueOwned, WriteInList, cols, expr,
+        IsLambda, IsQuestionMark, IsTrue, Operand, Order, Value, ValueOwned, WriteCall,
+        WriteInList, cols, expr,
     };
 
     #[derive(Entity)]
@@ -106,6 +107,10 @@ mod tests {
         assert!(e.accept_visitor(&mut IsQuestionMark, &WRITER, &mut ctx, &mut out));
         let e = expr!(42);
         assert!(!e.accept_visitor(&mut IsQuestionMark, &WRITER, &mut ctx, &mut out));
+        let e = expr!(|x| x > 0);
+        assert!(e.accept_visitor(&mut IsLambda, &WRITER, &mut ctx, &mut out));
+        let e = expr!(42);
+        assert!(!e.accept_visitor(&mut IsLambda, &WRITER, &mut ctx, &mut out));
     }
 
     #[test]
@@ -197,5 +202,70 @@ mod tests {
         ));
         assert_eq!(out.as_str(), "(3,4)");
         assert!(!visitor.visit_operand(&WRITER, &mut ctx, &mut out, &Operand::LitInt(1)));
+    }
+
+    #[test]
+    fn visitor_write_call() {
+        let mut ctx = Context::new(Fragment::SqlSelect, false);
+        let mut out = AnyQuery::default();
+        assert!(expr!(lower("ABC")).accept_visitor(&mut WriteCall, &WRITER, &mut ctx, &mut out));
+        assert_eq!(out.as_str(), "LOWER('ABC')");
+
+        let mut out = AnyQuery::default();
+        assert!(expr!(CURRENT_TIMESTAMP_MS()).accept_visitor(
+            &mut WriteCall,
+            &WRITER,
+            &mut ctx,
+            &mut out
+        ));
+        assert_eq!(out.as_str(), "NOW()");
+
+        let mut out = AnyQuery::default();
+        assert!(expr!(CURRENT_TIMESTAMP()).accept_visitor(
+            &mut WriteCall,
+            &WRITER,
+            &mut ctx,
+            &mut out
+        ));
+        assert_eq!(out.as_str(), "CURRENT_TIMESTAMP");
+
+        let mut out = AnyQuery::default();
+        assert!(expr!(CURRENT_DATE()).accept_visitor(&mut WriteCall, &WRITER, &mut ctx, &mut out));
+        assert_eq!(out.as_str(), "CURRENT_DATE");
+
+        let mut out = AnyQuery::default();
+        assert!(expr!(year(ts)).accept_visitor(&mut WriteCall, &WRITER, &mut ctx, &mut out));
+        assert_eq!(out.as_str(), "YEAR(ts)");
+
+        let mut out = AnyQuery::default();
+        assert!(expr!(unix_timestamp_ms(ts)).accept_visitor(
+            &mut WriteCall,
+            &WRITER,
+            &mut ctx,
+            &mut out
+        ));
+        assert_eq!(out.as_str(), "UNIX_TIMESTAMP_MS(ts)");
+
+        let mut out = AnyQuery::default();
+        assert!(expr!(log(x)).accept_visitor(&mut WriteCall, &WRITER, &mut ctx, &mut out));
+        assert_eq!(out.as_str(), "LN(x)");
+
+        let mut out = AnyQuery::default();
+        assert!(expr!(log10(x)).accept_visitor(&mut WriteCall, &WRITER, &mut ctx, &mut out));
+        assert_eq!(out.as_str(), "LOG10(x)");
+
+        let mut out = AnyQuery::default();
+        assert!(!expr!(ln(x)).accept_visitor(&mut WriteCall, &WRITER, &mut ctx, &mut out));
+        assert!(out.is_empty());
+
+        let mut out = AnyQuery::default();
+        assert!(!WriteCall.visit_operand(
+            &WRITER,
+            &mut ctx,
+            &mut out,
+            &Operand::Call("unknown_fn", &[])
+        ));
+        assert!(out.is_empty());
+        assert!(!WriteCall.visit_operand(&WRITER, &mut ctx, &mut out, &Operand::LitInt(1)));
     }
 }

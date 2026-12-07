@@ -26,22 +26,26 @@ anyhow.workspace = true
 async-stream.workspace = true
 indoc.workspace = true
 log.workspace = true
-tokio.workspace = true
 rust_decimal.workspace = true
 rustls.workspace = true
 scylla = { version = "1", features = ["rustls-023", "time-03"] }
 tank-core.workspace = true
 time.workspace = true
+tokio.workspace = true
 url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+tank.workspace = true
 tank-tests = { path = "../tank-tests", features = [
     "disable-case",
-    "disable-insert-select",
     "disable-glob",
     "disable-groups",
+    "disable-indexing",
+    "disable-insert-select",
     "disable-joins",
+    "disable-json-access",
+    "disable-lambda",
     "disable-multiple-statements",
     "disable-nested-collections",
     "disable-old-dates",

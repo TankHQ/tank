@@ -9,10 +9,10 @@ Three firing modes:
 - `executor.fetch(query)`: Yields only rows. The default implementation calls `Executor::run` and discards `QueryResult::Affected`. Drivers may override it.
 - `executor.execute(query)`: Damage report only. Aggregates all `RowsAffected` across the batch and returns a single total. Internally calls `Executor::run` and discards rows (if any).
 
-Anything implementing [`AsQuery`](https://docs.rs/tank/latest/tank/trait.AsQuery.html) works: `&str`, `String`, `Query<D>`, `&mut Query<D>` or `AnyQuery`. The conversion receives the executor's driver instance, so a query can be rendered with the exact dialect of that connection. Custom implementations follow `fn as_query(self, driver: &D) -> Self::Output`.
+Anything implementing [`AsQuery`](https://docs.rs/tank/latest/tank/trait.AsQuery.html) works: `&str`, `String`, `RawQuery`, `Query<D>`, `&mut Query<D>`, `AnyQuery`, or `&BoxQueryBuilder`. The conversion receives the executor's driver instance, so a query can be rendered with the exact dialect of that connection. Custom implementations follow `fn as_query(self, driver: &D) -> Self::Output`.
 
 ## Composing SQL With `SqlWriter`
-SQL drivers expose a `SqlWriter` that knows DB-specific SQL fragments. The writer writes into an `AnyQuery`: SQL drivers append text to the `AnyQuery::Raw` variant containing a string buffer, while NoSQL drivers (like MongoDB and Valkey) switch to `AnyQuery::Prepared` and construct their native payload.
+SQL drivers expose a `SqlWriter` that knows DB-specific SQL fragments. The writer writes into an `AnyQuery`: SQL drivers append text to the `AnyQuery::Raw` variant containing a string buffer, while NoSQL drivers (like MongoDB and Valkey) switch to `AnyQuery::Prepared` and construct their native payload. Buffer multiple statements into one `AnyQuery` only when the driver supports batches.
 
 `AnyQuery` is a type erased representation of a query. Hand it to an executor as it is and the call consumes it or turn it into a driver specific `Query<D>` by calling `into_query(executor.driver())` and hand it as `&mut query` to fire it as many times as needed.
 
@@ -21,19 +21,54 @@ Example building 9 statements (3 *CREATE TABLE*, 3 *INSERT INTO* and 3 *SELECT*)
 use tank::{AnyQuery, Driver, Entity, Sql, SqlWriter, stream::TryStreamExt};
 
 #[derive(Entity)]
-struct One { a1: u32, string: String, c1: u64 }
+struct One {
+    a1: u32,
+    string: String,
+    c1: u64,
+}
 #[derive(Entity)]
-struct Two { a2: u32, string: String }
+struct Two {
+    a2: u32,
+    string: String,
+}
 #[derive(Entity)]
-struct Three { string: String }
+struct Three {
+    string: String,
+}
 
 let writer = executor.driver().sql_writer();
 let mut query = AnyQuery::default();
 writer.write_create_table(&mut query, One::table(), true);
 writer.write_create_table(&mut query, Two::table(), true);
 writer.write_create_table(&mut query, Three::table(), true);
-writer.write_insert(&mut query, Sql().insert_into(Two::table()).values(&[Two { a2: 21, string: "aaa".into() }, Two { a2: 22, string: "bbb".into() }, Two { a2: 23, string: "eee".into() }]));
-writer.write_insert(&mut query, Sql().insert_into(Three::table()).values(&[Three { string: "ddd".into() }, Three { string: "ccc".into() }]));
+writer.write_insert(
+    &mut query,
+    Sql().insert_into(Two::table()).values(&[
+        Two {
+            a2: 21,
+            string: "aaa".into(),
+        },
+        Two {
+            a2: 22,
+            string: "bbb".into(),
+        },
+        Two {
+            a2: 23,
+            string: "eee".into(),
+        },
+    ]),
+);
+writer.write_insert(
+    &mut query,
+    Sql().insert_into(Three::table()).values(&[
+        Three {
+            string: "ddd".into(),
+        },
+        Three {
+            string: "ccc".into(),
+        },
+    ]),
+);
 writer.write_select(
     &mut query,
     Sql()
@@ -41,7 +76,14 @@ writer.write_select(
         .from(Three::table())
         .where_expr(true),
 );
-writer.write_insert(&mut query, Sql().insert_into(One::table()).values(&[One { a1: 11, string: "zzz".into(), c1: 512 }]));
+writer.write_insert(
+    &mut query,
+    Sql().insert_into(One::table()).values(&[One {
+        a1: 11,
+        string: "zzz".into(),
+        c1: 512,
+    }]),
+);
 writer.write_select(
     &mut query,
     Sql()
@@ -61,12 +103,11 @@ let results = executor.run(query).try_collect::<Vec<_>>().await?;
 ```
 
 ### Mixed Results
-Each statement yields `Affected` or one or more `Row` values. Collect and filter as needed:
+A statement can yield `Affected` or one or more `Row` values. An empty SELECT can yield no items. Collect and filter as needed:
 ```rust
-use tank::QueryResult;
 let rows = results
     .into_iter()
-    .filter_map(|r| match r { QueryResult::Row(row) => Some(row), _ => None })
+    .filter_map(|r| match r { tank::QueryResult::Row(row) => Some(row), _ => None })
     .collect::<Vec<_>>();
 ```
 
@@ -173,6 +214,6 @@ Prepared statements reuse backend preparation state when available. Parameter co
 - When selecting a subset of columns, ensure the labels match the entity fields present. Missing labels require `Default` on the entity, not just on the omitted field types.
 - Prepared queries use positional parameters across drivers. `bind` sets the next placeholder, while `bind_index(value, index)` targets a position explicitly with a 0-based index.
 - Reuse prepared queries across multiple executions: call `clear_bindings()` to reset parameters and `bind(...)` again before the next shot.
-- Prepared queries are backend-owned state. Treat their string formatting as diagnostic output, not as executable SQL.
+- Prepared queries are driver-specific state, which may be a native handle or local emulation. Treat their string formatting as diagnostic output, not as executable SQL.
 
 *Raw fire authorized. Execute with precision. Tank out.*

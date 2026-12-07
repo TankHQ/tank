@@ -89,7 +89,7 @@ mod tests {
             let mut is_pk_condition = IsPKCondition::new(true, "".into(), TableName::table());
             let uuid = Uuid::from_str("00000000-0000-0000-0000-000000000000").unwrap();
             let day = Date::from_calendar_date(2026, Month::March, 10).unwrap();
-            assert!( // This failes
+            assert!(
                 expr!(TableName::name == "the name" && (id == #uuid && (partition == 60 && day == #day)))
                     .accept_visitor(
                         &mut is_pk_condition,
@@ -109,7 +109,7 @@ mod tests {
             let mut is_pk_condition = IsPKCondition::new(false, "".into(), TableName::table());
             let uuid = Uuid::from_str("00000000-0000-0000-0000-000000000000").unwrap();
             let day = Date::from_calendar_date(2026, Month::March, 10).unwrap();
-            assert!( // This failes
+            assert!(
                 expr!(TableName::name == "the name" && ((id == #uuid && partition == 60) && day == #day))
                     .accept_visitor(
                         &mut is_pk_condition,
@@ -129,7 +129,7 @@ mod tests {
             let mut is_pk_condition = IsPKCondition::new(true, "".into(), TableName::table());
             let uuid = Uuid::from_str("00000000-0000-0000-0000-000000000000").unwrap();
             let day = Date::from_calendar_date(2026, Month::March, 10).unwrap();
-            assert!( // This failes
+            assert!(
                 expr!((TableName::name == "the name" && id == #uuid) && (partition == 60 && day == #day))
                     .accept_visitor(
                         &mut is_pk_condition,
@@ -149,7 +149,7 @@ mod tests {
             let mut is_pk_condition = IsPKCondition::new(false, "".into(), TableName::table());
             let uuid = Uuid::from_str("00000000-0000-0000-0000-000000000000").unwrap();
             let day = Date::from_calendar_date(2026, Month::March, 10).unwrap();
-            assert!( // This failes
+            assert!(
                 expr!(((TableName::name == "the name" && id == #uuid) && partition == 60) && day == #day)
                     .accept_visitor(
                         &mut is_pk_condition,

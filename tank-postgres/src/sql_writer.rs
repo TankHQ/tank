@@ -1,7 +1,8 @@
 use std::{collections::BTreeMap, fmt::Write};
 use tank_core::{
-    AnyQuery, ColumnDef, Context, Dataset, Expression, Fragment, SqlCoreWriter,
-    SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value,
+    AnyQuery, BinaryOp, BinaryOpType, ColumnDef, Context, Dataset, Expression, ExpressionVisitor,
+    Fragment, GenericSqlWriter, Operand, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter,
+    SqlValueWriter, SqlWriter, TableRef, Value, WriteBinaryOp, WriteCall, WriteOneBasedIndexing,
     separated_by,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time};
@@ -216,13 +217,84 @@ impl SqlValueWriter for PostgresSqlWriter {
 }
 
 impl SqlExpressionWriter for PostgresSqlWriter {
+    fn expression_binary_op_fragments(
+        &self,
+        context: &Context,
+        op_type: BinaryOpType,
+    ) -> (&str, &str, &str, bool, bool) {
+        match op_type {
+            // PostgreSQL requires parentheses around composite expressions before `.field`.
+            BinaryOpType::FieldAccess => ("(", ").", "", true, true),
+            _ => GenericSqlWriter.expression_binary_op_fragments(context, op_type),
+        }
+    }
+
+    fn write_binary_op(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &BinaryOp<&dyn Expression, &dyn Expression>,
+    ) {
+        if value.op == BinaryOpType::Indexing {
+            WriteOneBasedIndexing.visit_binary_op(self, context, out, value);
+        } else {
+            WriteBinaryOp.visit_binary_op(self, context, out, value);
+        }
+    }
+
     fn write_question_mark(&self, context: &mut Context, out: &mut AnyQuery) {
         context.counter += 1;
         let _ = write!(out, "${}", context.counter);
     }
 
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("CAST(EXTRACT(EPOCH FROM NOW()) * 1000 AS BIGINT)");
+    fn write_call(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        function: &str,
+        args: &[&dyn Expression],
+    ) {
+        match (function, args) {
+            (s, []) if s.eq_ignore_ascii_case("current_date") => {
+                out.push_str("CAST(CURRENT_TIMESTAMP AT TIME ZONE 'UTC' AS DATE)");
+            }
+            (s, []) if s.eq_ignore_ascii_case("current_timestamp_ms") => {
+                out.push_str("CAST(EXTRACT(EPOCH FROM NOW()) * 1000 AS BIGINT)");
+            }
+            (s, [arg]) if s.eq_ignore_ascii_case("unix_timestamp_ms") => {
+                out.push_str("CAST(EXTRACT(EPOCH FROM ");
+                arg.write_query(self, context, out);
+                out.push_str(") * 1000 AS BIGINT)");
+            }
+            (s, [arg])
+                if s.eq_ignore_ascii_case("year")
+                    || s.eq_ignore_ascii_case("month")
+                    || s.eq_ignore_ascii_case("day")
+                    || s.eq_ignore_ascii_case("hour")
+                    || s.eq_ignore_ascii_case("minute") =>
+            {
+                let field = match s {
+                    s if s.eq_ignore_ascii_case("year") => "YEAR",
+                    s if s.eq_ignore_ascii_case("month") => "MONTH",
+                    s if s.eq_ignore_ascii_case("day") => "DAY",
+                    s if s.eq_ignore_ascii_case("hour") => "HOUR",
+                    _ => "MINUTE",
+                };
+                out.push_str("CAST(EXTRACT(");
+                out.push_str(field);
+                out.push_str(" FROM ");
+                arg.write_query(self, context, out);
+                out.push_str(") AS INTEGER)");
+            }
+            (s, [arg]) if s.eq_ignore_ascii_case("second") => {
+                out.push_str("CAST(FLOOR(EXTRACT(SECOND FROM ");
+                arg.write_query(self, context, out);
+                out.push_str(")) AS INTEGER)");
+            }
+            _ => {
+                WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+            }
+        }
     }
 }
 

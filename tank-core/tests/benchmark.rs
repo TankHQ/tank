@@ -1,6 +1,6 @@
 //! SQL writer benchmark: time and heap allocations to render the common queries.
 //!
-//! Debug builds run a reduced workload as a smoke test; for meaningful numbers pin a core and run:
+//! Debug builds run a reduced workload as a smoke test. For meaningful numbers pin a core and run:
 //! `taskset -c 2 cargo test --release -p tank-core --test benchmark -- --nocapture --test-threads=1`
 #[cfg(test)]
 mod tests {

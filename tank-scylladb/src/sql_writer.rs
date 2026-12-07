@@ -1,12 +1,12 @@
 use crate::IsChar;
 use anyhow::anyhow;
 use indoc::indoc;
-use std::fmt::Write;
-use std::{collections::BTreeMap, iter};
+use std::{collections::BTreeMap, fmt::Write, iter};
 use tank_core::{
-    AnyQuery, ColumnDef, Context, Dataset, Expression, Fragment, GenericSqlWriter, InsertIntoQuery,
-    Interval, IsTrue, PrimaryKeyType, Result, SqlCoreWriter, SqlExpressionWriter,
-    SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value, future::Either, separated_by,
+    AnyQuery, ColumnDef, Context, Dataset, Expression, ExpressionVisitor, Fragment,
+    GenericSqlWriter, InsertIntoQuery, Interval, IsTrue, Operand, PrimaryKeyType, Result,
+    SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef,
+    Value, WriteCall, future::Either, separated_by,
 };
 use uuid::Uuid;
 
@@ -209,7 +209,7 @@ impl SqlValueWriter for ScyllaDBSqlWriter {
                         Ok(is_char.value)
                     } else {
                         return Err(anyhow!(
-                            "Unexoected error: non char element in a array of char",
+                            "Unexpected error: non char element in an array of char",
                         ));
                     }
                 })
@@ -238,8 +238,36 @@ impl SqlValueWriter for ScyllaDBSqlWriter {
 }
 
 impl SqlExpressionWriter for ScyllaDBSqlWriter {
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("toUnixTimestamp(currentTimestamp())");
+    fn write_call(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        function: &str,
+        args: &[&dyn Expression],
+    ) {
+        match function {
+            s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
+                out.push_str("currentDate()");
+            }
+            s if s.eq_ignore_ascii_case("current_timestamp") && args.is_empty() => {
+                out.push_str("currentTimestamp()");
+            }
+            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+                out.push_str("toUnixTimestamp(currentTimestamp())");
+            }
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") => {
+                if let [arg] = args {
+                    out.push_str("toUnixTimestamp(");
+                    arg.write_query(self, context, out);
+                    out.push(')');
+                } else {
+                    WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+                }
+            }
+            _ => {
+                WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+            }
+        }
     }
 }
 
@@ -253,7 +281,7 @@ impl SqlFragmentWriter for ScyllaDBSqlWriter {
         self.write_identifier(context, out, &column.name(), true);
         out.push(' ');
         let len = out.len();
-        self.write_column_overridden_type(context, out, column, &column.column_type);
+        self.write_column_overridden_type(context, out, column, &column.type_override);
         let didnt_write_type = out.len() == len;
         if didnt_write_type {
             SqlCoreWriter::write_column_type(self, context, out, &column.value);
@@ -385,8 +413,12 @@ impl SqlWriter for ScyllaDBSqlWriter {
             return;
         };
         let multiple = rows.peek().is_some();
-        out.buffer()
-            .reserve((rows.size_hint().0 + 1) * (64 + columns.len() * 32));
+        out.buffer().reserve(
+            rows.size_hint()
+                .0
+                .saturating_add(1)
+                .saturating_mul(64_usize.saturating_add(columns.len().saturating_mul(32))),
+        );
         if multiple {
             self.write_transaction_begin(out);
         }

@@ -4,7 +4,7 @@ use quote::{ToTokens, quote};
 use tank_core::{Value, future::Either, quote_btree_map, quote_option};
 
 pub fn encode_column_def(metadata: &ColumnMetadata, column_ref: TokenStream) -> TokenStream {
-    let column_type = quote_btree_map(&metadata.column_type);
+    let type_override = quote_btree_map(&metadata.type_override);
     let value = if matches!(metadata.value, Value::Unknown(..)) {
         let ty = if let Some(conversion_type) = &metadata.conversion_type {
             conversion_type
@@ -47,7 +47,7 @@ pub fn encode_column_def(metadata: &ColumnMetadata, column_ref: TokenStream) -> 
     quote! {
         ::tank::ColumnDef {
             column_ref: #column_ref,
-            column_type: #column_type,
+            type_override: #type_override,
             value: #value,
             nullable: #nullable,
             default: #default,

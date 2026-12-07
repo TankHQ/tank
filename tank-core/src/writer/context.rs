@@ -1,41 +1,6 @@
 use crate::TableRef;
 use std::borrow::Cow;
 
-/// Represents the context or part of the SQL statement currently being generated.
-#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fragment {
-    #[default]
-    None,
-    Aliasing,
-    Casting,
-    Json,
-    JsonKey,
-    ParameterBinding,
-    SqlCommentOnColumn,
-    SqlCreateSchema,
-    SqlCreateTable,
-    SqlCreateTablePrimaryKey,
-    SqlCreateTableUnique,
-    SqlDeleteFrom,
-    SqlDeleteFromWhere,
-    SqlDropSchema,
-    SqlDropTable,
-    SqlInsertInto,
-    SqlInsertIntoOnConflict,
-    SqlInsertIntoValues,
-    SqlJoin,
-    SqlSelect,
-    SqlSelectFrom,
-    SqlSelectGroupBy,
-    SqlSelectHaving,
-    SqlSelectOrderBy,
-    Timestamp,
-    SqlSelectWhere,
-    SqlUpdate,
-    SqlUpdateSet,
-    SqlUpdateWhere,
-}
-
 /// Holds state during SQL generation, including current fragment, table context, and formatting options.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Context {
@@ -135,6 +100,42 @@ impl Default for Context {
     fn default() -> Self {
         Context::new(Fragment::None, true)
     }
+}
+
+/// Represents the context or part of the SQL statement currently being generated.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fragment {
+    #[default]
+    None,
+    Aliasing,
+    Casting,
+    FieldAccess,
+    Json,
+    JsonKey,
+    ParameterBinding,
+    SqlCommentOnColumn,
+    SqlCreateSchema,
+    SqlCreateTable,
+    SqlCreateTablePrimaryKey,
+    SqlCreateTableUnique,
+    SqlDeleteFrom,
+    SqlDeleteFromWhere,
+    SqlDropSchema,
+    SqlDropTable,
+    SqlInsertInto,
+    SqlInsertIntoOnConflict,
+    SqlInsertIntoValues,
+    SqlJoin,
+    SqlSelect,
+    SqlSelectFrom,
+    SqlSelectGroupBy,
+    SqlSelectHaving,
+    SqlSelectOrderBy,
+    SqlSelectWhere,
+    SqlUpdate,
+    SqlUpdateSet,
+    SqlUpdateWhere,
+    Timestamp,
 }
 
 pub struct ContextUpdater<'a> {

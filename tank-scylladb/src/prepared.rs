@@ -2,6 +2,7 @@ use crate::ValueWrap;
 use anyhow::anyhow;
 use scylla::statement::prepared::PreparedStatement;
 use std::{
+    any::Any,
     fmt::{self, Debug, Display, Formatter},
     mem,
 };
@@ -35,7 +36,7 @@ impl ScyllaDBPrepared {
 
 impl Prepared for ScyllaDBPrepared {
     #[inline(always)]
-    fn as_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
 
@@ -61,18 +62,15 @@ impl Prepared for ScyllaDBPrepared {
         if self.params.is_empty() {
             self.params.resize_with(len, Default::default);
         }
-        let target = self.params.get_mut(index as usize).ok_or(anyhow!(
-            "Index {index} cannot be bound, the query has only {len} parameters",
-        ))?;
+        let target = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.params.get_mut(i))
+            .ok_or_else(|| {
+                anyhow!("Index {index} cannot be bound, the query has only {len} parameters")
+            })?;
         *target = value.as_value().into_owned().into();
-        self.index = index + 1;
+        self.index = index.saturating_add(1);
         Ok(self)
-    }
-}
-
-impl Display for ScyllaDBPrepared {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("ScyllaDBPrepared")
     }
 }
 
@@ -81,5 +79,11 @@ impl Debug for ScyllaDBPrepared {
         f.debug_struct("ScyllaDBPrepared")
             .field("index", &self.index)
             .finish()
+    }
+}
+
+impl Display for ScyllaDBPrepared {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("ScyllaDBPrepared")
     }
 }

@@ -92,16 +92,11 @@ impl ValkeySqlWriter {
         }
     }
 
-    pub(crate) fn prepare_query<'a>(
-        query: &'a mut AnyQuery,
-        _context: &mut Context,
-    ) -> &'a mut ValkeyPrepared {
-        loop {
-            if let Some(prepared) = query.as_prepared::<ValkeyDriver>() {
-                return prepared;
-            }
+    pub(crate) fn prepare_query(query: &mut AnyQuery) -> Option<&mut ValkeyPrepared> {
+        if query.as_prepared::<ValkeyDriver>().is_none() {
             *query = Self::make_prepared();
         }
+        query.as_prepared::<ValkeyDriver>()
     }
 }
 
@@ -147,21 +142,21 @@ impl SqlWriter for ValkeySqlWriter {
     where
         Self: Sized,
     {
-        Self::prepare_query(out, &mut Default::default());
+        Self::prepare_query(out);
     }
 
     fn write_drop_schema(&self, out: &mut AnyQuery, _table: &TableRef, _if_exists: bool)
     where
         Self: Sized,
     {
-        Self::prepare_query(out, &mut Default::default());
+        Self::prepare_query(out);
     }
 
     fn write_create_table(&self, out: &mut AnyQuery, _table: &TableRef, _if_not_exists: bool)
     where
         Self: Sized,
     {
-        Self::prepare_query(out, &mut Default::default());
+        Self::prepare_query(out);
     }
 
     fn write_column_comment(
@@ -177,7 +172,7 @@ impl SqlWriter for ValkeySqlWriter {
         Self: Sized,
     {
         log::warn!("Valkey/Redis does not implement drop table, it must be done separately");
-        Self::prepare_query(out, &mut Default::default());
+        Self::prepare_query(out);
     }
 
     fn write_select<'a, Data>(&self, out: &mut AnyQuery, query: impl SelectQuery<Data>)
@@ -186,7 +181,9 @@ impl SqlWriter for ValkeySqlWriter {
         Data: Dataset + 'a,
     {
         let mut context = Self::make_context(Fragment::SqlSelect);
-        let prepared = Self::prepare_query(out, &mut context);
+        let Some(prepared) = Self::prepare_query(out) else {
+            return;
+        };
         let (Some(table), Some(where_expr)) = (query.get_from(), query.get_where()) else {
             let error = anyhow!("Valkey/Redis needs both the FROM and WHERE clauses to query");
             log::error!("{error:#}");
@@ -288,7 +285,9 @@ impl SqlWriter for ValkeySqlWriter {
         let columns = query.get_columns();
         let update = query.get_update();
         let mut context = Self::make_context(Fragment::SqlInsertInto);
-        let prepared = Self::prepare_query(out, &mut context);
+        let Some(prepared) = Self::prepare_query(out) else {
+            return;
+        };
         let Either::Left(rows) = query.get_values() else {
             let error = anyhow!("Valkey/Redis does not support INSERT ... SELECT");
             log::error!("{error:#}");
@@ -441,7 +440,9 @@ impl SqlWriter for ValkeySqlWriter {
     {
         let table = from.table_ref();
         let mut context = Self::make_context(Fragment::SqlDeleteFrom);
-        let prepared = Self::prepare_query(out, &mut context);
+        let Some(prepared) = Self::prepare_query(out) else {
+            return;
+        };
         let mut is_pk_condition = IsPKCondition::new(
             self.keys_with_names,
             table.full_name(self.separator()).into_owned(),

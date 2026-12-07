@@ -1,11 +1,12 @@
 use crate::{ValueWrap, util::postgres_type_to_value};
 use anyhow::anyhow;
 use std::{
+    any::Any,
     borrow::Cow,
     fmt::{self, Debug, Display},
     mem,
 };
-use tank_core::{AsValue, Prepared, Result, RowLabels, ValueOwned};
+use tank_core::{AsValue, CollectionType, Prepared, Result, RowLabels, Value, ValueOwned};
 use tokio_postgres::Statement;
 
 /// Postgres prepared statement.
@@ -48,9 +49,24 @@ impl PostgresPrepared {
                         "Parameter {i} has no corresponding PostgreSQL type"
                     ));
                 };
-                Ok(ValueWrap(Cow::Owned(
-                    param.try_as(&postgres_type_to_value(t))?,
-                )))
+                let mut target = postgres_type_to_value(t);
+                if matches!(target, Value::List(..)) {
+                    // Postgres array OIDs do not encode dimensionality, so match the bound value's depth.
+                    let mut inner = &param;
+                    while let Value::Array(_, collection) | Value::List(_, collection) = inner {
+                        inner = &collection.element;
+                        if matches!(inner, Value::Array(..) | Value::List(..)) {
+                            target = Value::List(
+                                None,
+                                Box::new(CollectionType {
+                                    element: target,
+                                    len: 0,
+                                }),
+                            );
+                        }
+                    }
+                }
+                Ok(ValueWrap(Cow::Owned(param.try_as(&target)?)))
             })
             .collect()
     }
@@ -58,7 +74,7 @@ impl PostgresPrepared {
 
 impl Prepared for PostgresPrepared {
     #[inline(always)]
-    fn as_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
 
@@ -82,11 +98,14 @@ impl Prepared for PostgresPrepared {
     fn bind_index(&mut self, value: impl AsValue, index: u64) -> Result<&mut Self> {
         let len = self.statement.params().len();
         self.params.resize_with(len, Default::default);
-        let target = self.params.get_mut(index as usize).ok_or_else(|| {
-            anyhow!("Index {index} cannot be bound, the query has only {len} parameters")
-        })?;
+        let target = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.params.get_mut(i))
+            .ok_or_else(|| {
+                anyhow!("Index {index} cannot be bound, the query has only {len} parameters")
+            })?;
         *target = value.as_value().into_owned();
-        self.index = index + 1;
+        self.index = index.saturating_add(1);
         Ok(self)
     }
 }

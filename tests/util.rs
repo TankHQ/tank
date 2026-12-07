@@ -984,7 +984,6 @@ mod tests {
         assert!(refs.columns().is_empty());
     }
 
-    // Tests kept from the branch that were not present on master
     #[test]
     fn util_quote_helpers() {
         let map = BTreeMap::from([("a", "b"), ("c", "d")]);

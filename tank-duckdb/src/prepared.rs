@@ -1,7 +1,8 @@
-use crate::{ValueWrap, ensure_rc, util::CBox};
+use crate::{CBox, ensure_rc};
 use anyhow::anyhow;
 use libduckdb_sys::*;
 use std::{
+    any::Any,
     borrow::Cow,
     fmt::{self, Display},
     mem,
@@ -25,19 +26,9 @@ impl DuckDBPrepared {
     }
 }
 
-impl Display for DuckDBPrepared {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "<prepared statement at {:p}, SQL not retrievable from DuckDB C API>",
-            *self.statement
-        )
-    }
-}
-
 impl Prepared for DuckDBPrepared {
     #[inline(always)]
-    fn as_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
 
@@ -66,7 +57,9 @@ impl Prepared for DuckDBPrepared {
     #[inline(always)]
     fn bind_index(&mut self, value: impl AsValue, index: u64) -> Result<&mut Self> {
         // DuckDB's parameter index is 1-based.
-        let index = index + 1;
+        let index = index
+            .checked_add(1)
+            .ok_or_else(|| anyhow!("Parameter index {index} overflows DuckDB's 1-based index"))?;
         unsafe {
             let prepared = *self.statement;
             let value = value.as_value();
@@ -89,11 +82,26 @@ impl Prepared for DuckDBPrepared {
                         state
                     }
                     other => {
-                        break 'simple_value CBox::try_from(ValueWrap::from(other))
-                            .map(|v| duckdb_bind_value(prepared, index, *v));
+                        let res = bind_other(prepared, index, other);
+                        #[inline(never)]
+                        fn bind_other(
+                            prepared: duckdb_prepared_statement,
+                            index: u64,
+                            value: Value<'_>,
+                        ) -> Result<duckdb_state> {
+                            unsafe {
+                                if value.is_null() {
+                                    Ok(duckdb_bind_null(prepared, index))
+                                } else {
+                                    CBox::<duckdb_value>::try_from(&value)
+                                        .map(|v| duckdb_bind_value(prepared, index, *v))
+                                }
+                            }
+                        }
+                        break 'simple_value res;
                     }
                 };
-                // Avoid an opaque Value::drop call for simple values that don't allocate memory.
+                // Avoid an opaque Value::drop call for simple values that do not allocate memory.
                 mem::forget(value);
                 state
             };
@@ -105,5 +113,15 @@ impl Prepared for DuckDBPrepared {
             self.index = index;
             Ok(self)
         }
+    }
+}
+
+impl Display for DuckDBPrepared {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "<prepared statement at {:p}, SQL not retrievable from DuckDB C API>",
+            *self.statement
+        )
     }
 }

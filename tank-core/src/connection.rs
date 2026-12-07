@@ -11,10 +11,10 @@ use url::Url;
 /// Extends [`Executor`] with connection and transaction management.
 ///
 /// # Lifecycle
-/// - `connect` creates (or fetches) an underlying connection. It may eagerly
-///   establish network I/O; always await it.
-/// - `begin` starts a transaction scope. Commit/rollback MUST be awaited to
-///   guarantee resource release.
+/// - `connect` creates (or fetches) an underlying connection.
+///     It may eagerly establish network I/O. Always await it.
+/// - `begin` starts a transaction scope.
+///     Commit/rollback MUST be awaited to guarantee resource release.
 pub trait Connection: Executor {
     /// Validates and normalizes the connection URL, handling special cases like in-memory databases.
     fn sanitize_url(_driver: &Self::Driver, mut url: Cow<'static, str>) -> Result<Url>
@@ -24,9 +24,9 @@ pub trait Connection: Executor {
         const MEMORY: &str = ":memory:";
         let mut in_memory = false;
         if let Some((scheme, host)) = url.split_once("://")
-            && host.starts_with(MEMORY)
+            && let Some(rest) = host.strip_prefix(MEMORY)
         {
-            url = format!("{scheme}://localhost{}", &host[MEMORY.len()..]).into();
+            url = format!("{scheme}://localhost{rest}").into();
             in_memory = true;
         }
         let make_context = || {
@@ -42,10 +42,10 @@ pub trait Connection: Executor {
             result.query_pairs_mut().append_pair("mode", "memory");
         }
         let names = <Self::Driver as Driver>::NAME;
-        if !names
-            .iter()
-            .any(|name| url.starts_with(name) && url[name.len()..].starts_with("://"))
-        {
+        if !names.iter().any(|name| {
+            url.strip_prefix(name)
+                .is_some_and(|rest| rest.starts_with("://"))
+        }) {
             return Err(anyhow!(
                 r#"Must start with {}"#,
                 names

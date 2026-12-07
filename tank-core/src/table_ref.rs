@@ -76,6 +76,21 @@ impl TableRef {
     }
 }
 
+impl ToTokens for TableRef {
+    fn to_tokens(&self, tokens: &mut TokenStream) {
+        let name = &self.name;
+        let schema = &self.schema;
+        let alias = quote_cow(&self.alias);
+        tokens.append_all(quote! {
+            ::tank::TableRef {
+                name: #name,
+                schema: #schema,
+                alias: #alias,
+            }
+        });
+    }
+}
+
 macro_rules! impl_from_for_table_ref {
     (ref $($ty:ty),* $(,)?) => {
         $(
@@ -125,20 +140,5 @@ impl From<&(&'static str, &'static str)> for TableRef {
 impl<E: Entity> From<&E> for TableRef {
     fn from(_value: &E) -> Self {
         E::table().clone()
-    }
-}
-
-impl ToTokens for TableRef {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
-        let name = &self.name;
-        let schema = &self.schema;
-        let alias = quote_cow(&self.alias);
-        tokens.append_all(quote! {
-            ::tank::TableRef {
-                name: #name,
-                schema: #schema,
-                alias: #alias,
-            }
-        });
     }
 }

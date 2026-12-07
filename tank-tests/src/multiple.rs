@@ -1,9 +1,8 @@
 #![allow(dead_code)]
 use crate::silent_logs;
 use std::sync::LazyLock;
-use tank::{AnyQuery, AsQuery, AsValue, Driver, Result, Row, Sql, expr};
 use tank::{
-    Entity, Executor, QueryResult,
+    AnyQuery, AsQuery, AsValue, Driver, Entity, Executor, QueryResult, Result, Row, Sql, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use tokio::sync::Mutex;
@@ -198,7 +197,7 @@ pub async fn multiple(executor: &mut impl Executor) -> Result<()> {
             .map(|v| String::decode_value(v.clone()))
             .expect("Does not have column \"string\"")
             .expect("The column called `string` is not a VARCHAR");
-        a.cmp(&b)
+        Ord::cmp(&a, &b)
     });
     assert_eq!(result.len(), 6);
     let mut result = result.into_iter().peekable();

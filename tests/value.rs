@@ -2510,7 +2510,6 @@ mod as_value_tests {
         assert_eq!(back, 42);
     }
 
-    // Tests kept from the branch that were not present on master
     #[test]
     fn float_to_integer() {
         assert_eq!(i64::decode_value(5.0_f64.as_value()).unwrap(), 5);
@@ -2568,15 +2567,15 @@ mod as_value_tests {
 
     #[test]
     fn value_layout_compact() {
-        assert!(
-            mem::size_of::<Value<'_>>() <= 32,
-            "Value grew to {} bytes; it must stay <= 32",
+        assert_eq!(
             mem::size_of::<Value<'_>>(),
+            32,
+            "Value size must stay 32 bytes",
         );
-        assert!(
-            mem::align_of::<Value<'_>>() <= 16,
-            "Value alignment grew to {}; it must stay <= 16",
+        assert_eq!(
             mem::align_of::<Value<'_>>(),
+            8,
+            "Value alignment must stay 8 bytes",
         );
     }
 }

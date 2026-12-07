@@ -361,8 +361,27 @@ mod tests {
 
         let args: &[&dyn Expression] = &[];
         let lit_list: [&dyn Expression; 2] = [&Operand::LitInt(1), &Operand::LitInt(2)];
+        let lambda_single_body = BinaryOp {
+            op: BinaryOpType::Addition,
+            lhs: Operand::LitIdent("x"),
+            rhs: Operand::LitInt(1),
+        };
+        let lambda_multi_body = BinaryOp {
+            op: BinaryOpType::Addition,
+            lhs: Operand::LitIdent("x"),
+            rhs: Operand::LitIdent("y"),
+        };
+        let abs_arg: [&dyn Expression; 1] = [&Operand::LitInt(-1)];
         for (operand, expected) in [
-            (Operand::Call("NOW", args), "NOW()"),
+            (Operand::Call("CURRENT_TIMESTAMP_MS", args), "NOW()"),
+            (Operand::Call("abs", &abs_arg), "ABS(-1)"),
+            (Operand::Call("unknown_fn", args), ""),
+            (Operand::Lambda(&["x"], &lambda_single_body), "x -> x + 1"),
+            (
+                Operand::Lambda(&["x", "y"], &lambda_multi_body),
+                "(x, y) -> x + y",
+            ),
+            (Operand::Lambda(&[], &Operand::LitInt(1)), "() -> 1"),
             (Operand::LitList(&lit_list), "[1,2]"),
             (Operand::LitIdent("ident"), "ident"),
         ] {

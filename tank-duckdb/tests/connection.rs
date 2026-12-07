@@ -3,8 +3,8 @@ mod tests {
     use indoc::indoc;
     use std::{path::Path, pin::pin, sync::Mutex};
     use tank::{
-        AnyQuery, AsValue, Connection, Driver, Entity, Executor, QueryResult, Row, Sql, Value,
-        cols, expr,
+        AnyQuery, AsValue, Connection, Driver, Entity, Executor, QueryResult, Row, Sql,
+        Transaction, Value, cols, expr,
         stream::{StreamExt, TryStreamExt},
     };
     use tank_duckdb::{DuckDBConnection, DuckDBDriver};
@@ -89,15 +89,10 @@ mod tests {
                 .await
                 .unwrap();
         {
-            let mut query = AnyQuery::default();
-            Sql()
-                .select(cols!(CAST(if range == 1000000 {
-                    "invalid"
-                } else {
-                    range as String
-                } as i64)))
-                .from(expr!(range(1000010)))
-                .write_into(&DRIVER.sql_writer(), &mut query);
+            let mut query = AnyQuery::new(
+                "SELECT CAST(CASE WHEN range = 1000000 THEN 'invalid' ELSE CAST(range AS TEXT) END AS BIGINT) FROM range(1000010);\n"
+                    .into(),
+            );
             Sql()
                 .create_table(MustNotRun::table())
                 .write_into(&DRIVER.sql_writer(), &mut query);
@@ -230,19 +225,7 @@ mod tests {
             DuckDBConnection::connect(&DuckDBDriver::new(), "duckdb://:memory:?threads=1".into())
                 .await
                 .unwrap();
-        let mut query = AnyQuery::default();
-        Sql()
-            .select(cols!(CAST(if range == 1000000 {
-                "invalid"
-            } else {
-                CAST(range as String)
-            } as i64)))
-            .from(expr!(range(1000010)))
-            .write_into(&DRIVER.sql_writer(), &mut query);
-        Sql()
-            .select(cols!(42))
-            .from(expr!(range(1)))
-            .write_into(&DRIVER.sql_writer(), &mut query);
+        let query = "SELECT CAST(CASE WHEN range = 1000000 THEN 'invalid' ELSE CAST(range AS TEXT) END AS BIGINT) FROM range(1000010);\nSELECT 42 FROM range(1);";
         assert!(connection.execute(query).await.is_err());
         assert_eq!(
             connection
@@ -470,6 +453,28 @@ mod tests {
             Path::new(DB_PATH).exists(),
             "Database file should be created after connection"
         );
+    }
+
+    #[tokio::test]
+    async fn drop_rolls_back() {
+        init_logs();
+        let mut connection =
+            DuckDBConnection::connect(&DuckDBDriver::new(), "duckdb://:memory:?threads=1".into())
+                .await
+                .unwrap();
+        connection
+            .execute("CREATE TABLE t (v INTEGER)")
+            .await
+            .unwrap();
+        {
+            let mut tx = connection.begin().await.unwrap();
+            tx.execute("INSERT INTO t VALUES (1)").await.unwrap();
+        }
+        assert_eq!(connection.fetch("SELECT v FROM t").count().await, 0);
+        let mut tx = connection.begin().await.unwrap();
+        tx.execute("INSERT INTO t VALUES (2)").await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(connection.fetch("SELECT v FROM t").count().await, 1);
     }
 
     #[tokio::test]

@@ -1,8 +1,10 @@
-use crate::ambiguity::{
-    first_schema::FirstTableColumnTrait as _, first_schema::SecondTableColumnTrait as _,
-    second_schema::SecondTableColumnTrait as _,
+use crate::{
+    ambiguity::{
+        first_schema::{FirstTableColumnTrait as _, SecondTableColumnTrait as _},
+        second_schema::SecondTableColumnTrait as _,
+    },
+    silent_logs,
 };
-use crate::silent_logs;
 use std::sync::{Arc, LazyLock};
 use tank::{
     Entity, Executor, Result, expr,

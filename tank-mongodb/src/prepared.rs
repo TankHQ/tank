@@ -2,6 +2,7 @@ use crate::{Payload, value_to_bson};
 use anyhow::anyhow;
 use mongodb::bson::{Bson, Document};
 use std::{
+    any::Any,
     fmt::{self, Display, Formatter, Write},
     mem,
 };
@@ -61,29 +62,38 @@ impl MongoDBPrepared {
 }
 
 impl Prepared for MongoDBPrepared {
-    fn as_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
+
     fn clear_bindings(&mut self) -> Result<&mut Self> {
         self.params.clear();
         self.index = 0;
         Ok(self)
     }
+
     fn bind(&mut self, value: impl AsValue) -> Result<&mut Self> {
         self.bind_index(value, self.index)
     }
+
     fn bind_index(&mut self, value: impl AsValue, index: u64) -> Result<&mut Self> {
-        if index as usize >= self.params.len() {
-            self.params.resize_with((index + 1) as _, Default::default);
+        let position =
+            usize::try_from(index).map_err(|_| anyhow!("Index {index} cannot be bound"))?;
+        if position >= self.params.len() {
+            let new_len = position
+                .checked_add(1)
+                .ok_or_else(|| anyhow!("Index {index} cannot be bound"))?;
+            self.params.resize_with(new_len, Default::default);
         }
         let target = self
             .params
-            .get_mut(index as usize)
-            .ok_or(anyhow!("Index {index} cannot be bound"))?;
+            .get_mut(position)
+            .ok_or_else(|| anyhow!("Index {index} cannot be bound"))?;
         *target = value.as_value().into_owned();
-        self.index = index + 1;
+        self.index = index.saturating_add(1);
         Ok(self)
     }
+
     fn is_empty(&self) -> bool {
         self.payload.is_empty()
     }

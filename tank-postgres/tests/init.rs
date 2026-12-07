@@ -6,7 +6,7 @@ use std::{
     borrow::Cow, env, future, net::IpAddr, path::PathBuf, process::Command, str::FromStr,
     time::Duration,
 };
-use tank_core::{
+use tank::{
     Result,
     future::{BoxFuture, FutureExt},
 };
@@ -21,6 +21,7 @@ use testcontainers_modules::{
 use tokio::fs;
 
 struct TestcontainersLogConsumer;
+
 impl LogConsumer for TestcontainersLogConsumer {
     fn accept<'a>(&'a self, record: &'a LogFrame) -> BoxFuture<'a, ()> {
         let log = str::from_utf8(record.bytes())

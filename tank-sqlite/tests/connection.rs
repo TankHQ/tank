@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use std::{path::Path, sync::Mutex};
-    use tank_core::{
+    use tank::{
         AsValue, ColumnDef, Connection, Executor, Row, Sql, describe_path, stream::TryStreamExt,
     };
     use tank_sqlite::{SQLiteConnection, SQLiteDriver};
@@ -89,7 +89,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn read_only_rejects_writes() {
+    async fn read_only_write() {
         init_logs();
         const DB_PATH: &'static str = "../target/debug/read_only.sqlite";
         let _guard = MUTEX.lock().unwrap();

@@ -11,13 +11,14 @@ use crate::{
     AnyQuery, ColumnDef, ColumnRef, Context, Dataset, Driver, Expression, ExpressionVisitor,
     OpPrecedence, Query, SqlWriter, TableRef,
 };
+use std::{borrow::Cow, iter};
+
 pub use create_table::*;
 pub use delete::*;
 pub use drop_table::*;
 pub(crate) use dyn_writer::*;
 pub use insert_into::*;
 pub use select::*;
-use std::{borrow::Cow, iter};
 pub use update::*;
 
 /// Entry point of the query builders, as in `Sql().select(columns).from(table)`.

@@ -2,10 +2,10 @@
 // helpers as dead code.
 #![allow(dead_code)]
 use std::{borrow::Cow, env, path::PathBuf, process::Command, time::Duration};
-use tank_core::{ConnectionPool, Driver, Result};
+use tank::{ConnectionPool, Driver, Result};
 use tank_tests::{
-    custom, generate_ssl_files, json_blob, kv_storage, limits, nested, other_types, projections,
-    save, simple,
+    custom, generate_ssl_files, kv_storage, limits, nested, other_types, projections, save, simple,
+    structured_data,
 };
 use testcontainers_modules::{
     testcontainers::{
@@ -24,7 +24,7 @@ pub async fn execute_tests<D: Driver>(pool: &mut impl ConnectionPool<D>) -> Resu
     let connection = connection.as_mut();
     simple(connection).await?;
     kv_storage(connection).await?;
-    json_blob(connection).await?;
+    structured_data(connection).await?;
     projections(connection).await?;
     save(connection).await?;
     nested(connection).await?;

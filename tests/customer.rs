@@ -162,7 +162,7 @@ mod tests {
         let query = Sql()
             .select(Customer::columns())
             .from(Customer::table())
-            .where_expr(expr!(len(Customer::_values) > 10))
+            .where_expr(expr!(LENGTH(Customer::_values) > 10))
             .limit(Some(10))
             .build(&DRIVER);
         assert_eq!(
@@ -170,7 +170,7 @@ mod tests {
             indoc! {r#"
                 SELECT "transaction_ids", "settings", "values", "signup_duration", "recent_purchases"
                 FROM "customers"
-                WHERE len("values") > 10
+                WHERE LENGTH("values") > 10
                 LIMIT 10;
             "#}
             .trim()

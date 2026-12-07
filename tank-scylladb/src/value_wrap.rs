@@ -30,18 +30,6 @@ use uuid::Uuid;
 #[derive(Default, Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ValueWrap(pub(crate) ValueOwned);
 
-impl From<ValueOwned> for ValueWrap {
-    fn from(value: ValueOwned) -> Self {
-        Self(value)
-    }
-}
-
-impl From<ValueWrap> for ValueOwned {
-    fn from(value: ValueWrap) -> Self {
-        value.0
-    }
-}
-
 impl AsValue for ValueWrap {
     fn as_empty_value() -> ValueOwned {
         Value::Unknown(None)
@@ -249,21 +237,24 @@ impl<'frame, 'metadata> DeserializeValue<'frame, 'metadata> for ValueWrap {
                         <Option<CqlVarintBorrowed> as DeserializeValue>::deserialize(ty, v)?
                     {
                         let mut bytes = varint.as_signed_bytes_be_slice();
-                        let mut len = bytes.len();
-                        if len == 17 && bytes[0] == 0 {
-                            len = 16;
+                        if bytes.len() == 17
+                            && let Some((&0, rest)) = bytes.split_first()
+                        {
                             unsigned = true;
-                            bytes = &bytes[1..];
+                            bytes = rest;
                         }
+                        let len = bytes.len();
                         if len > 16 {
                             return Err(DeserializationError::new(io::Error::new(
                                 io::ErrorKind::InvalidData,
                                 "Could not deserialize NativeType::Varint as Value::Int128: overflow (more than 16 bytes)",
                             )));
                         }
-                        let is_negative = len > 0 && (bytes[0] & 0x80) != 0;
+                        let is_negative = bytes.first().is_some_and(|&byte| (byte & 0x80) != 0);
                         let mut padded = [if is_negative { 0xFFu8 } else { 0u8 }; 16];
-                        padded[(16 - len)..].copy_from_slice(bytes);
+                        if let Some(dest) = padded.get_mut(16 - len..) {
+                            dest.copy_from_slice(bytes);
+                        }
                         let num = i128::from_be_bytes(padded);
                         Some(num)
                     } else {
@@ -297,9 +288,11 @@ impl<'frame, 'metadata> DeserializeValue<'frame, 'metadata> for ValueWrap {
                             return Err(error("overflow (more than 16 bytes)".into()));
                         }
                         let pad_len = 16 - len;
-                        let is_negative = len > 0 && (bytes[0] & 0x80) != 0;
+                        let is_negative = bytes.first().is_some_and(|&byte| (byte & 0x80) != 0);
                         let mut padded = [if is_negative { 0xFFu8 } else { 0u8 }; 16];
-                        padded[pad_len..].copy_from_slice(bytes);
+                        if let Some(dest) = padded.get_mut(pad_len..) {
+                            dest.copy_from_slice(bytes);
+                        }
                         let mut num = i128::from_be_bytes(padded);
                         if scale < 0 {
                             let Some(scaled) = 10_i128
@@ -459,5 +452,17 @@ impl<'frame, 'metadata> DeserializeValue<'frame, 'metadata> for ValueWrap {
             }
         };
         Ok(ValueWrap(value))
+    }
+}
+
+impl From<ValueOwned> for ValueWrap {
+    fn from(value: ValueOwned) -> Self {
+        Self(value)
+    }
+}
+
+impl From<ValueWrap> for ValueOwned {
+    fn from(value: ValueWrap) -> Self {
+        value.0
     }
 }

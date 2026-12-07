@@ -5,15 +5,6 @@ use std::{
     fmt::{self, Display},
 };
 
-#[derive(Default, Clone, Debug)]
-pub struct RawQuery(pub String);
-
-impl Display for RawQuery {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", truncate_long(&self.0))
-    }
-}
-
 /// Executable query: raw SQL or prepared statement.
 #[derive(Debug)]
 pub enum Query<D: Driver> {
@@ -28,14 +19,17 @@ impl<D: Driver> Query<D> {
     pub const fn raw(value: String) -> Self {
         Query::Raw(RawQuery(value))
     }
+
     /// New prepared query.
     pub const fn prepared(value: D::Prepared) -> Self {
         Query::Prepared(value)
     }
+
     /// True if it is the prepared variant.
     pub const fn is_prepared(&self) -> bool {
         matches!(self, Query::Prepared(..))
     }
+
     /// Renders raw SQL as borrowed text, or the prepared statement as debug text.
     pub fn as_str(&self) -> Cow<'_, str> {
         match self {
@@ -43,6 +37,7 @@ impl<D: Driver> Query<D> {
             Query::Prepared(prepared) => Cow::Owned(format!("{prepared:?}")),
         }
     }
+
     /// True when the query holds no SQL text and its prepared statement is empty.
     #[inline(always)]
     pub fn is_empty(&self) -> bool {
@@ -51,6 +46,7 @@ impl<D: Driver> Query<D> {
             Query::Prepared(prepared) => prepared.is_empty(),
         }
     }
+
     /// Clear bound values.
     pub fn clear_bindings(&mut self) -> Result<&mut Self> {
         if let Self::Prepared(prepared) = self {
@@ -58,6 +54,7 @@ impl<D: Driver> Query<D> {
         };
         Ok(self)
     }
+
     /// Bind value to next placeholder.
     ///
     /// Error if not prepared.
@@ -68,6 +65,7 @@ impl<D: Driver> Query<D> {
         prepared.bind(value)?;
         Ok(self)
     }
+
     /// Bind value at 0-based index (drivers will adjust if they are 1-based).
     ///
     /// Error if not prepared.
@@ -78,6 +76,7 @@ impl<D: Driver> Query<D> {
         prepared.bind_index(value, index)?;
         Ok(self)
     }
+
     pub fn into_any(self) -> AnyQuery {
         self.into()
     }
@@ -86,6 +85,21 @@ impl<D: Driver> Query<D> {
 impl<D: Driver> Default for Query<D> {
     fn default() -> Self {
         Self::raw(Default::default())
+    }
+}
+
+impl<D: Driver> Display for Query<D> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Query::Raw(v) => v.fmt(f),
+            Query::Prepared(query) => query.fmt(f),
+        }
+    }
+}
+
+impl<D: Driver> AsMut<Query<D>> for Query<D> {
+    fn as_mut(&mut self) -> &mut Query<D> {
+        self
     }
 }
 
@@ -111,18 +125,12 @@ where
     }
 }
 
-impl<D: Driver> Display for Query<D> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Query::Raw(v) => v.fmt(f),
-            Query::Prepared(query) => query.fmt(f),
-        }
-    }
-}
+#[derive(Default, Clone, Debug)]
+pub struct RawQuery(pub String);
 
-impl<D: Driver> AsMut<Query<D>> for Query<D> {
-    fn as_mut(&mut self) -> &mut Query<D> {
-        self
+impl Display for RawQuery {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", truncate_long(&self.0))
     }
 }
 

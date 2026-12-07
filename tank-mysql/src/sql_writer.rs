@@ -1,11 +1,13 @@
+use crate::{JsonPathStep, WriteJsonChain};
 use std::{
     collections::{BTreeMap, HashMap},
     fmt::Write,
 };
 use tank_core::{
-    AnyQuery, ColumnDef, Context, EitherIterator, Error, Expression, Fragment, GenericSqlWriter,
-    Interval, PrimaryKeyType, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter,
-    SqlValueWriter, SqlWriter, Value, separated_by, write_escaped,
+    AnyQuery, BinaryOp, BinaryOpType, ColumnDef, Context, EitherIterator, Error, Expression,
+    ExpressionVisitor, ExtractType, Fragment, GenericSqlWriter, Interval, IsJsonAccess, Operand,
+    PrimaryKeyType, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter,
+    SqlWriter, Value, WriteBinaryOp, WriteCall, separated_by, write_escaped,
 };
 use time::{OffsetDateTime, PrimitiveDateTime};
 
@@ -29,6 +31,76 @@ impl MySQLSqlWriter {
 
     pub(crate) const fn mariadb() -> Self {
         Self { is_mariadb: true }
+    }
+
+    fn write_json_path_op(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &BinaryOp<&dyn Expression, &dyn Expression>,
+    ) {
+        let as_text = matches!(
+            value.op,
+            BinaryOpType::JsonAccessText | BinaryOpType::Indexing
+        );
+        let mut root_buf = AnyQuery::with_capacity(32);
+        let mut chain = WriteJsonChain(Vec::new());
+        chain.visit_binary_op(self, context, &mut root_buf, value);
+        let all_static = chain.0.iter().all(|s| matches!(s, JsonPathStep::Static(_)));
+        if all_static {
+            out.push_str(if as_text {
+                "JSON_VALUE("
+            } else {
+                "JSON_EXTRACT("
+            });
+            out.push_str(root_buf.as_str().as_ref());
+            out.push_str(", ");
+            let mut path = String::from("$");
+            for step in &chain.0 {
+                if let JsonPathStep::Static(key) = step {
+                    WriteJsonChain::append_step(key, &mut path);
+                }
+            }
+            self.write_string(context, out, &path);
+            out.push(')');
+        } else {
+            // MySQL requires a string literal path in `JSON_VALUE`, while MariaDB accepts `CONCAT(...)`.
+            let use_mysql_unquote = as_text && !self.is_mariadb;
+            if use_mysql_unquote {
+                out.push_str("JSON_UNQUOTE(NULLIF(");
+            }
+            out.push_str(if as_text && self.is_mariadb {
+                "JSON_VALUE("
+            } else {
+                "JSON_EXTRACT("
+            });
+            out.push_str(root_buf.as_str().as_ref());
+            out.push_str(", CONCAT('$'");
+            for step in &chain.0 {
+                match step {
+                    JsonPathStep::Static(key) => {
+                        let mut frag = String::new();
+                        WriteJsonChain::append_step(key, &mut frag);
+                        out.push_str(", ");
+                        self.write_string(context, out, &frag);
+                    }
+                    JsonPathStep::DynamicKey(expr) => {
+                        out.push_str(", '.\"', REPLACE(REPLACE(");
+                        out.push_str(expr);
+                        out.push_str(", '\\\\', '\\\\\\\\'), '\"', '\\\\\"'), '\"'");
+                    }
+                    JsonPathStep::DynamicIndex(expr) => {
+                        out.push_str(", '[', ");
+                        out.push_str(expr);
+                        out.push_str(", ']'");
+                    }
+                }
+            }
+            out.push_str("))");
+            if use_mysql_unquote {
+                out.push_str(", CAST('null' AS JSON)))");
+            }
+        }
     }
 
     /// Wrap the JSON emitted at `start` in a SQL string literal, escaping the
@@ -111,6 +183,10 @@ impl SqlCoreWriter for MySQLSqlWriter {
                 | Value::UInt64(..)
                 | Value::UInt128(..) => {
                     out.push_str("UNSIGNED");
+                    return;
+                }
+                Value::Char(..) | Value::Varchar(..) => {
+                    out.push_str("CHAR");
                     return;
                 }
                 _ => {}
@@ -332,8 +408,71 @@ impl SqlValueWriter for MySQLSqlWriter {
 }
 
 impl SqlExpressionWriter for MySQLSqlWriter {
-    fn write_current_timestamp_ms(&self, _context: &mut Context, out: &mut AnyQuery) {
-        out.push_str("CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED)");
+    fn write_binary_op(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &BinaryOp<&dyn Expression, &dyn Expression>,
+    ) {
+        match value.op {
+            // MySQL and MariaDB store arrays, lists, and maps as JSON (0-based).
+            BinaryOpType::Indexing | BinaryOpType::JsonAccess | BinaryOpType::JsonAccessText => {
+                self.write_json_path_op(context, out, value);
+            }
+            BinaryOpType::Cast => {
+                let mut is_json = IsJsonAccess::default();
+                let mut target_ty = ExtractType::default();
+                if value.lhs.accept_visitor(&mut is_json, self, context, out)
+                    && is_json.as_text
+                    && value.rhs.accept_visitor(&mut target_ty, self, context, out)
+                    && matches!(target_ty.0, Some(Value::Boolean(..)))
+                {
+                    // MySQL and MariaDB reject `CAST(x AS BOOLEAN)` and do not convert `'true'` via SIGNED.
+                    out.push_str("CASE (");
+                    value.lhs.write_query(self, context, out);
+                    out.push_str(
+                        ") WHEN 'true' THEN TRUE WHEN '1' THEN TRUE WHEN 'false' THEN FALSE WHEN '0' THEN FALSE END",
+                    );
+                } else {
+                    WriteBinaryOp.visit_binary_op(self, context, out, value);
+                }
+            }
+            _ => {
+                WriteBinaryOp.visit_binary_op(self, context, out, value);
+            }
+        }
+    }
+
+    fn write_call(
+        &self,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        function: &str,
+        args: &[&dyn Expression],
+    ) {
+        match function {
+            s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
+                out.push_str("UTC_DATE()");
+            }
+            s if s.eq_ignore_ascii_case("current_timestamp") && args.is_empty() => {
+                out.push_str("UTC_TIMESTAMP()");
+            }
+            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+                out.push_str("CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED)");
+            }
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") => {
+                if let [arg] = args {
+                    out.push_str("CAST(UNIX_TIMESTAMP(");
+                    arg.write_query(self, context, out);
+                    out.push_str(") * 1000 AS SIGNED)");
+                } else {
+                    WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+                }
+            }
+            _ => {
+                WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+            }
+        }
     }
 }
 
@@ -393,7 +532,7 @@ impl SqlFragmentWriter for MySQLSqlWriter {
         limit: Option<u32>,
         offset: Option<u32>,
     ) {
-        // MySQL requires LIMIT before OFFSET; u64::MAX is its documented unbounded count.
+        // MySQL requires LIMIT before OFFSET. u64::MAX is its documented unbounded count.
         if limit.is_none() && offset.is_some() {
             let _ = write!(out, "\nLIMIT {}", u64::MAX);
         }

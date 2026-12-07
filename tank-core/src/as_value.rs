@@ -1,13 +1,12 @@
-#![allow(unused_imports)]
 use crate::{
-    CollectionType, Error, FixedDecimal, Interval, MapType, Result, StructType, Value, ValueOwned,
+    CollectionType, FixedDecimal, Interval, MapType, Result, StructType, Value, ValueOwned,
     consume_while, extract_number, truncate_long,
 };
-use crate::{month_to_number, number_to_month};
 use anyhow::{Context, anyhow};
-#[cfg(feature = "chrono")]
-use chrono::{Datelike, Offset, Timelike};
-use rust_decimal::{Decimal, prelude::FromPrimitive, prelude::ToPrimitive};
+use rust_decimal::{
+    Decimal,
+    prelude::{FromPrimitive, ToPrimitive},
+};
 use std::{
     any,
     borrow::Cow,
@@ -15,7 +14,7 @@ use std::{
     cmp::min,
     collections::{BTreeMap, HashMap, LinkedList, VecDeque},
     hash::Hash,
-    hint, mem,
+    mem,
     net::IpAddr,
     num::{
         NonZeroI8, NonZeroI16, NonZeroI32, NonZeroI64, NonZeroI128, NonZeroIsize, NonZeroU8,
@@ -26,6 +25,11 @@ use std::{
 };
 use time::{PrimitiveDateTime, UtcDateTime};
 use uuid::Uuid;
+#[cfg(feature = "chrono")]
+use {
+    crate::{month_to_number, number_to_month},
+    chrono::{Datelike, Offset, Timelike},
+};
 
 /// Converts Rust inputs to values and decodes supported destination types.
 pub trait AsValue {
@@ -35,7 +39,7 @@ pub trait AsValue {
     fn as_value<'a>(self) -> Value<'a>
     where
         Self: 'a;
-    /// Decode into `Self`; input-only implementations can use the default.
+    /// Decode into `Self`. Input-only implementations can use the default.
     fn decode_value(_value: impl AsValue) -> Result<Self>
     where
         Self: Sized,
@@ -186,95 +190,93 @@ macro_rules! impl_as_value {
             }
             #[inline(always)]
             fn decode_value(value: impl AsValue) -> Result<Self> {
-                #[cold]
-                #[inline(never)]
-                // Pass `&mut` + `mem::take` instead of by-value `Value` so LLVM does not
-                // coalesce the match scrutinee into a `byval` stack slot on the hot path,
-                // then `forget` the `Value::Null` left behind to omit inline drop glue.
-                fn fallback(value: &mut Value<'_>) -> Result<$source> {
-                    let value = mem::take(value);
-                    match value {
-                        $($pat_rest => $expr_rest,)*
-                        Value::Int8(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
-                            anyhow!("Value {v}: i8 is out of range for {}", any::type_name::<$source>())
-                        }),
-                        Value::Int16(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
-                            anyhow!("Value {v}: i16 is out of range for {}", any::type_name::<$source>())
-                        }),
-                        Value::Int32(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
-                            anyhow!("Value {v}: i32 is out of range for {}", any::type_name::<$source>())
-                        }),
-                        Value::Int64(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
-                            anyhow!("Value {v}: i64 is out of range for {}", any::type_name::<$source>())
-                        }),
-                        Value::Int128(Some(v), ..) => <$source>::try_from(*v).map_err(|_| {
-                            anyhow!("Value {v}: i128 is out of range for {}", any::type_name::<$source>())
-                        }),
-                        Value::UInt8(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
-                            anyhow!("Value {v}: u8 is out of range for {}", any::type_name::<$source>())
-                        }),
-                        Value::UInt16(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
-                            anyhow!("Value {v}: u16 is out of range for {}", any::type_name::<$source>())
-                        }),
-                        Value::UInt32(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
-                            anyhow!("Value {v}: u32 is out of range for {}", any::type_name::<$source>())
-                        }),
-                        Value::UInt64(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
-                            anyhow!("Value {v}: u64 is out of range for {}", any::type_name::<$source>())
-                        }),
-                        Value::UInt128(Some(v), ..) => <$source>::try_from(*v).map_err(|_| {
-                            anyhow!("Value {v}: u128 is out of range for {}", any::type_name::<$source>())
-                        }),
-                        Value::Float64(Some(v), ..) => {
-                            if v.is_finite() && v.fract() == 0.0 {
-                                let min = <$source>::MIN as f64;
-                                let max_exclusive = <$source>::MAX as f64 + 1.0;
-                                if v >= min && v < max_exclusive {
-                                    return Ok(v as $source);
-                                }
-                            }
-                            Err(anyhow!(
-                                "Value {v}: f64 does not fit into {}",
-                                any::type_name::<$source>(),
-                            ))
-                        }
-                        Value::Float32(Some(v), ..) => {
-                            <$source>::decode_value(Value::Float64(Some(v as f64)))
-                        }
-                        Value::Varchar(Some(ref v), ..) => <$source as AsValue>::parse(v).with_context(|| {
-                            format!("While parsing a {} from `{}`", any::type_name::<$source>(), v)
-                        }),
-                        Value::Json(Some(serde_json::Value::Number(v)), ..) => {
-                            let integer = v.as_i128().or_else(|| {
-                                let f = v.as_f64()?;
-                                let max_exclusive = i128::MAX as f64 + 1.0;
-                                (f.fract() == 0.0 && f >= i128::MIN as f64 && f < max_exclusive)
-                                    .then_some(f as i128)
-                            });
-                            if let Some(v) = integer
-                                && let Ok(v) = <$source>::try_from(v)
-                            {
-                                return Ok(v);
-                            }
-                            Err(anyhow!(
-                                "Value {v} from json number is out of range for {} (extracted integer is: {integer:?})",
-                                any::type_name::<$source>(),
-                            ))
-                        }
-                        Value::Json(Some(serde_json::Value::String(ref v)), ..) => <$source as AsValue>::parse(v),
-                        Value::Unknown(Some(ref v), ..) => <$source>::parse(v).with_context(|| {
-                            format!("While parsing a {} from `{}`", any::type_name::<$source>(), v)
-                        }),
-                        _ => Err(anyhow!(
-                            "Cannot convert {value:?} to {}",
-                            any::type_name::<$source>(),
-                        )),
-                    }
-                }
                 match value.as_value() {
                     $fast_pat => Ok($unwrap),
                     mut other => {
                         let res = fallback(&mut other);
+                        // Pass `&mut` so the fast arm stays in registers (by-value spills `Value` to the stack because too large).
+                        // Fallback replaced other with Value::Null, so skip redundant drop check on return.
+                        #[inline(never)]
+                        fn fallback(value: &mut Value<'_>) -> Result<$source> {
+                            let value = mem::take(value);
+                            match value {
+                                $($pat_rest => $expr_rest,)*
+                                Value::Int8(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
+                                    anyhow!("Value {v}: i8 is out of range for {}", any::type_name::<$source>())
+                                }),
+                                Value::Int16(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
+                                    anyhow!("Value {v}: i16 is out of range for {}", any::type_name::<$source>())
+                                }),
+                                Value::Int32(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
+                                    anyhow!("Value {v}: i32 is out of range for {}", any::type_name::<$source>())
+                                }),
+                                Value::Int64(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
+                                    anyhow!("Value {v}: i64 is out of range for {}", any::type_name::<$source>())
+                                }),
+                                Value::Int128(Some(v), ..) => <$source>::try_from(*v).map_err(|_| {
+                                    anyhow!("Value {v}: i128 is out of range for {}", any::type_name::<$source>())
+                                }),
+                                Value::UInt8(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
+                                    anyhow!("Value {v}: u8 is out of range for {}", any::type_name::<$source>())
+                                }),
+                                Value::UInt16(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
+                                    anyhow!("Value {v}: u16 is out of range for {}", any::type_name::<$source>())
+                                }),
+                                Value::UInt32(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
+                                    anyhow!("Value {v}: u32 is out of range for {}", any::type_name::<$source>())
+                                }),
+                                Value::UInt64(Some(v), ..) => <$source>::try_from(v).map_err(|_| {
+                                    anyhow!("Value {v}: u64 is out of range for {}", any::type_name::<$source>())
+                                }),
+                                Value::UInt128(Some(v), ..) => <$source>::try_from(*v).map_err(|_| {
+                                    anyhow!("Value {v}: u128 is out of range for {}", any::type_name::<$source>())
+                                }),
+                                Value::Float64(Some(v), ..) => {
+                                    if v.is_finite() && v.fract() == 0.0 {
+                                        let min = <$source>::MIN as f64;
+                                        let max_exclusive = <$source>::MAX as f64 + 1.0;
+                                        if v >= min && v < max_exclusive {
+                                            return Ok(v as $source);
+                                        }
+                                    }
+                                    Err(anyhow!(
+                                        "Value {v}: f64 does not fit into {}",
+                                        any::type_name::<$source>(),
+                                    ))
+                                }
+                                Value::Float32(Some(v), ..) => {
+                                    <$source>::decode_value(Value::Float64(Some(v as f64)))
+                                }
+                                Value::Varchar(Some(ref v), ..) => <$source as AsValue>::parse(v).with_context(|| {
+                                    format!("While parsing a {} from `{}`", any::type_name::<$source>(), v)
+                                }),
+                                Value::Json(Some(serde_json::Value::Number(v)), ..) => {
+                                    let integer = v.as_i128().or_else(|| {
+                                        let f = v.as_f64()?;
+                                        let max_exclusive = i128::MAX as f64 + 1.0;
+                                        (f.fract() == 0.0 && f >= i128::MIN as f64 && f < max_exclusive)
+                                            .then_some(f as i128)
+                                    });
+                                    if let Some(v) = integer
+                                        && let Ok(v) = <$source>::try_from(v)
+                                    {
+                                        return Ok(v);
+                                    }
+                                    Err(anyhow!(
+                                        "Value {v} from json number is out of range for {} (extracted integer is: {integer:?})",
+                                        any::type_name::<$source>(),
+                                    ))
+                                }
+                                Value::Json(Some(serde_json::Value::String(ref v)), ..) => <$source as AsValue>::parse(v),
+                                Value::Unknown(Some(ref v), ..) => <$source>::parse(v).with_context(|| {
+                                    format!("While parsing a {} from `{}`", any::type_name::<$source>(), v)
+                                }),
+                                _ => Err(anyhow!(
+                                    "Cannot convert {value:?} to {}",
+                                    any::type_name::<$source>(),
+                                )),
+                            }
+                        }
                         mem::forget(other);
                         res
                     }
@@ -425,40 +427,38 @@ macro_rules! impl_as_value {
             }
             #[inline(always)]
             fn decode_value(value: impl AsValue) -> Result<Self> {
-                #[cold]
-                #[inline(never)]
-                // Pass `&mut` + `mem::take` instead of by-value `Value` so LLVM does not
-                // coalesce the match scrutinee into a `byval` stack slot on the hot path,
-                // then `forget` the `Value::Null` left behind to omit inline drop glue.
-                fn fallback(value: &mut Value<'_>) -> Result<$source> {
-                    let value = mem::take(value);
-                    match value {
-                        $($pat_rest => $expr_rest,)*
-                        #[allow(unreachable_patterns)]
-                        Value::Varchar(Some(ref v), ..) => {
-                            <$source as AsValue>::parse(v).with_context(|| {
-                                format!("While parsing a {} from `{}`", any::type_name::<$source>(), v)
-                            })
-                        }
-                        #[allow(unreachable_patterns)]
-                        Value::Json(Some(serde_json::Value::String(ref v)), ..) => {
-                            <$source as AsValue>::parse(v)
-                        }
-                        Value::Unknown(Some(ref v), ..) => {
-                            <$source as AsValue>::parse(v).with_context(|| {
-                                format!("While parsing a {} from `{}`", any::type_name::<$source>(), v)
-                            })
-                        }
-                        _ => Err(anyhow!(
-                            "Cannot convert {value:?} to {}",
-                            any::type_name::<$source>(),
-                        )),
-                    }
-                }
                 match value.as_value() {
                     $fast_pat => Ok($unwrap),
                     mut other => {
                         let res = fallback(&mut other);
+                        // Pass `&mut` so the fast arm stays in registers (by-value spills `Value` to the stack because too large).
+                        // Fallback replaced other with Value::Null, so skip redundant drop check on return.
+                        #[inline(never)]
+                        fn fallback(value: &mut Value<'_>) -> Result<$source> {
+                            let value = mem::take(value);
+                            match value {
+                                $($pat_rest => $expr_rest,)*
+                                #[allow(unreachable_patterns)]
+                                Value::Varchar(Some(ref v), ..) => {
+                                    <$source as AsValue>::parse(v).with_context(|| {
+                                        format!("While parsing a {} from `{}`", any::type_name::<$source>(), v)
+                                    })
+                                }
+                                #[allow(unreachable_patterns)]
+                                Value::Json(Some(serde_json::Value::String(ref v)), ..) => {
+                                    <$source as AsValue>::parse(v)
+                                }
+                                Value::Unknown(Some(ref v), ..) => {
+                                    <$source as AsValue>::parse(v).with_context(|| {
+                                        format!("While parsing a {} from `{}`", any::type_name::<$source>(), v)
+                                    })
+                                }
+                                _ => Err(anyhow!(
+                                    "Cannot convert {value:?} to {}",
+                                    any::type_name::<$source>(),
+                                )),
+                            }
+                        }
                         mem::forget(other);
                         res
                     }
@@ -660,8 +660,8 @@ impl AsValue for Box<[u8]> {
     }
     fn parse(input: impl AsRef<str>) -> Result<Self> {
         let mut input = input.as_ref();
-        if input.starts_with("\\x") {
-            input = &input[2..];
+        if let Some(rest) = input.strip_prefix("\\x") {
+            input = rest;
         }
         let filter_x = input.contains('x');
         let result = if filter_x {
@@ -693,16 +693,14 @@ impl AsValue for &Box<[u8]> {
 
 impl_as_value!(Interval, Value::Interval, |mut input: &str| {
     let make_context = || anyhow!("Cannot parse interval from `{}`", truncate_long(input));
-    match input.chars().peekable().peek() {
-        Some(v) if *v == '"' || *v == '\'' => {
-            input = &input[1..];
-            if !input.ends_with(*v) {
-                return Err(make_context());
-            }
-            input = input.trim_end_matches(*v);
+    if let Some(quote) = input.chars().next().filter(|c| *c == '"' || *c == '\'')
+        && let Some(rest) = input.strip_prefix(quote)
+    {
+        if !rest.ends_with(quote) {
+            return Err(make_context());
         }
-        _ => {}
-    };
+        input = rest.trim_end_matches(quote);
+    }
     let mut interval = Interval::ZERO;
     loop {
         let mut cur = input;
@@ -775,8 +773,8 @@ impl_as_value!(Interval, Value::Interval, |mut input: &str| {
         }
         input = cur.trim_start();
     }
-    let neg = if Some('-') == input.chars().next() {
-        input = input[1..].trim_ascii_start();
+    let neg = if let Some(rest) = input.strip_prefix('-') {
+        input = rest.trim_ascii_start();
         true
     } else {
         false
@@ -787,21 +785,21 @@ impl_as_value!(Interval, Value::Interval, |mut input: &str| {
     if !num.is_empty() {
         let num = num.parse::<u64>().with_context(make_context)?;
         time_interval += Interval::from_hours(clamp64(num));
-        if Some(':') == input.chars().next() {
-            input = &input[1..];
+        if let Some(rest) = input.strip_prefix(':') {
+            input = rest;
             let num = extract_number::<false>(&mut input).parse::<u64>()?;
             if input.is_empty() {
                 return Err(make_context());
             }
             time_interval += Interval::from_mins(clamp64(num));
-            if Some(':') == input.chars().next() {
-                input = &input[1..];
+            if let Some(rest) = input.strip_prefix(':') {
+                input = rest;
                 let num = extract_number::<false>(&mut input)
                     .parse::<u64>()
                     .with_context(make_context)?;
                 time_interval += Interval::from_secs(clamp64(num));
-                if Some('.') == input.chars().next() {
-                    input = &input[1..];
+                if let Some(rest) = input.strip_prefix('.') {
+                    input = rest;
                     let fraction = extract_number::<false>(&mut input);
                     if fraction.is_empty() || fraction.len() > 9 {
                         return Err(anyhow!("Sub-nanosecond precision cannot be represented"))
@@ -862,8 +860,10 @@ macro_rules! parse_time {
                 let mut parsed = ::time::parsing::Parsed::new();
                 let remaining = parsed.parse_items($value.as_bytes(), format);
                 if let Ok(remaining) = remaining {
-                    if let Ok(result) = parsed.try_into() {
-                        $value = &$value[($value.len() - remaining.len())..];
+                    if let Ok(result) = parsed.try_into()
+                        && let Ok(rest) = ::std::str::from_utf8(remaining)
+                    {
+                        $value = rest;
                         break 'value Some(result);
                     }
                 }
@@ -1170,13 +1170,15 @@ impl_as_value! { @copy chrono::DateTime<chrono::FixedOffset> {
                 let Ok(offset) =
                     time::UtcOffset::from_whole_seconds(self.offset().fix().local_minus_utc())
                 else {
-                    break 'value Err(anyhow!("Failed to convert the offset part from"));
+                    break 'value Err(anyhow!(
+                        "Failed to convert the offset part from chrono::FixedOffset to time::UtcOffset",
+                    ));
                 };
                 Ok(time::OffsetDateTime::new_in_offset(date, time, offset))
             }
             .inspect_err(|e| {
                 log::error!(
-                    "Could not create a Value::Timestamp from chrono::NaiveDateTime: {e:?}",
+                    "Could not create a Value::TimestampWithTimezone from chrono::DateTime<FixedOffset>: {e:?}",
                 );
             })
             .ok(),
@@ -1242,42 +1244,49 @@ impl_as_value! { @copy Decimal {
     }
     #[inline]
     fn decode_value(value: impl AsValue) -> Result<Self> {
-        let value = value.as_value();
-        if let Value::Decimal(Some(v), ..) = value {
-            return Ok(v);
-        }
-        hint::cold_path();
-        match value {
-            Value::Int8(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
-            Value::Int16(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
-            Value::Int32(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
-            Value::Int64(Some(v), ..) => Ok(Decimal::new(v, 0)),
-            Value::UInt8(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
-            Value::UInt16(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
-            Value::UInt32(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
-            Value::UInt64(Some(v), ..) => Decimal::from_u64(v)
-                .ok_or_else(|| anyhow!("Value {v}: u64 does not fit into Decimal")),
-            Value::Float32(Some(v), ..) => {
-                Decimal::from_f32(v).ok_or_else(|| anyhow!("Cannot convert {value:?} to Decimal"))
+        let mut other = match value.as_value() {
+            v @ Value::Decimal(Some(decimal), ..) => {
+                mem::forget(v);
+                return Ok(decimal);
             }
-            Value::Float64(Some(v), ..) => {
-                Decimal::from_f64(v).ok_or_else(|| anyhow!("Cannot convert {value:?} to Decimal"))
-            }
-            Value::Json(Some(serde_json::Value::Number(v)), ..) => {
-                if let Some(v) = v.as_f64()
-                    && let Some(v) = Decimal::from_f64(v)
-                {
-                    Ok(v)
-                } else {
-                    Err(anyhow!(
-                        "Value {v} from json number is out of range for Decimal",
-                    ))
+            other => other,
+        };
+        let res = fallback(&mut other);
+        #[inline(never)]
+        fn fallback(value: &mut Value<'_>) -> Result<Decimal> {
+            let value = mem::take(value);
+            match value {
+                Value::Int8(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
+                Value::Int16(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
+                Value::Int32(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
+                Value::Int64(Some(v), ..) => Ok(Decimal::new(v, 0)),
+                Value::UInt8(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
+                Value::UInt16(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
+                Value::UInt32(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
+                Value::UInt64(Some(v), ..) => Decimal::from_u64(v)
+                    .ok_or_else(|| anyhow!("Value {v}: u64 does not fit into Decimal")),
+                Value::Float32(Some(v), ..) => Decimal::from_f32(v)
+                    .ok_or_else(|| anyhow!("Cannot convert {value:?} to Decimal")),
+                Value::Float64(Some(v), ..) => Decimal::from_f64(v)
+                    .ok_or_else(|| anyhow!("Cannot convert {value:?} to Decimal")),
+                Value::Json(Some(serde_json::Value::Number(v)), ..) => {
+                    if let Some(v) = v.as_f64()
+                        && let Some(v) = Decimal::from_f64(v)
+                    {
+                        Ok(v)
+                    } else {
+                        Err(anyhow!(
+                            "Value {v} from json number is out of range for Decimal",
+                        ))
+                    }
                 }
+                Value::Unknown(Some(v), ..) => Decimal::parse(&v),
+                Value::Varchar(Some(v)) => Decimal::parse(&v),
+                _ => Err(anyhow!("Cannot convert {value:?} to Decimal")),
             }
-            Value::Unknown(Some(v), ..) => Self::parse(&v),
-            Value::Varchar(Some(v)) => Self::parse(&v),
-            _ => Err(anyhow!("Cannot convert {value:?} to Decimal")),
         }
+        mem::forget(other);
+        res
     }
     fn parse(input: impl AsRef<str>) -> Result<Self> {
         let input = input.as_ref();
@@ -1632,14 +1641,6 @@ impl<T: AsValue> AsValue for Option<T> {
     }
     #[inline(always)]
     fn decode_value(value: impl AsValue) -> Result<Self> {
-        #[cold]
-        #[inline(never)]
-        // Return `Option<Result<T>>` instead of `Result<Option<T>>` so the cold call does not
-        // share `decode_value`'s `sret` slot, and take `&mut Value` so `val` stays in registers.
-        fn fallback<T: AsValue>(value: &mut Value<'_>) -> Option<Result<T>> {
-            let value = mem::take(value);
-            (!value.is_null()).then(|| <T as AsValue>::decode_value(value))
-        }
         match value.as_value() {
             v @ Value::Null => {
                 // Avoid an opaque Value::drop call for simple values that don't allocate memory.
@@ -1648,8 +1649,8 @@ impl<T: AsValue> AsValue for Option<T> {
             }
             v => {
                 // Compare against `T::as_empty_value()`'s constant discriminant so LLVM
-                // constant-folds `val.is_null()` to `T`'s single variant instead of a
-                // 28-entry jump table, materializing `other` only on the cold path.
+                // constant-folds `v.is_null()` to `T`'s single variant instead of a
+                // 28-entry jump table, materializing `other` only on the fallback path.
                 let empty = T::as_empty_value();
                 let same = mem::discriminant(&v) == mem::discriminant(&empty);
                 let drop_empty = matches!(
@@ -1661,7 +1662,7 @@ impl<T: AsValue> AsValue for Option<T> {
                         | Value::Json(..)
                 );
                 if !drop_empty {
-                    // Scalar empty values own no heap data; forgetting elides drop glue.
+                    // Scalar empty values own no heap data. Forgetting elides drop glue.
                     mem::forget(empty);
                 }
                 if same {
@@ -1675,9 +1676,16 @@ impl<T: AsValue> AsValue for Option<T> {
                     }
                 } else {
                     let mut other = v;
-                    let res = fallback(&mut other).transpose();
+                    let res = fallback(&mut other);
+                    // Return `Option<Result<T>>` instead of `Result<Option<T>>` so the fallback call does not
+                    // share `decode_value`'s `sret` slot, and take `&mut Value` so `v` stays in registers.
+                    #[inline(never)]
+                    fn fallback<T: AsValue>(value: &mut Value<'_>) -> Option<Result<T>> {
+                        let value = mem::take(value);
+                        (!value.is_null()).then(|| <T as AsValue>::decode_value(value))
+                    }
                     mem::forget(other);
-                    res
+                    res.transpose()
                 }
             }
         }
@@ -1768,7 +1776,6 @@ macro_rules! impl_as_value {
         }
     };
 }
-// impl_as_value!(Box);
 impl_as_value!(Cell);
 
 impl<T: AsValue + Copy> AsValue for &Cell<T> {

@@ -133,8 +133,7 @@ fn parse_mysql_time(text: &str) -> tank_core::Result<Interval> {
     let seconds = parts.next().ok_or_else(context)?;
     let (seconds, micros) = match seconds.split_once('.') {
         Some((seconds, fraction)) => {
-            let mut fraction = fraction.to_owned();
-            fraction.truncate(6);
+            let mut fraction: String = fraction.chars().take(6).collect();
             while fraction.len() < 6 {
                 fraction.push('0');
             }
@@ -152,6 +151,10 @@ fn parse_mysql_time(text: &str) -> tank_core::Result<Interval> {
     Ok(if negative { -result } else { result })
 }
 
+impl<'a> mysql_async::prelude::FromValue for ValueWrap<'a> {
+    type Intermediate = ValueWrap<'a>;
+}
+
 impl<'a> From<&'a tank_core::Value<'a>> for ValueWrap<'a> {
     fn from(value: &'a tank_core::Value<'a>) -> Self {
         Self(Cow::Borrowed(value))
@@ -162,10 +165,6 @@ impl<'a> From<tank_core::Value<'a>> for ValueWrap<'a> {
     fn from(value: tank_core::Value<'a>) -> Self {
         Self(Cow::Owned(value))
     }
-}
-
-impl<'a> mysql_async::prelude::FromValue for ValueWrap<'a> {
-    type Intermediate = ValueWrap<'a>;
 }
 
 impl TryFrom<mysql_async::Value> for ValueWrap<'_> {
@@ -313,10 +312,6 @@ impl<'a> TryFrom<ValueWrap<'a>> for mysql_async::Value {
             }
             tank_core::Value::Uuid(Some(v), ..) => MySQLValue::from(v.to_string()),
             tank_core::Value::IpAddr(Some(v), ..) => MySQLValue::from(v.to_string()),
-            // tank_core::Value::Array(Some(v), ..) => MySQLValue::from(v),
-            // tank_core::Value::List(Some(v), ..) => MySQLValue::from(v),
-            // tank_core::Value::Map(Some(v), ..) => MySQLValue::from(v),
-            // tank_core::Value::Struct(Some(v), ..) => MySQLValue::from(v),
             tank_core::Value::Unknown(Some(v), ..) => match v {
                 Cow::Borrowed(v) => MySQLValue::from(v),
                 Cow::Owned(v) => MySQLValue::from(v),

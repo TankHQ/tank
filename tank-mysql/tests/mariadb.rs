@@ -5,7 +5,7 @@ mod init;
 mod tests {
     use crate::{comments::comments, init::init_mariadb};
     use std::sync::Mutex;
-    use tank_core::{Connection, Driver, PoolConfig};
+    use tank::{Connection, Driver, PoolConfig};
     use tank_mysql::{MariaDBConnection, MariaDBDriver};
     use tank_tests::{execute_tests, init_logs};
     use url::Url;

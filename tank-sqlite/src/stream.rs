@@ -9,11 +9,32 @@ use tank_core::{
     Error, Prepared, Query, QueryResult, RawQuery, Result, stream::Stream, truncate_long,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum State {
-    Next,     // Advance in the SQL and prepare another statement
-    Stepping, // Do step on the current prepared statemenet
-    Done,     // The stream is done
+/// Row-only stream returned by `Executor::fetch`, avoiding `QueryResult` wrapping per row.
+pub(crate) struct SQLiteRowStream<'s, Q>(SQLiteStream<'s, Q>)
+where
+    Q: AsMut<Query<SQLiteDriver>>;
+
+impl<'s, Q> SQLiteRowStream<'s, Q>
+where
+    Q: AsMut<Query<SQLiteDriver>>,
+{
+    #[inline(always)]
+    pub(crate) const fn new(connection: &'s mut SQLiteConnection, query: Q) -> Self {
+        Self(SQLiteStream::new(connection, query))
+    }
+}
+
+impl<Q> Stream for SQLiteRowStream<'_, Q>
+where
+    Q: AsMut<Query<SQLiteDriver>>,
+{
+    type Item = Result<SQLiteRow>;
+
+    #[inline(always)]
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = &mut unsafe { self.get_unchecked_mut() }.0;
+        this.poll_item(cx, SQLiteStream::prepare_next_row)
+    }
 }
 
 /// Lazily runs one prepared statement or each statement in raw SQL, yielding rows or effects.
@@ -61,12 +82,9 @@ where
         let prepared = match self.query.as_mut() {
             Query::Prepared(prepared) => Some(prepared),
             Query::Raw(_) => self.current_statement.as_mut(),
-        };
-        let Some(prepared) = prepared else {
-            hint::cold_path();
-            return Err(anyhow!("Active SQLite stream has no statement"));
-        };
-        prepared.do_step_row(false)
+        }
+        .ok_or_else(|| anyhow!("Active SQLite stream has no statement"))?;
+        prepared.step_row()
     }
 
     /// Releases the current statement and moves to the next state.
@@ -157,19 +175,10 @@ where
     #[inline(never)]
     fn prepare_next_row(&mut self) -> Result<Option<SQLiteRow>> {
         loop {
-            let Some(prepared) = self.next_prepared()? else {
-                return Ok(None);
-            };
-            match prepared.start_row() {
-                Ok(Some(row)) => {
-                    self.state = State::Stepping;
-                    return Ok(Some(row));
-                }
-                Ok(None) => self.finish_statement(),
-                Err(error) => {
-                    self.finish_statement();
-                    return Err(error);
-                }
+            match self.prepare_next_statement()? {
+                Some(QueryResult::Row(row)) => return Ok(Some(row)),
+                Some(QueryResult::Affected(_)) => {}
+                None => return Ok(None),
             }
         }
     }
@@ -229,30 +238,9 @@ impl<Q: AsMut<Query<SQLiteDriver>>> Drop for SQLiteStream<'_, Q> {
     }
 }
 
-/// Row-only stream returned by `Executor::fetch`, avoiding `QueryResult` wrapping per row.
-pub(crate) struct SQLiteRowStream<'s, Q>(SQLiteStream<'s, Q>)
-where
-    Q: AsMut<Query<SQLiteDriver>>;
-
-impl<'s, Q> SQLiteRowStream<'s, Q>
-where
-    Q: AsMut<Query<SQLiteDriver>>,
-{
-    #[inline(always)]
-    pub(crate) const fn new(connection: &'s mut SQLiteConnection, query: Q) -> Self {
-        Self(SQLiteStream::new(connection, query))
-    }
-}
-
-impl<Q> Stream for SQLiteRowStream<'_, Q>
-where
-    Q: AsMut<Query<SQLiteDriver>>,
-{
-    type Item = Result<SQLiteRow>;
-
-    #[inline(always)]
-    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        let this = &mut unsafe { self.get_unchecked_mut() }.0;
-        this.poll_item(cx, SQLiteStream::prepare_next_row)
-    }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    Next,     // Advance in the SQL and prepare another statement
+    Stepping, // Step on the current prepared statement
+    Done,     // The stream is done
 }

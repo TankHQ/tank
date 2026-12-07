@@ -3,10 +3,12 @@ use anyhow::anyhow;
 use async_stream::try_stream;
 use redis::{Client, ClientTlsConfig, TlsCertificates, aio::MultiplexedConnection};
 use rustls::crypto::{CryptoProvider, aws_lc_rs::default_provider};
-use std::{borrow::Cow, fs, future, iter, mem, sync::Arc};
+use std::{borrow::Cow, fs, future, iter, mem};
 use tank_core::{
     AsQuery, Connection, Error, ErrorContext, Executor, Query, QueryResult, Result, Row, RowOwned,
-    RowsAffected, describe_url, stream::Stream, stream::TryStreamExt, truncate_long,
+    RowsAffected, describe_url,
+    stream::{Stream, TryStreamExt},
+    truncate_long,
 };
 
 #[derive(Debug)]
@@ -191,35 +193,33 @@ impl Executor for ValkeyConnection {
             if results.iter().all(|v| matches!(v, redis::Value::Nil)) {
                 return;
             }
-            let mut labels = Arc::new_zeroed_slice(prepared.columns.len());
+            let mut labels = Vec::with_capacity(prepared.columns.len());
             let mut values = Vec::with_capacity(prepared.columns.len());
+            for (column, mut redis_value) in iter::zip(prepared.columns.iter(), results.into_iter())
             {
-                let Some(labels_mut) = Arc::get_mut(&mut labels) else {
-                    log::error!("Failed to get mutable access to the row labels");
-                    return;
-                };
-                for (i, (col, mut redis_val)) in iter::zip(prepared.columns.iter(),results.into_iter()).enumerate()
+                labels.push(column.name().into());
+                if let (tank_core::Value::Map(..), redis::Value::Array(array)) =
+                    (&column.value, &mut redis_value)
                 {
-                    labels_mut[i].write(col.name().into());
-                    if let (tank_core::Value::Map(..), redis::Value::Array(array)) =
-                        (&col.value, &mut redis_val)
-                    {
-                        let mut pairs = array.chunks_exact_mut(2);
-                        let map = pairs
-                            .by_ref()
-                            .map(|v| (mem::take(&mut v[0]), mem::take(&mut v[1])))
-                            .collect();
-                        if !pairs.into_remainder().is_empty() {
-                            log::error!("Received an odd number of elements for a map value");
-                        }
-                        redis_val = redis::Value::Map(map)
+                    let mut pairs = array.chunks_exact_mut(2);
+                    let map = pairs
+                        .by_ref()
+                        .filter_map(|pair| match pair {
+                            [key, value] => Some((mem::take(key), mem::take(value))),
+                            _ => None,
+                        })
+                        .collect();
+                    if !pairs.into_remainder().is_empty() {
+                        log::error!("Received an odd number of elements for a map value");
                     }
-                    let converted = ValueWrap::decode(redis_val, &col.value).with_context(context)?;
-                    values.push(converted.0.into_owned());
+                    redis_value = redis::Value::Map(map);
                 }
+                let converted =
+                    ValueWrap::decode(redis_value, &column.value).with_context(context)?;
+                values.push(converted.0.into_owned());
             }
             let row = QueryResult::Row(RowOwned {
-                labels: unsafe { labels.assume_init() },
+                labels: labels.into(),
                 values,
             });
             yield row;

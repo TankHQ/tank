@@ -26,6 +26,8 @@ All drivers live in separate crates behind `tank-core` traits and are validated 
 - [SQLite](https://crates.io/crates/tank-sqlite)
 - [MySQL / MariaDB](https://crates.io/crates/tank-mysql)
 - [DuckDB](https://crates.io/crates/tank-duckdb)
+- [ClickHouse](https://crates.io/crates/tank-clickhouse)
+- [chDB](https://crates.io/crates/tank-chdb)
 - [MongoDB](https://crates.io/crates/tank-mongodb)
 - [ScyllaDB / Cassandra](https://crates.io/crates/tank-scylladb)
 - [Valkey / Redis](https://crates.io/crates/tank-valkey)
@@ -36,7 +38,7 @@ See the [Capabilities Matrix](https://tankhq.github.io/tank/04-capabilities.html
 
 - **One entity definition, zero setup**: Derive `Entity` on a plain Rust struct to get table creation, upserts, inserts, typed queries, and row decoding. No schema CLI or external build step required.
 - **Explicit queries with `expr!`**: Filter, project, order, and join using typed Rust expressions compiled into an AST that each driver translates into its native dialect. Drop down to raw SQL or CQL whenever you want.
-- **Streaming by default**: Query results stream asynchronously rather than buffering whole result sets up front. Where a database provides native bulk ingestion (Postgres, SQLite, DuckDB), Tank uses it.
+- **Streaming by default**: Query results stream asynchronously rather than buffering whole result sets up front. Where a database provides native bulk ingestion (Postgres, SQLite, DuckDB, chDB), Tank uses it.
 - **Extensible driver model**: Database support lives behind `Driver`, `Connection`, `Executor`, `Prepared`, and `SqlWriter` traits. You can write a [custom driver](https://tankhq.github.io/tank/10-drivers.html) for another SQL or NoSQL store without touching `tank-core`.
 - **Rich type mapping**: Built-in conversions for standard Rust types, decimals, dates, UUIDs, intervals, JSON, arrays, and maps, plus `AsValue` for custom types. Network drivers support TLS when configured in the connection URL.
 
@@ -68,9 +70,8 @@ cargo add tank-duckdb
 3) Define unit schematics
 ```rust
 use std::borrow::Cow;
-use tank::{Entity, Result};
 
-#[derive(Entity)]
+#[derive(tank::Entity)]
 #[tank(schema = "army")]
 pub struct Tank {
     #[tank(primary_key)]
@@ -88,10 +89,10 @@ pub struct Tank {
 4) Fire a query
 ```rust
 use std::collections::HashSet;
-use tank::{ConnectionPool, Driver, PoolConfig, expr, stream::TryStreamExt};
+use tank::{ConnectionPool, Driver, Entity, PoolConfig, expr, stream::TryStreamExt};
 use tank_duckdb::DuckDBDriver;
 
-async fn data() -> Result<()> {
+async fn data() -> tank::Result<()> {
     let driver = DuckDBDriver::new();
     let pool = driver
         .connect_pool(
@@ -185,7 +186,7 @@ async fn data() -> Result<()> {
 }
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> tank::Result<()> {
     data().await
 }
 ```

@@ -1,6 +1,6 @@
 [package]
 name = "tank-mysql"
-description = "MySQL and MaridDB driver implementation for Tank: the Rust data layer"
+description = "MySQL and MariaDB driver implementation for Tank: the Rust data layer"
 version.workspace = true
 authors.workspace = true
 license.workspace = true
@@ -46,8 +46,10 @@ url.workspace = true
 indoc.workspace = true
 tank.workspace = true
 tank-tests = { path = "../tank-tests", features = [
+    "disable-array-bindings",
     "disable-glob",
     "disable-infinity",
+    "disable-lambda",
     "disable-large-integers",
     "disable-large-intervals",
     "disable-multiple-statements",

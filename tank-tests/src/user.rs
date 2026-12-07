@@ -20,9 +20,9 @@ static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 pub struct UserProfile {
     #[tank(name = "user_id")]
     pub id: Uuid,
-    #[tank(unique, column_type = (mysql = "VARCHAR(128)"))]
+    #[tank(unique, type_override = (mysql = "VARCHAR(128)"))]
     pub username: String,
-    #[tank(unique, column_type = (mysql = "VARCHAR(128)"))]
+    #[tank(unique, type_override = (mysql = "VARCHAR(128)"))]
     pub email: String,
     pub full_name: Option<String>,
     #[tank(default = 0)]
@@ -139,7 +139,7 @@ pub async fn users(executor: &mut impl Executor) -> Result<()> {
         HashSet::from_iter(["alice".into(), "charlie".into(), "dean".into()])
     );
 
-    // 4. Update a Bob
+    // Update Bob
     let mut bob = UserProfile::find_one(executor, expr!(username == "bob"))
         .await?
         .expect("Could not find bob ");
@@ -169,7 +169,7 @@ pub async fn users(executor: &mut impl Executor) -> Result<()> {
     let maybe_eve = UserProfile::find_one(executor, eve.primary_key_expr()).await?;
     assert!(maybe_eve.is_none(), "Eve should have been deleted");
 
-    // There must be 5 total users
+    // There must be 4 total users
     let total_users = UserProfile::find_many(executor, true, None).count().await;
     assert_eq!(total_users, 4, "There should be 4 users remaining");
 

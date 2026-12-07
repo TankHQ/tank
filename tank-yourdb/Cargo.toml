@@ -10,18 +10,17 @@ categories = ["database"]
 
 [features]
 # Example: default = ["bundled"]
-# Add backend-specific toggles; keep minimal.
+# Add backend-specific toggles, keep minimal.
 
 [dependencies]
 log.workspace = true
 rust_decimal.workspace = true
-# Replace with the client library of the database you are targeting
-scylla = "1"
 tank-core.workspace = true
 time.workspace = true
 url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-tank-tests = { path = "../tank-tests", features = ["disable-transactions"] }
+tank.workspace = true
+tank-tests = { path = "../tank-tests", features = ["disable-lambda", "disable-transactions"] }
 tokio.workspace = true

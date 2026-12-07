@@ -23,15 +23,16 @@ tank-core.workspace = true
 indoc.workspace = true
 serde_json.workspace = true
 tank.workspace = true
-time.workspace = true
-tokio.workspace = true
-url.workspace = true
 tank-tests = { path = "../tank-tests", features = [
     "disable-arrays",
+    "disable-indexing",
     "disable-intervals",
+    "disable-lambda",
     "disable-large-decimals",
     "disable-large-integers",
     "disable-lists",
     "disable-log10",
     "disable-maps",
 ] }
+tokio.workspace = true
+url.workspace = true

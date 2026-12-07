@@ -18,38 +18,9 @@ pub enum Operand<'a> {
     Variable(Value<'a>),
     Value(&'a Value<'a>),
     Call(&'a str, &'a [&'a dyn Expression]),
+    Lambda(&'a [&'a str], &'a dyn Expression),
     Asterisk,
     QuestionMark,
-    CurrentTimestampMs,
-}
-
-impl fmt::Debug for Operand<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Null => f.write_str("Null"),
-            Self::LitBool(v) => f.debug_tuple("LitBool").field(v).finish(),
-            Self::LitInt(v) => f.debug_tuple("LitInt").field(v).finish(),
-            Self::LitFloat(v) => f.debug_tuple("LitFloat").field(v).finish(),
-            Self::LitStr(v) => f.debug_tuple("LitStr").field(v).finish(),
-            Self::LitIdent(v) => f.debug_tuple("LitIdent").field(v).finish(),
-            Self::LitField(v) => f.debug_tuple("LitField").field(v).finish(),
-            Self::LitList(v) => f.debug_tuple("LitList").field(&v.len()).finish(),
-            Self::LitTuple(v) => f.debug_tuple("LitTuple").field(&v.len()).finish(),
-            Self::Type(v) => f.debug_tuple("Type").field(v).finish(),
-            Self::Variable(v) => f.debug_tuple("Variable").field(v).finish(),
-            Self::Value(v) => f.debug_tuple("Value").field(v).finish(),
-            Self::Call(name, _) => f.debug_tuple("Call").field(name).field(&"..").finish(),
-            Self::Asterisk => f.write_str("Asterisk"),
-            Self::QuestionMark => f.write_str("QuestionMark"),
-            Self::CurrentTimestampMs => f.write_str("CurrentTimestampMs"),
-        }
-    }
-}
-
-impl OpPrecedence for Operand<'_> {
-    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
-        1_000_000
-    }
 }
 
 impl Expression for Operand<'_> {
@@ -68,6 +39,16 @@ impl Expression for Operand<'_> {
     }
 }
 
+impl OpPrecedence for Operand<'_> {
+    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
+        match self {
+            // Below BinaryOpType::Or so outer operators parenthesize lambdas, while calls stay bare.
+            Self::Lambda(..) => 50,
+            _ => 1_000_000,
+        }
+    }
+}
+
 impl Dataset for Operand<'_> {
     fn qualified_columns(&self) -> bool {
         false
@@ -79,6 +60,29 @@ impl Dataset for Operand<'_> {
 
     fn table_ref(&self) -> TableRef {
         TableRef::default()
+    }
+}
+
+impl fmt::Debug for Operand<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Null => f.write_str("Null"),
+            Self::LitBool(v) => f.debug_tuple("LitBool").field(v).finish(),
+            Self::LitInt(v) => f.debug_tuple("LitInt").field(v).finish(),
+            Self::LitFloat(v) => f.debug_tuple("LitFloat").field(v).finish(),
+            Self::LitStr(v) => f.debug_tuple("LitStr").field(v).finish(),
+            Self::LitIdent(v) => f.debug_tuple("LitIdent").field(v).finish(),
+            Self::LitField(v) => f.debug_tuple("LitField").field(v).finish(),
+            Self::LitList(v) => f.debug_tuple("LitList").field(&v.len()).finish(),
+            Self::LitTuple(v) => f.debug_tuple("LitTuple").field(&v.len()).finish(),
+            Self::Type(v) => f.debug_tuple("Type").field(v).finish(),
+            Self::Variable(v) => f.debug_tuple("Variable").field(v).finish(),
+            Self::Value(v) => f.debug_tuple("Value").field(v).finish(),
+            Self::Call(name, _) => f.debug_tuple("Call").field(name).field(&"..").finish(),
+            Self::Lambda(params, _) => f.debug_tuple("Lambda").field(params).field(&"..").finish(),
+            Self::Asterisk => f.write_str("Asterisk"),
+            Self::QuestionMark => f.write_str("QuestionMark"),
+        }
     }
 }
 
@@ -95,7 +99,6 @@ impl PartialEq for Operand<'_> {
             (Self::Variable(l), Self::Variable(r)) => l == r,
             (Self::Asterisk, Self::Asterisk) => true,
             (Self::QuestionMark, Self::QuestionMark) => true,
-            (Self::CurrentTimestampMs, Self::CurrentTimestampMs) => true,
             _ => false,
         }
     }

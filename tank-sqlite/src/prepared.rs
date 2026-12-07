@@ -1,6 +1,4 @@
-use crate::{
-    OwnedStmt, RawDb, SQLiteConnection, SQLiteRow, ensure_rc, sql_writer::SQLiteSqlWriter,
-};
+use crate::{RawDb, SQLiteConnection, SQLiteRow, ensure_rc, sql_writer::SQLiteSqlWriter};
 use anyhow::anyhow;
 use libsqlite3_sys::*;
 use rust_decimal::prelude::ToPrimitive;
@@ -8,25 +6,19 @@ use std::{
     borrow::Cow,
     ffi::{CStr, c_int},
     fmt::{self, Display, Write as _},
-    hint, mem,
+    hint, mem, ptr,
+    sync::{Arc, Mutex},
 };
 use tank_core::{
     AnyQuery, AsEntity, AsValue, Context, Entity, Error, ErrorContext, Fragment, Prepared,
     QueryResult, Result, Row, RowsAffected, SqlValueWriter, Value, truncate_long,
 };
 
-struct FmtStmt(*mut sqlite3_stmt);
-
-impl Display for FmtStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        SQLitePrepared::fmt_statement(self.0, f)
-    }
-}
-
 /// Prepared statement wrapper for SQLite.
 #[derive(Debug)]
 pub struct SQLitePrepared {
-    statement: OwnedStmt,
+    db: Arc<Mutex<RawDb>>,
+    statement: *mut sqlite3_stmt,
     index: u64,
     /// Reusable row snapshot storage and column labels for the current result shape.
     row: Option<SQLiteRow>,
@@ -37,8 +29,9 @@ impl SQLitePrepared {
     const WRITER: SQLiteSqlWriter = SQLiteSqlWriter {};
 
     #[inline(always)]
-    pub(crate) const fn new(statement: OwnedStmt) -> Self {
+    pub(crate) const fn new(db: Arc<Mutex<RawDb>>, statement: *mut sqlite3_stmt) -> Self {
         Self {
+            db,
             statement,
             index: 0,
             row: None,
@@ -48,7 +41,7 @@ impl SQLitePrepared {
 
     #[inline(always)]
     pub(crate) fn belongs_to(&self, connection: &SQLiteConnection) -> bool {
-        self.statement.belongs_to(&connection.db)
+        Arc::ptr_eq(&self.db, &connection.db)
     }
 
     fn fmt_statement(statement: *mut sqlite3_stmt, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -71,35 +64,27 @@ impl SQLitePrepared {
 
     #[cold]
     #[inline(never)]
-    fn step_error(db: &RawDb, statement: *mut sqlite3_stmt) -> Error {
-        let error = db
-            .last_error()
-            .context(format!("While executing {}", FmtStmt(statement)));
+    fn last_error(db: &RawDb, statement: *mut sqlite3_stmt) -> Error {
+        let error = db.last_error().context(format!(
+            "While executing {}",
+            fmt::from_fn(|f| Self::fmt_statement(statement, f))
+        ));
         // Reset here so a later reset or finalize does not report the same step error again.
         unsafe { sqlite3_reset(statement) };
         log::error!("{error:#}");
         error
     }
 
-    #[cold]
     #[inline(never)]
-    fn bind_error(db: &RawDb, statement: *mut sqlite3_stmt, index: c_int) -> Error {
-        let error = db.last_error().context(format!(
-            "While binding {} (0-based) to {}",
-            index - 1,
-            FmtStmt(statement),
-        ));
-        log::error!("{error:#}");
-        error
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn init_row(statement: *mut sqlite3_stmt, row: &mut Option<SQLiteRow>) -> Result<()> {
-        let columns = unsafe { sqlite3_column_count(statement) };
+    fn init_row(
+        statement: *mut sqlite3_stmt,
+        columns: c_int,
+        row: &mut Option<SQLiteRow>,
+    ) -> Result<()> {
         let recompiled =
             unsafe { sqlite3_stmt_status(statement, SQLITE_STMTSTATUS_REPREPARE, 1) } != 0;
         if row.as_ref().is_none_or(|row| row.len() != columns as usize) || recompiled {
+            hint::cold_path();
             let labels = (0..columns)
                 .map(|index| unsafe {
                     let name = sqlite3_column_name(statement, index);
@@ -115,36 +100,45 @@ impl SQLitePrepared {
         Ok(())
     }
 
+    /// Steps a columnless or abandoned statement to completion, returning `false` on error.
     #[inline(always)]
-    fn do_step_row_locked(
-        db: &RawDb,
-        statement: *mut sqlite3_stmt,
-        row: &mut Option<SQLiteRow>,
-        initialize: bool,
-    ) -> Result<Option<SQLiteRow>> {
-        match unsafe { sqlite3_step(statement) } {
-            SQLITE_ROW => {
-                if initialize {
-                    Self::init_row(statement, row)?;
-                }
-                let Some(row) = row.as_mut() else {
-                    hint::cold_path();
-                    return Err(anyhow!(
-                        "Row storage was not initialized before reading a row"
-                    ));
-                };
-                row.read(db, statement).map(Some)
+    unsafe fn drain_locked(statement: *mut sqlite3_stmt) -> bool {
+        loop {
+            match unsafe { sqlite3_step(statement) } {
+                SQLITE_ROW => {}
+                SQLITE_DONE => return true,
+                _ => return false,
             }
-            SQLITE_DONE => Ok(None),
-            _ => Err(Self::step_error(db, statement)),
         }
     }
 
-    /// Steps once, returning the next row or `None` at `SQLITE_DONE`.
     #[inline(always)]
-    pub(crate) fn do_step_row(&mut self, initialize: bool) -> Result<Option<SQLiteRow>> {
-        let db = self.statement.lock();
-        Self::do_step_row_locked(&db, self.statement.as_ptr(&db), &mut self.row, initialize)
+    fn step_row_locked<const INITIALIZE: bool>(
+        db: &RawDb,
+        statement: *mut sqlite3_stmt,
+        row: &mut Option<SQLiteRow>,
+        columns: c_int,
+    ) -> Result<Option<SQLiteRow>> {
+        match unsafe { sqlite3_step(statement) } {
+            SQLITE_ROW => {
+                if INITIALIZE {
+                    Self::init_row(statement, columns, row)?;
+                }
+                row.as_mut()
+                    .ok_or_else(|| anyhow!("Row storage was not initialized before reading a row"))?
+                    .read(db, statement)
+                    .map(Some)
+            }
+            SQLITE_DONE => Ok(None),
+            _ => Err(Self::last_error(db, statement)),
+        }
+    }
+
+    /// Steps once on an active row-returning statement, returning the next row or `None`.
+    #[inline(always)]
+    pub(crate) fn step_row(&mut self) -> Result<Option<SQLiteRow>> {
+        let db = RawDb::lock(&self.db);
+        Self::step_row_locked::<false>(&db, self.statement, &mut self.row, 0)
     }
 
     /// Binds and steps a batch of entities under a single DB lock, returning affected rows.
@@ -155,29 +149,22 @@ impl SQLitePrepared {
         &mut self,
         batch: impl IntoIterator<Item = E>,
     ) -> Result<RowsAffected> {
-        let db = self.statement.lock();
-        let statement = self.statement.as_ptr(&db);
+        let db = RawDb::lock(&self.db);
+        let statement = self.statement;
         let mut count = 0;
         for entity in batch {
-            for value in entity.as_entity().row_values() {
-                let index = self.index;
-                Self::bind_value::<true>(
-                    &db,
-                    statement,
-                    &mut self.draft,
-                    &mut self.index,
-                    value,
-                    index,
-                )?;
+            for (index, value) in entity.as_entity().row_values().enumerate() {
+                Self::bind_value::<true>(&db, statement, &mut self.draft, value, index as u64)
+                    .with_context(|| format!("While binding {index} (0-based) to {self}"))
+                    .inspect_err(|e| log::error!("{e:#}"))?;
             }
             unsafe {
                 if sqlite3_step(statement) != SQLITE_DONE {
                     hint::cold_path();
-                    return Err(Self::step_error(&db, statement));
+                    return Err(Self::last_error(&db, statement));
                 }
                 sqlite3_reset(statement);
             }
-            self.index = 0;
             count += 1;
         }
         Ok(RowsAffected {
@@ -186,42 +173,22 @@ impl SQLitePrepared {
         })
     }
 
-    /// Runs a statement's first step for `fetch`, returning its first row or draining if columnless.
-    pub(crate) fn start_row(&mut self) -> Result<Option<SQLiteRow>> {
-        let db = self.statement.lock();
-        let statement = self.statement.as_ptr(&db);
-        if unsafe { sqlite3_column_count(statement) } > 0 {
-            return Self::do_step_row_locked(&db, statement, &mut self.row, true);
-        }
-        unsafe {
-            loop {
-                match sqlite3_step(statement) {
-                    SQLITE_DONE => return Ok(None),
-                    SQLITE_ROW => {}
-                    _ => return Err(Self::step_error(&db, statement)),
-                }
-            }
-        }
-    }
-
     /// Runs a statement's first step, returning its first row or affected rows if columnless.
     pub(crate) fn start(&mut self) -> Result<Option<QueryResult<SQLiteRow>>> {
-        let db = self.statement.lock();
-        let statement = self.statement.as_ptr(&db);
-        if unsafe { sqlite3_column_count(statement) } > 0 {
-            return Self::do_step_row_locked(&db, statement, &mut self.row, true)
+        let db = RawDb::lock(&self.db);
+        let statement = self.statement;
+        let columns = unsafe { sqlite3_column_count(statement) };
+        if columns > 0 {
+            return Self::step_row_locked::<true>(&db, statement, &mut self.row, columns)
                 .map(|row| row.map(QueryResult::Row));
         }
         unsafe {
             let handle = db.as_ptr();
             let total_changes_before = sqlite3_total_changes64(handle);
             let last_rowid_before = sqlite3_last_insert_rowid(handle);
-            loop {
-                match sqlite3_step(statement) {
-                    SQLITE_DONE => break,
-                    SQLITE_ROW => {}
-                    _ => return Err(Self::step_error(&db, statement)),
-                }
+            if !Self::drain_locked(statement) {
+                hint::cold_path();
+                return Err(Self::last_error(&db, statement));
             }
             // `changes64` is stale after DDL. `total_changes64` detects DML while `changes64` excludes triggers.
             let rows_affected = if sqlite3_total_changes64(handle) != total_changes_before {
@@ -252,37 +219,17 @@ impl SQLitePrepared {
             // Reads are never walked because they can be unbounded.
             if sqlite3_stmt_busy(statement) != 0 && sqlite3_stmt_readonly(statement) == 0 {
                 hint::cold_path();
-                loop {
-                    match sqlite3_step(statement) {
-                        SQLITE_ROW => {}
-                        SQLITE_DONE => break,
-                        _ => {
-                            log::error!(
-                                "{:#}",
-                                db.last_error()
-                                    .context("While finishing an abandoned SQLite write")
-                            );
-                            break;
-                        }
-                    }
+                if !Self::drain_locked(statement) {
+                    log::error!(
+                        "{:#}",
+                        db.last_error()
+                            .context("While finishing an abandoned SQLite write")
+                    );
                 }
             }
             // Release locks and clear any prior step error so later reset or finalize succeeds.
             sqlite3_reset(statement);
         }
-    }
-
-    #[inline(always)]
-    fn clear_bindings_inner(db: &RawDb, statement: *mut sqlite3_stmt) -> Result<()> {
-        Self::finish_locked(db, statement);
-        unsafe {
-            ensure_rc!(
-                sqlite3_clear_bindings(statement),
-                db.last_error(),
-                "While clearing SQLite statement bindings"
-            );
-        }
-        Ok(())
     }
 
     /// Binds a temporal value written by the dialect, whose text only lives for this call.
@@ -308,81 +255,71 @@ impl SQLitePrepared {
         }
     }
 
-    #[cold]
-    #[inline(never)]
-    fn unsupported_value(index: c_int, value: Value<'_>) -> Error {
-        anyhow!("Cannot use {value:?} as the parameter at index {index}")
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn invalid_index(index: u64) -> Error {
-        anyhow!("SQLite parameter index {index} exceeds maximum")
-    }
-
     #[inline(always)]
     fn bind_value<const STATIC_BORROW: bool>(
         db: &RawDb,
         statement: *mut sqlite3_stmt,
         draft: &mut AnyQuery,
-        next_index: &mut u64,
         v: impl AsValue,
         index: u64,
-    ) -> Result<()> {
+    ) -> Result<u64> {
         // SQLite's parameter index is 1-based.
-        let Some(index) = c_int::try_from(index).ok().and_then(|i| i.checked_add(1)) else {
-            hint::cold_path();
-            return Err(Self::invalid_index(index));
-        };
-        let value = v.as_value();
-        unsafe {
-            let rc = if value.is_null() {
-                sqlite3_bind_null(statement, index)
-            } else {
-                'simple_value: {
-                    let rc = match value {
+        let index = c_int::try_from(index)
+            .ok()
+            .and_then(|i| i.checked_add(1))
+            .ok_or_else(|| anyhow!("SQLite parameter index {index} exceeds maximum"))?;
+        let rc = 'simple_value: {
+            let value = v.as_value();
+            let make_error = || {
+                hint::cold_path();
+                anyhow!("Cannot use {value:?} as the parameter at index {index}")
+            };
+            unsafe {
+                let rc = if value.is_null() {
+                    let rc = sqlite3_bind_null(statement, index);
+                    if matches!(
+                        value,
+                        Value::Array(..) | Value::List(..) | Value::Map(..) | Value::Struct(..)
+                    ) {
+                        break 'simple_value rc;
+                    }
+                    rc
+                } else {
+                    match value {
                         Value::Boolean(Some(v)) => sqlite3_bind_int(statement, index, v as _),
                         Value::Int8(Some(v)) => sqlite3_bind_int(statement, index, v as _),
                         Value::Int16(Some(v)) => sqlite3_bind_int(statement, index, v as _),
                         Value::Int32(Some(v)) => sqlite3_bind_int(statement, index, v as _),
                         Value::Int64(Some(v)) => sqlite3_bind_int64(statement, index, v as _),
                         Value::Int128(Some(ref v)) => {
-                            break 'simple_value match sqlite3_int64::try_from(**v) {
-                                Ok(v) => sqlite3_bind_int64(statement, index, v as _),
-                                Err(_) => {
-                                    hint::cold_path();
-                                    return Err(Self::unsupported_value(index, value));
-                                }
-                            };
+                            break 'simple_value sqlite3_bind_int64(
+                                statement,
+                                index,
+                                sqlite3_int64::try_from(**v).map_err(|_| make_error())?,
+                            );
                         }
                         Value::UInt8(Some(v)) => sqlite3_bind_int64(statement, index, v as _),
                         Value::UInt16(Some(v)) => sqlite3_bind_int64(statement, index, v as _),
                         Value::UInt32(Some(v)) => sqlite3_bind_int64(statement, index, v as _),
-                        Value::UInt64(Some(v)) => match sqlite3_int64::try_from(v) {
-                            Ok(v) => sqlite3_bind_int64(statement, index, v as _),
-                            Err(_) => {
-                                hint::cold_path();
-                                return Err(Self::unsupported_value(index, value));
-                            }
-                        },
+                        Value::UInt64(Some(v)) => sqlite3_bind_int64(
+                            statement,
+                            index,
+                            sqlite3_int64::try_from(v).map_err(|_| make_error())?,
+                        ),
                         Value::UInt128(Some(ref v)) => {
-                            break 'simple_value match sqlite3_int64::try_from(**v) {
-                                Ok(v) => sqlite3_bind_int64(statement, index, v as _),
-                                Err(_) => {
-                                    hint::cold_path();
-                                    return Err(Self::unsupported_value(index, value));
-                                }
-                            };
+                            break 'simple_value sqlite3_bind_int64(
+                                statement,
+                                index,
+                                sqlite3_int64::try_from(**v).map_err(|_| make_error())?,
+                            );
                         }
                         Value::Float32(Some(v)) => sqlite3_bind_double(statement, index, v as _),
                         Value::Float64(Some(v)) => sqlite3_bind_double(statement, index, v as _),
-                        Value::Decimal(Some(v), ..) => match v.to_f64() {
-                            Some(v) => sqlite3_bind_double(statement, index, v as _),
-                            None => {
-                                hint::cold_path();
-                                return Err(Self::unsupported_value(index, value));
-                            }
-                        },
+                        Value::Decimal(Some(v), ..) => sqlite3_bind_double(
+                            statement,
+                            index,
+                            v.to_f64().ok_or_else(make_error)?,
+                        ),
                         Value::Char(Some(v)) => {
                             let mut buffer = [0u8; 4];
                             let value = v.encode_utf8(&mut buffer);
@@ -477,23 +414,19 @@ impl SQLitePrepared {
                                 },
                             );
                         }
-                        _ => {
-                            hint::cold_path();
-                            return Err(Self::unsupported_value(index, value));
-                        }
-                    };
-                    // Avoid an opaque Value::drop call for simple values that don't allocate memory.
-                    mem::forget(value);
-                    rc
-                }
-            };
-            if rc != SQLITE_OK {
-                hint::cold_path();
-                return Err(Self::bind_error(db, statement, index));
+                        _ => Err(make_error())?,
+                    }
+                };
+                // Avoid an opaque Value::drop call for simple values that don't allocate memory.
+                mem::forget(value);
+                rc
             }
+        };
+        if rc == SQLITE_OK {
+            Ok(index as u64)
+        } else {
+            Err(db.last_error())
         }
-        *next_index = index as u64;
-        Ok(())
     }
 }
 
@@ -511,8 +444,15 @@ impl Prepared for SQLitePrepared {
     #[inline(always)]
     fn clear_bindings(&mut self) -> Result<&mut Self> {
         if !self.is_empty() {
-            let db = self.statement.lock();
-            Self::clear_bindings_inner(&db, self.statement.as_ptr(&db))?;
+            let db = RawDb::lock(&self.db);
+            Self::finish_locked(&db, self.statement);
+            unsafe {
+                ensure_rc!(
+                    sqlite3_clear_bindings(self.statement),
+                    db.last_error(),
+                    "While clearing SQLite statement bindings"
+                );
+            }
         }
         self.index = 0;
         Ok(self)
@@ -527,29 +467,33 @@ impl Prepared for SQLitePrepared {
     #[inline(always)]
     fn bind_index(&mut self, v: impl AsValue, index: u64) -> Result<&mut Self> {
         {
-            let db = self.statement.lock();
-            Self::bind_value::<false>(
-                &db,
-                self.statement.as_ptr(&db),
-                &mut self.draft,
-                &mut self.index,
-                v,
-                index,
-            )?;
+            let db = RawDb::lock(&self.db);
+            self.index = Self::bind_value::<false>(&db, self.statement, &mut self.draft, v, index)
+                .with_context(|| format!("While binding {index} (0-based) to {self}"))
+                .inspect_err(|e| log::error!("{e:#}"))?;
         }
         Ok(self)
     }
 }
 
-impl Drop for SQLitePrepared {
-    fn drop(&mut self) {
-        self.statement.finish_and_finalize(Self::finish_locked);
-    }
-}
+// Every SQLite C API call on `statement` locks `db`, except `sqlite3_sql` which reads an immutable
+// string owned by `statement` for its lifetime.
+unsafe impl Send for SQLitePrepared {}
+unsafe impl Sync for SQLitePrepared {}
 
 impl Display for SQLitePrepared {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let db = self.statement.lock();
-        Self::fmt_statement(self.statement.as_ptr(&db), f)
+        Self::fmt_statement(self.statement, f)
+    }
+}
+
+impl Drop for SQLitePrepared {
+    fn drop(&mut self) {
+        if !self.statement.is_null() {
+            let db = RawDb::lock(&self.db);
+            let statement = mem::replace(&mut self.statement, ptr::null_mut());
+            Self::finish_locked(&db, statement);
+            db.finalize(statement);
+        }
     }
 }

@@ -1,12 +1,12 @@
 #[cfg(test)]
 mod tests {
-    use tank::RowOwned;
+    use tank::{Entity, Result, RowOwned, Value};
 
     // #region method-conversion
     use http::Method;
-    use tank::{AsValue, Entity, Error, ErrorContext, Result, Value, ValueOwned};
+    use tank::{AsValue, ErrorContext};
 
-    #[derive(Entity)]
+    #[derive(tank::Entity)]
     pub struct Request {
         #[tank(primary_key)]
         pub id: i64,
@@ -17,7 +17,7 @@ mod tests {
         pub end_timestamp_ms: Option<i64>,
     }
 
-    #[derive(Entity)]
+    #[derive(tank::Entity)]
     pub struct RequestLimit {
         #[tank(primary_key)]
         pub id: i64,
@@ -29,23 +29,23 @@ mod tests {
     }
 
     pub struct MethodWrap<T = Method>(T);
-    impl<T> AsValue for MethodWrap<T>
+    impl<T> tank::AsValue for MethodWrap<T>
     where
         T: Into<Option<Method>>,
-        Self: TryFrom<Option<Method>, Error: Into<Error>>,
+        Self: TryFrom<Option<Method>, Error: Into<tank::Error>>,
     {
-        fn as_empty_value() -> ValueOwned {
-            Value::Varchar(None)
+        fn as_empty_value() -> tank::ValueOwned {
+            tank::Value::Varchar(None)
         }
 
-        fn as_value<'a>(self) -> Value<'a>
+        fn as_value<'a>(self) -> tank::Value<'a>
         where
             Self: 'a,
         {
             self.0.into().map(|method| method.to_string()).as_value()
         }
 
-        fn decode_value(value: impl AsValue) -> Result<Self> {
+        fn decode_value(value: impl AsValue) -> tank::Result<Self> {
             let method = Option::<String>::decode_value(value)?
                 .map(|text| {
                     text.parse::<Method>()
@@ -57,9 +57,9 @@ mod tests {
     }
 
     impl TryFrom<Option<Method>> for MethodWrap {
-        type Error = Error;
+        type Error = tank::Error;
 
-        fn try_from(value: Option<Method>) -> Result<Self> {
+        fn try_from(value: Option<Method>) -> tank::Result<Self> {
             value.context("HTTP method cannot be NULL").map(Self)
         }
     }

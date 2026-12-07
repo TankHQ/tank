@@ -20,8 +20,8 @@ mod util;
 mod value;
 mod writer;
 
-pub use ::anyhow::Context as ErrorContext;
-pub use ::anyhow::anyhow;
+pub use ::anyhow::{Context as ErrorContext, anyhow};
+pub use ::futures::{future, sink};
 pub use as_value::*;
 pub use column::*;
 pub use connection::*;
@@ -43,8 +43,8 @@ pub use transaction::*;
 pub use util::*;
 pub use value::*;
 pub use writer::*;
+
 pub mod stream {
-    pub use ::futures::stream::*;
     use ::futures::{TryFuture, stream::TryStreamExt as FuturesTryStreamExt};
     use std::{
         future::Future,
@@ -53,74 +53,7 @@ pub mod stream {
         task::{Context, Poll},
     };
 
-    /// Future for [`TryStreamExt::try_collect`] that forwards the stream's `size_hint`
-    /// into [`Extend::extend`] once the stream yields its first ready item.
-    #[derive(Debug)]
-    #[must_use = "futures do nothing unless you `.await` or poll them"]
-    pub struct TryCollect<S, C> {
-        stream: S,
-        items: C,
-    }
-
-    struct ReadyItems<'a, 'b, S: TryStream> {
-        stream: Pin<&'a mut S>,
-        cx: &'a mut Context<'b>,
-        err: &'a mut Option<S::Error>,
-        done: &'a mut bool,
-    }
-
-    impl<S: TryStream> Iterator for ReadyItems<'_, '_, S> {
-        type Item = S::Ok;
-
-        #[inline(always)]
-        fn next(&mut self) -> Option<Self::Item> {
-            match self.stream.as_mut().try_poll_next(self.cx) {
-                Poll::Ready(Some(Ok(item))) => Some(item),
-                Poll::Ready(Some(Err(e))) => {
-                    *self.err = Some(e);
-                    None
-                }
-                Poll::Ready(None) => {
-                    *self.done = true;
-                    None
-                }
-                Poll::Pending => None,
-            }
-        }
-
-        #[inline(always)]
-        fn size_hint(&self) -> (usize, Option<usize>) {
-            self.stream.size_hint()
-        }
-    }
-
-    impl<S, C> Future for TryCollect<S, C>
-    where
-        S: TryStream,
-        C: Default + Extend<S::Ok>,
-    {
-        type Output = Result<C, S::Error>;
-
-        #[inline]
-        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-            let this = unsafe { self.get_unchecked_mut() };
-            let mut err = None;
-            let mut done = false;
-            this.items.extend(ReadyItems {
-                stream: unsafe { Pin::new_unchecked(&mut this.stream) },
-                cx,
-                err: &mut err,
-                done: &mut done,
-            });
-            if let Some(e) = err {
-                return Poll::Ready(Err(e));
-            }
-            if done {
-                return Poll::Ready(Ok(mem::take(&mut this.items)));
-            }
-            Poll::Pending
-        }
-    }
+    pub use ::futures::stream::*;
 
     macro_rules! forward {
         ($(fn $name:ident $(<$($g:ident $(: $b:path)?),*>)? ($self:ident $(, $arg:ident: $arg_ty:ty)*) -> $ret:ty $(where { $($w:tt)* })?;)*) => {$(
@@ -192,11 +125,76 @@ pub mod stream {
     }
 
     impl<S: TryStream + ?Sized> TryStreamExt for S {}
-}
-pub use ::futures::future;
-pub use ::futures::sink;
 
-/// Result type.
+    /// Future for [`TryStreamExt::try_collect`] that forwards the stream's `size_hint`
+    /// into [`Extend::extend`] once the stream yields its first ready item.
+    #[derive(Debug)]
+    #[must_use = "futures do nothing unless you `.await` or poll them"]
+    pub struct TryCollect<S, C> {
+        stream: S,
+        items: C,
+    }
+
+    impl<S, C> Future for TryCollect<S, C>
+    where
+        S: TryStream,
+        C: Default + Extend<S::Ok>,
+    {
+        type Output = Result<C, S::Error>;
+
+        #[inline]
+        fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
+            let this = unsafe { self.get_unchecked_mut() };
+            let mut error = None;
+            let mut done = false;
+            this.items.extend(ReadyItems {
+                stream: unsafe { Pin::new_unchecked(&mut this.stream) },
+                context,
+                error: &mut error,
+                done: &mut done,
+            });
+            if let Some(error) = error {
+                return Poll::Ready(Err(error));
+            }
+            if done {
+                return Poll::Ready(Ok(mem::take(&mut this.items)));
+            }
+            Poll::Pending
+        }
+    }
+
+    struct ReadyItems<'a, 'b, S: TryStream> {
+        stream: Pin<&'a mut S>,
+        context: &'a mut Context<'b>,
+        error: &'a mut Option<S::Error>,
+        done: &'a mut bool,
+    }
+
+    impl<S: TryStream> Iterator for ReadyItems<'_, '_, S> {
+        type Item = S::Ok;
+
+        #[inline(always)]
+        fn next(&mut self) -> Option<Self::Item> {
+            match self.stream.as_mut().try_poll_next(self.context) {
+                Poll::Ready(Some(Ok(item))) => Some(item),
+                Poll::Ready(Some(Err(error))) => {
+                    *self.error = Some(error);
+                    None
+                }
+                Poll::Ready(None) => {
+                    *self.done = true;
+                    None
+                }
+                Poll::Pending => None,
+            }
+        }
+
+        #[inline(always)]
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            self.stream.size_hint()
+        }
+    }
+}
+
 pub type Result<T> = anyhow::Result<T>;
-/// Error type.
 pub type Error = anyhow::Error;

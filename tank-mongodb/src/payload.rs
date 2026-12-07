@@ -12,84 +12,6 @@ use mongodb::{
 use std::{borrow::Cow, mem};
 use tank_core::{Result, RowOwned, TableRef, truncate_long};
 
-#[derive(Default, Debug)]
-pub struct FindOnePayload {
-    pub table: TableRef,
-    pub filter: Bson,
-    pub options: FindOneOptions,
-}
-
-#[derive(Default, Debug)]
-pub struct FindManyPayload {
-    pub table: TableRef,
-    pub filter: Bson,
-    pub options: FindOptions,
-}
-
-#[derive(Debug)]
-pub struct InsertOnePayload {
-    pub table: TableRef,
-    pub row: RowOwned,
-    pub options: InsertOneOptions,
-}
-
-#[derive(Debug)]
-pub struct InsertManyPayload {
-    pub table: TableRef,
-    pub rows: Vec<RowOwned>,
-    pub options: InsertManyOptions,
-}
-
-#[derive(Debug)]
-pub struct UpsertPayload {
-    pub table: TableRef,
-    pub filter: Bson,
-    pub modifications: UpdateModifications,
-    pub options: UpdateOptions,
-}
-
-#[derive(Default, Debug)]
-pub struct DeletePayload {
-    pub table: TableRef,
-    pub filter: Bson,
-    pub options: DeleteOptions,
-    pub single: bool,
-}
-
-#[derive(Default, Debug)]
-pub struct CreateCollectionPayload {
-    pub table: TableRef,
-    pub options: CreateCollectionOptions,
-}
-
-#[derive(Default, Debug)]
-pub struct DropCollectionPayload {
-    pub table: TableRef,
-}
-
-#[derive(Default, Debug)]
-pub struct CreateDatabasePayload {
-    pub table: TableRef,
-}
-
-#[derive(Default, Debug)]
-pub struct DropDatabasePayload {
-    pub table: TableRef,
-}
-
-#[derive(Default, Debug)]
-pub struct AggregatePayload {
-    pub table: TableRef,
-    pub pipeline: Vec<Document>,
-    pub options: AggregateOptions,
-}
-
-#[derive(Default, Debug)]
-pub struct BatchPayload {
-    pub batch: Vec<Payload>,
-    pub options: BulkWriteOptions,
-}
-
 #[derive(Debug)]
 pub enum Payload {
     Fragment(Bson),
@@ -106,6 +28,7 @@ pub enum Payload {
     Aggregate(AggregatePayload),
     Batch(BatchPayload),
 }
+
 impl Payload {
     pub fn namespace(&self) -> Namespace {
         let table = match self {
@@ -380,4 +303,82 @@ impl From<BatchPayload> for Payload {
     fn from(value: BatchPayload) -> Self {
         Payload::Batch(value)
     }
+}
+
+#[derive(Default, Debug)]
+pub struct FindOnePayload {
+    pub table: TableRef,
+    pub filter: Bson,
+    pub options: FindOneOptions,
+}
+
+#[derive(Default, Debug)]
+pub struct FindManyPayload {
+    pub table: TableRef,
+    pub filter: Bson,
+    pub options: FindOptions,
+}
+
+#[derive(Debug)]
+pub struct InsertOnePayload {
+    pub table: TableRef,
+    pub row: RowOwned,
+    pub options: InsertOneOptions,
+}
+
+#[derive(Debug)]
+pub struct InsertManyPayload {
+    pub table: TableRef,
+    pub rows: Vec<RowOwned>,
+    pub options: InsertManyOptions,
+}
+
+#[derive(Debug)]
+pub struct UpsertPayload {
+    pub table: TableRef,
+    pub filter: Bson,
+    pub modifications: UpdateModifications,
+    pub options: UpdateOptions,
+}
+
+#[derive(Default, Debug)]
+pub struct DeletePayload {
+    pub table: TableRef,
+    pub filter: Bson,
+    pub options: DeleteOptions,
+    pub single: bool,
+}
+
+#[derive(Default, Debug)]
+pub struct CreateCollectionPayload {
+    pub table: TableRef,
+    pub options: CreateCollectionOptions,
+}
+
+#[derive(Default, Debug)]
+pub struct DropCollectionPayload {
+    pub table: TableRef,
+}
+
+#[derive(Default, Debug)]
+pub struct CreateDatabasePayload {
+    pub table: TableRef,
+}
+
+#[derive(Default, Debug)]
+pub struct DropDatabasePayload {
+    pub table: TableRef,
+}
+
+#[derive(Default, Debug)]
+pub struct AggregatePayload {
+    pub table: TableRef,
+    pub pipeline: Vec<Document>,
+    pub options: AggregateOptions,
+}
+
+#[derive(Default, Debug)]
+pub struct BatchPayload {
+    pub batch: Vec<Payload>,
+    pub options: BulkWriteOptions,
 }

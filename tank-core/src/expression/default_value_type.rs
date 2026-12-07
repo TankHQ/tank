@@ -20,16 +20,6 @@ impl DefaultValueType {
     }
 }
 
-impl OpPrecedence for DefaultValueType {
-    fn precedence(&self, writer: &dyn SqlWriter) -> i32 {
-        match self {
-            DefaultValueType::None => 0,
-            DefaultValueType::Value(..) => 0,
-            DefaultValueType::Expression(v) => v.as_ref().precedence(writer),
-        }
-    }
-}
-
 impl Expression for DefaultValueType {
     fn write_query(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
         match self {
@@ -38,6 +28,7 @@ impl Expression for DefaultValueType {
             DefaultValueType::Expression(v) => v.write_query(writer, context, out),
         }
     }
+
     fn accept_visitor(
         &self,
         matcher: &mut dyn ExpressionVisitor,
@@ -49,6 +40,16 @@ impl Expression for DefaultValueType {
             DefaultValueType::None => ().accept_visitor(matcher, writer, context, out),
             DefaultValueType::Value(v) => v.accept_visitor(matcher, writer, context, out),
             DefaultValueType::Expression(v) => v.accept_visitor(matcher, writer, context, out),
+        }
+    }
+}
+
+impl OpPrecedence for DefaultValueType {
+    fn precedence(&self, writer: &dyn SqlWriter) -> i32 {
+        match self {
+            DefaultValueType::None => 0,
+            DefaultValueType::Value(..) => 0,
+            DefaultValueType::Expression(v) => v.as_ref().precedence(writer),
         }
     }
 }

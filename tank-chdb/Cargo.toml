@@ -1,0 +1,40 @@
+[package]
+name = "tank-chdb"
+description = "chDB driver implementation for Tank: the Rust data layer"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+repository.workspace = true
+categories.workspace = true
+
+[features]
+default = ["bundled"]
+bundled = ["chdb-rust/static"]
+
+[dependencies]
+anyhow.workspace = true
+chdb-rust = { version = "2.2", default-features = false, features = ["arrow"] }
+log.workspace = true
+tank-clickhouse = { version = "0", path = "../tank-clickhouse" }
+tank-core.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tank = { path = "..", features = ["chrono"] }
+tank-tests = { path = "../tank-tests", features = [
+    "disable-arrays",
+    "disable-glob",
+    "disable-infinity",
+    "disable-large-dates",
+    "disable-large-integers",
+    "disable-large-intervals",
+    "disable-lists",
+    "disable-maps",
+    "disable-multiple-statements",
+    "disable-old-dates",
+    "disable-references",
+    "disable-transactions",
+] }
+tokio.workspace = true

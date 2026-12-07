@@ -1,4 +1,7 @@
-use std::fmt::{self, Display, Formatter};
+use std::{
+    any::Any,
+    fmt::{self, Display, Formatter},
+};
 use tank_core::{AsValue, Prepared, Result};
 
 #[derive(Debug)]
@@ -13,7 +16,7 @@ impl YourDBPrepared {
 }
 
 impl Prepared for YourDBPrepared {
-    fn as_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
 
@@ -30,8 +33,8 @@ impl Prepared for YourDBPrepared {
         self.bind_index(value, self.index)
     }
 
-    fn bind_index(&mut self, value: impl AsValue, index: u64) -> Result<&mut Self> {
-        self.index = index + 1;
+    fn bind_index(&mut self, _value: impl AsValue, index: u64) -> Result<&mut Self> {
+        self.index = index.saturating_add(1);
         Ok(self)
     }
 }

@@ -125,7 +125,7 @@ pub trait SqlValueWriter: SqlCoreWriter {
         if context.fragment == Fragment::JsonKey {
             out.push('"');
         }
-        out.push_str(["false", "true"][value as usize]);
+        out.push_str(if value { "true" } else { "false" });
         if context.fragment == Fragment::JsonKey {
             out.push('"');
         }
@@ -194,12 +194,17 @@ pub trait SqlValueWriter: SqlCoreWriter {
             Fragment::None | Fragment::ParameterBinding => "",
             _ => "'",
         };
-        out.buffer().reserve(4 * value.len() + 2 * b.len());
+        out.buffer().reserve(
+            value
+                .len()
+                .saturating_mul(4)
+                .saturating_add(b.len().saturating_mul(2)),
+        );
         out.push_str(b);
         for &v in value {
             out.push_str("\\x");
-            out.push(HEX[(v >> 4) as usize] as char); // Upper 2 HEX
-            out.push(HEX[(v & 0xF) as usize] as char); // Lower 2 HEX
+            out.push(HEX[(v >> 4) as usize] as char);
+            out.push(HEX[(v & 0xF) as usize] as char);
         }
         out.push_str(b);
     }

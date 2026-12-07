@@ -214,7 +214,7 @@ pub async fn interval(executor: &mut impl Executor) -> Result<()> {
         };
         intervals.push(Intervals::from_row(row)?);
         assert!(stream.try_next().await?.is_none());
-        intervals.sort_by(|a, b| a.pk.cmp(&b.pk));
+        intervals.sort_by(|a, b| Ord::cmp(&a.pk, &b.pk));
 
         // Row 1
         let interval = &intervals[0];

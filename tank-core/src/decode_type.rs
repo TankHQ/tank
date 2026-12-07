@@ -2,16 +2,16 @@ use crate::{CollectionType, MapType, TypeDecoded, Value, matches_path};
 use quote::ToTokens;
 use std::mem;
 use syn::{
-    Expr, ExprLit, GenericArgument, Lit, PathArguments, Type, TypeArray, TypePath, TypeSlice,
+    Error, Expr, ExprLit, GenericArgument, Lit, PathArguments, Result, Type, TypeArray, TypePath,
+    TypeSlice,
 };
 
 #[doc(hidden)]
-pub fn decode_type(ty: &Type) -> TypeDecoded {
+pub fn decode_type(ty: &Type) -> Result<TypeDecoded> {
     let mut nullable = false;
     let data_type = 'data_type: {
         if let Type::Path(TypePath { path, .. }) = ty {
-            let ident = path.get_ident();
-            if let Some(ident) = ident {
+            if let Some(ident) = path.get_ident() {
                 if ident == "bool" {
                     break 'data_type Value::Boolean(None);
                 } else if ident == "i8" {
@@ -91,30 +91,37 @@ pub fn decode_type(ty: &Type) -> TypeDecoded {
             } else if matches_path(path, &["rust_decimal", "Decimal"]) {
                 break 'data_type Value::Decimal(None, 0, 0);
             } else if matches_path(path, &["tank", "FixedDecimal"]) {
-                let PathArguments::AngleBracketed(arguments) = &path
-                    .segments
-                    .last()
-                    .expect("FixedDecimal must have two generic values")
-                    .arguments
+                let Some(PathArguments::AngleBracketed(arguments)) =
+                    path.segments.last().map(|s| &s.arguments)
                 else {
-                    panic!("`{}` must have 2 generic arguments", path.to_token_stream());
+                    return Err(Error::new_spanned(
+                        path,
+                        format!("`{}` must have 2 generic arguments", path.to_token_stream()),
+                    ));
                 };
                 let ws = arguments
                     .args
                     .iter()
-                    .take(2)
                     .map(|arg| match arg {
                         GenericArgument::Const(Expr::Lit(ExprLit {
                             lit: Lit::Int(v), ..
-                        })) => v.base10_digits().parse::<u8>().expect("Must be an integer"),
-                        _ => panic!(),
+                        })) => v.base10_parse::<u8>(),
+                        _ => Err(Error::new_spanned(
+                            arg,
+                            format!(
+                                "`{}` generic arguments must be integer literals",
+                                path.to_token_stream()
+                            ),
+                        )),
                     })
-                    .collect::<Vec<_>>();
-                break 'data_type Value::Decimal(
-                    None,
-                    *ws.first().expect("Doesn't have width param"),
-                    *ws.last().expect("Doesn't have size param"),
-                );
+                    .collect::<Result<Vec<_>>>()?;
+                let [width, scale] = ws.as_slice() else {
+                    return Err(Error::new_spanned(
+                        arguments,
+                        format!("`{}` must have 2 generic arguments", path.to_token_stream()),
+                    ));
+                };
+                break 'data_type Value::Decimal(None, *width, *scale);
             } else if matches_path(path, &["std", "string", "String"]) {
                 break 'data_type Value::Varchar(None);
             } else if matches_path(path, &["time", "Time"])
@@ -159,92 +166,99 @@ pub fn decode_type(ty: &Type) -> TypeDecoded {
                     || matches_path(path, &["std", "sync", "Arc"])
                     || matches_path(path, &["std", "sync", "RwLock"]);
                 if is_wrapper || is_list || is_map {
-                    match &path
-                        .segments
-                        .last()
-                        .expect("Path must be non empty")
-                        .arguments
-                    {
-                        PathArguments::AngleBracketed(bracketed) => {
-                            let mut args = bracketed.args.iter();
-                            let mut generic_type = args
-                                .next()
-                                .expect("Must have at least one generic argument");
-                            if is_cow {
-                                generic_type = args
-                                    .next()
-                                    .expect("Must have at least two generic argument");
-                            }
-                            if let GenericArgument::Type(generic_type) = generic_type {
-                                let first_type = decode_type(&generic_type);
-                                if is_wrapper {
-                                    nullable = if is_option {
-                                        true
-                                    } else {
-                                        nullable || first_type.nullable
-                                    };
-                                    break 'data_type first_type.value;
-                                } else if is_list {
-                                    break 'data_type Value::List(
-                                        None,
-                                        Box::new(CollectionType {
-                                            element: first_type.value,
-                                            len: 0,
-                                        }),
-                                    );
-                                } else if is_map {
-                                    let panic_msg = &format!(
-                                        "Type `{}` must have two generic arguments at lease",
-                                        path.to_token_stream().to_string()
-                                    );
-                                    let GenericArgument::Type(second_type) =
-                                        bracketed.args.get(1).expect(panic_msg)
-                                    else {
-                                        panic!("{panic_msg}");
-                                    };
-                                    let second_type = decode_type(second_type);
-                                    break 'data_type Value::Map(
-                                        None,
-                                        Box::new(MapType {
-                                            key: first_type.value,
-                                            value: second_type.value,
-                                        }),
-                                    );
-                                }
-                            } else {
-                                panic!(
-                                    "{} must have a type as the first generic argument",
+                    let Some(PathArguments::AngleBracketed(bracketed)) =
+                        path.segments.last().map(|s| &s.arguments)
+                    else {
+                        return Err(Error::new_spanned(
+                            path,
+                            format!("`{}` must have a generic argument", path.to_token_stream()),
+                        ));
+                    };
+                    let mut args = bracketed.args.iter();
+                    let generic_arg = if is_cow { args.nth(1) } else { args.next() };
+                    let Some(generic_arg) = generic_arg else {
+                        return Err(Error::new_spanned(
+                            bracketed,
+                            format!(
+                                "`{}` is missing a generic type argument",
+                                path.to_token_stream()
+                            ),
+                        ));
+                    };
+                    let GenericArgument::Type(generic_type) = generic_arg else {
+                        return Err(Error::new_spanned(
+                            generic_arg,
+                            format!(
+                                "`{}` must have a type as its generic argument",
+                                path.to_token_stream()
+                            ),
+                        ));
+                    };
+                    let first_type = decode_type(generic_type)?;
+                    if is_wrapper {
+                        nullable = is_option || first_type.nullable;
+                        break 'data_type first_type.value;
+                    } else if is_list {
+                        break 'data_type Value::List(
+                            None,
+                            Box::new(CollectionType {
+                                element: first_type.value,
+                                len: 0,
+                            }),
+                        );
+                    } else if is_map {
+                        let Some(second_arg) = args.next() else {
+                            return Err(Error::new_spanned(
+                                bracketed,
+                                format!(
+                                    "Type `{}` must have at least two generic arguments",
                                     path.to_token_stream()
-                                )
-                            }
-                        }
-                        _ => panic!("`{}` must have a generic argument", path.to_token_stream()),
+                                ),
+                            ));
+                        };
+                        let GenericArgument::Type(second_type) = second_arg else {
+                            return Err(Error::new_spanned(
+                                second_arg,
+                                format!(
+                                    "Type `{}` must have a type as the second generic argument",
+                                    path.to_token_stream()
+                                ),
+                            ));
+                        };
+                        let second_type = decode_type(second_type)?;
+                        break 'data_type Value::Map(
+                            None,
+                            Box::new(MapType {
+                                key: first_type.value,
+                                value: second_type.value,
+                            }),
+                        );
                     }
                 }
             }
             Value::Unknown(None)
-        } else if let Type::Array(TypeArray {
-            elem,
-            len:
-                Expr::Lit(ExprLit {
-                    lit: Lit::Int(len, ..),
-                    ..
-                }),
-            ..
-        }) = ty
-        {
+        } else if let Type::Array(TypeArray { elem, len, .. }) = ty {
+            let Expr::Lit(ExprLit {
+                lit: Lit::Int(len), ..
+            }) = len
+            else {
+                return Err(Error::new_spanned(
+                    len,
+                    format!(
+                        "Expected an integer literal array length in `{}`",
+                        ty.to_token_stream()
+                    ),
+                ));
+            };
             break 'data_type Value::Array(
                 None,
                 Box::new(CollectionType {
-                    element: decode_type(&*elem).value,
-                    len: len.base10_parse().expect(&format!(
-                        "Expected an integer literal array length in `{}`",
-                        ty.to_token_stream().to_string()
-                    )),
+                    element: decode_type(elem)?.value,
+                    len: len.base10_parse()?,
                 }),
             );
         } else if let Type::Slice(TypeSlice { elem, .. }) = ty {
-            let element_type = decode_type(&*elem);
+            let element_type = decode_type(elem)?;
             if matches!(
                 element_type,
                 TypeDecoded {
@@ -257,16 +271,19 @@ pub fn decode_type(ty: &Type) -> TypeDecoded {
             break 'data_type Value::List(
                 None,
                 Box::new(CollectionType {
-                    element: decode_type(&*elem).value,
+                    element: element_type.value,
                     len: 0,
                 }),
             );
         } else {
-            panic!("Unexpected type `{}`", ty.to_token_stream().to_string())
+            return Err(Error::new_spanned(
+                ty,
+                format!("Unexpected type `{}`", ty.to_token_stream()),
+            ));
         }
     };
-    TypeDecoded {
+    Ok(TypeDecoded {
         value: data_type,
         nullable,
-    }
+    })
 }

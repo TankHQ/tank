@@ -1,9 +1,13 @@
 use crate::{MySQLDriver, MySQLQueryable, MySQLTransaction};
 use anyhow::anyhow;
-use core::fmt;
 use mysql_async::{ClientIdentity, Conn, Opts, OptsBuilder, prelude::Queryable};
 use rustls::crypto::{CryptoProvider, aws_lc_rs::default_provider};
-use std::{borrow::Cow, env, fmt::Debug, path::PathBuf};
+use std::{
+    borrow::Cow,
+    env,
+    fmt::{self, Debug},
+    path::PathBuf,
+};
 use tank_core::{Connection, Error, ErrorContext, Result, describe_url, impl_executor_transaction};
 use url::Url;
 
@@ -13,8 +17,6 @@ use url::Url;
 pub struct MySQLConnection {
     pub(crate) conn: MySQLQueryable<Conn>,
 }
-
-impl_executor_transaction!(MySQLDriver, MySQLConnection, conn);
 
 pub type MariaDBConnection = MySQLConnection;
 
@@ -128,6 +130,8 @@ impl Connection for MySQLConnection {
         MySQLTransaction::new(self)
     }
 }
+
+impl_executor_transaction!(MySQLDriver, MySQLConnection, conn);
 
 impl Debug for MySQLConnection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

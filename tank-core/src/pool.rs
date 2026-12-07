@@ -14,54 +14,6 @@ use std::{
     time::Duration,
 };
 
-/// The [`Manager`] that backs every Tank connection pool.
-///
-/// A manager holds the [`Driver`] and the database URL; it knows how to open
-/// new connections on demand and how to validate recycled ones.  You do not
-/// need to construct or interact with this type directly, it is created
-/// internally by [`Driver::connect_pool`].
-#[derive(Debug)]
-pub struct DBConnectionManager<D: Driver> {
-    driver: D,
-    url: Cow<'static, str>,
-}
-
-impl<D: Driver> DBConnectionManager<D> {
-    pub const fn new(driver: D, url: Cow<'static, str>) -> Self {
-        Self { driver, url }
-    }
-}
-
-impl<D: Driver> Manager for DBConnectionManager<D> {
-    type Type = D::Connection;
-    type Error = Error;
-    async fn create(&self) -> Result<Self::Type> {
-        Ok(D::Connection::connect(&self.driver, self.url.clone()).await?)
-    }
-    fn recycle(
-        &self,
-        _: &mut Self::Type,
-        _: &Metrics,
-    ) -> impl Future<Output = RecycleResult<Self::Error>> + Send {
-        future::ready(RecycleResult::Ok(()))
-    }
-}
-
-/// A database connection borrowed from a [`ConnectionPool`].
-///
-/// Implements both [`Executor`] and [`Connection`], so it can be used anywhere
-/// a plain connection is expected.  Deref-coerces to the underlying driver
-/// connection (`D::Connection`) via [`Deref`]/[`DerefMut`], giving access to
-/// any driver-specific extension methods.
-///
-/// The borrowed connection is automatically returned to the pool when this
-/// value is dropped. If you need to take full ownership of the connection
-/// outside pool management, call [`ConnectionPool::detach`] instead.
-#[derive(Debug)]
-pub struct PooledConnection<D: Driver> {
-    pub(crate) object: Object<DBConnectionManager<D>>,
-}
-
 /// A managed pool of reusable database connections.
 ///
 /// Every method that yields connections produces a [`PooledConnection`]
@@ -79,13 +31,13 @@ pub trait ConnectionPool<D: Driver>: Sync + Send + Debug {
     /// Acquires a connection from the pool with an explicit timeout.
     ///
     /// Identical to [`get`](ConnectionPool::get) but overrides the configured
-    /// wait timeout with `timeout`.  Useful when individual call sites need
+    /// wait timeout with `timeout`. Useful when individual call sites need
     /// stricter or looser deadlines than the pool-level default.
     fn timeout_get<'s>(&'s self, timeout: Duration) -> BoxFuture<'s, Result<PooledConnection<D>>>;
 
     /// Acquires a connection and removes it from pool management.
     ///
-    /// The returned `D::Connection` is a plain, pool-unaware connection.  It
+    /// The returned `D::Connection` is a plain, pool-unaware connection. It
     /// will **not** be returned to the pool when dropped, the underlying
     /// database connection is closed instead. Use this when you need to hand
     /// a connection to code that does not know about the pool, or when you
@@ -95,13 +47,13 @@ pub trait ConnectionPool<D: Driver>: Sync + Send + Debug {
     /// Changes the maximum number of connections the pool may hold.
     fn resize(&self, max_size: usize) -> Result<()>;
 
-    /// Converts this pool into a sized type-erased `Box<dyn ConnectionPool<D>>`.
+    /// Converts this pool into a sized type-erased `Box<dyn ConnectionPool<D> + Send + Sync>`.
     fn into_box(self) -> Box<dyn ConnectionPool<D> + Send + Sync>
     where
         Self: Sized,
         D: 'static;
 
-    /// Converts this pool into a sized type-erased `Arc<dyn ConnectionPool<D>>`.
+    /// Converts this pool into a sized type-erased `Arc<dyn ConnectionPool<D> + Send + Sync>`.
     fn into_arc(self) -> Arc<dyn ConnectionPool<D> + Send + Sync>
     where
         Self: Sized,
@@ -120,7 +72,7 @@ where
         async move {
             let object = Pool::<DBConnectionManager<D>>::get(self)
                 .await
-                .map_err(|e| anyhow!("{e:#?}"))?;
+                .map_err(|error| anyhow!("{error:#?}"))?;
             Ok(PooledConnection { object })
         }
         .boxed()
@@ -133,7 +85,7 @@ where
                 &Timeouts::wait_millis(timeout.as_millis() as u64),
             )
             .await
-            .map_err(|e| anyhow!("{e:#?}"))?;
+            .map_err(|error| anyhow!("{error:#?}"))?;
             Ok(PooledConnection::<D> { object })
         }
         .boxed()
@@ -144,10 +96,10 @@ where
         Self: Sized,
     {
         async {
-            let v = Pool::<DBConnectionManager<D>>::get(self)
+            let object = Pool::<DBConnectionManager<D>>::get(self)
                 .await
-                .map_err(|e| anyhow!("{e:#?}"))?;
-            Ok(Object::<DBConnectionManager<D>>::take(v))
+                .map_err(|error| anyhow!("{error:#?}"))?;
+            Ok(Object::<DBConnectionManager<D>>::take(object))
         }
         .boxed()
     }
@@ -175,6 +127,39 @@ where
     fn close(self) -> BoxFuture<'static, Result<()>> {
         Self::close(&self);
         future::ready(Ok(())).boxed()
+    }
+}
+
+/// A database connection borrowed from a [`ConnectionPool`].
+///
+/// Implements both [`Executor`] and [`Connection`], so it can be used anywhere
+/// a plain connection is expected. Deref-coerces to the underlying driver
+/// connection (`D::Connection`) via [`Deref`]/[`DerefMut`], giving access to
+/// any driver-specific extension methods.
+///
+/// The borrowed connection is automatically returned to the pool when this
+/// value is dropped. If you need to take full ownership of the connection
+/// outside pool management, call [`ConnectionPool::detach`] instead.
+#[derive(Debug)]
+pub struct PooledConnection<D: Driver> {
+    pub(crate) object: Object<DBConnectionManager<D>>,
+}
+
+impl<D: Driver> Connection for PooledConnection<D> {
+    fn connect(
+        _driver: &D,
+        _url: Cow<'static, str>,
+    ) -> impl Future<Output = Result<<D as Driver>::Connection>> + Send
+    where
+        Self: Sized,
+    {
+        future::ready(Err(anyhow!(
+            "Cannot connect using a PooledConnection, such object must be obtained from a connection pool",
+        )))
+    }
+
+    fn begin(&mut self) -> impl Future<Output = Result<<D as Driver>::Transaction<'_>>> + Send {
+        self.object.begin()
     }
 }
 
@@ -235,26 +220,9 @@ impl<D: Driver> Executor for PooledConnection<D> {
     }
 }
 
-impl<D: Driver> Connection for PooledConnection<D> {
-    fn connect(
-        _driver: &D,
-        _url: Cow<'static, str>,
-    ) -> impl Future<Output = Result<<D as Driver>::Connection>> + Send
-    where
-        Self: Sized,
-    {
-        future::ready(Err(anyhow!(
-            "Cannot connect using a PooledConnection, such object must be obtained from a connection pool",
-        )))
-    }
-
-    fn begin(&mut self) -> impl Future<Output = Result<<D as Driver>::Transaction<'_>>> + Send {
-        self.object.begin()
-    }
-}
-
 impl<D: Driver> Deref for PooledConnection<D> {
     type Target = D::Connection;
+
     fn deref(&self) -> &Self::Target {
         &self.object
     }
@@ -275,5 +243,40 @@ impl<D: Driver> AsRef<D::Connection> for PooledConnection<D> {
 impl<D: Driver> AsMut<D::Connection> for PooledConnection<D> {
     fn as_mut(&mut self) -> &mut D::Connection {
         &mut self.object
+    }
+}
+
+/// The [`Manager`] that backs every Tank connection pool.
+///
+/// A manager holds the [`Driver`] and the database URL. It knows how to open
+/// new connections on demand and how to validate recycled ones. You do not
+/// need to construct or interact with this type directly, it is created
+/// internally by [`Driver::connect_pool`].
+#[derive(Debug)]
+pub struct DBConnectionManager<D: Driver> {
+    driver: D,
+    url: Cow<'static, str>,
+}
+
+impl<D: Driver> DBConnectionManager<D> {
+    pub const fn new(driver: D, url: Cow<'static, str>) -> Self {
+        Self { driver, url }
+    }
+}
+
+impl<D: Driver> Manager for DBConnectionManager<D> {
+    type Type = D::Connection;
+    type Error = Error;
+
+    async fn create(&self) -> Result<Self::Type> {
+        Ok(D::Connection::connect(&self.driver, self.url.clone()).await?)
+    }
+
+    fn recycle(
+        &self,
+        _: &mut Self::Type,
+        _: &Metrics,
+    ) -> impl Future<Output = RecycleResult<Self::Error>> + Send {
+        future::ready(RecycleResult::Ok(()))
     }
 }

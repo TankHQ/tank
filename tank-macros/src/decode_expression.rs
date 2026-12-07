@@ -1,8 +1,8 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{
-    BinOp, Block, Expr, ExprGroup, ExprLit, ExprMacro, ExprPath, LitStr, Macro, Member, Pat, Path,
-    Stmt, Type, TypePath, spanned::Spanned,
+    BinOp, Block, Error, Expr, ExprGroup, ExprLit, ExprMacro, ExprPath, Lit, LitStr, Macro, Member,
+    Pat, Result, ReturnType, Stmt, Type, TypePath, UnOp, spanned::Spanned,
 };
 use tank_core::{decode_type, matches_path};
 
@@ -14,31 +14,62 @@ fn unwrap_group(expr: &Expr) -> &Expr {
 }
 
 /// The single expression of a `CASE` branch body: `{ expr }`.
-fn decode_branch(block: &Block) -> TokenStream {
+fn decode_branch(block: &Block) -> Result<TokenStream> {
     match block.stmts.as_slice() {
         [Stmt::Expr(expr, None)] => decode_expression(expr),
-        _ => panic!(
-            "A CASE branch must contain exactly one expression, found `{}`",
-            block.to_token_stream()
-        ),
+        [Stmt::Expr(_, Some(semi))] => Err(Error::new_spanned(
+            semi,
+            "Unexpected semicolon in CASE branch expression",
+        )),
+        _ => Err(Error::new_spanned(
+            block,
+            format!(
+                "A CASE branch must contain exactly one expression, found `{}`",
+                block.to_token_stream()
+            ),
+        )),
     }
 }
 
 /// The values a `match` arm pattern compares against: literals, paths, `#variables` and `a | b`.
-fn decode_patterns(pat: &Pat, out: &mut Vec<TokenStream>) {
+fn decode_patterns(pat: &Pat, out: &mut Vec<TokenStream>) -> Result<()> {
     match pat {
-        Pat::Or(v) => v.cases.iter().for_each(|case| decode_patterns(case, out)),
+        Pat::Or(v) => v
+            .cases
+            .iter()
+            .try_for_each(|case| decode_patterns(case, out)),
         Pat::Paren(v) => decode_patterns(&v.pat, out),
-        Pat::Path(v) if v.path.is_ident("NULL") => {
-            panic!("`NULL` never compares equal in a CASE, use `if value == NULL {{ .. }}` instead")
+        Pat::Guard(g) => {
+            let mut tokens = g.if_token.to_token_stream();
+            g.guard.to_tokens(&mut tokens);
+            Err(Error::new_spanned(
+                tokens,
+                "CASE arms cannot have guards, use `if .. else` for conditions",
+            ))
         }
-        Pat::Lit(v) => out.push(decode_expression(&Expr::Lit(v.clone()))),
-        Pat::Path(v) => out.push(decode_expression(&Expr::Path(v.clone()))),
-        Pat::Macro(v) => out.push(decode_expression(&Expr::Macro(v.clone()))),
-        _ => panic!(
-            "Unsupported CASE pattern `{}`, expected literals, paths, `#variables` or `a | b`",
-            pat.to_token_stream()
-        ),
+        Pat::Path(v) if v.path.is_ident("NULL") => Err(Error::new_spanned(
+            v,
+            "`NULL` never compares equal in a CASE, use `if value == NULL { .. }` instead",
+        )),
+        Pat::Lit(v) => {
+            out.push(decode_expression(&Expr::Lit(v.clone()))?);
+            Ok(())
+        }
+        Pat::Path(v) => {
+            out.push(decode_expression(&Expr::Path(v.clone()))?);
+            Ok(())
+        }
+        Pat::Macro(v) => {
+            out.push(decode_expression(&Expr::Macro(v.clone()))?);
+            Ok(())
+        }
+        _ => Err(Error::new_spanned(
+            pat,
+            format!(
+                "Unsupported CASE pattern `{}`, expected literals, paths, `#variables` or `a | b`",
+                pat.to_token_stream()
+            ),
+        )),
     }
 }
 
@@ -67,8 +98,8 @@ fn case_tokens(
     }
 }
 
-pub fn decode_expression(expr: &Expr) -> TokenStream {
-    match expr {
+pub fn decode_expression(expr: &Expr) -> Result<TokenStream> {
+    Ok(match expr {
         Expr::Binary(expr_binary) => {
             let lhs = expr_binary.left.as_ref();
             let mut rhs = expr_binary.right.as_ref();
@@ -86,72 +117,61 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
                 BinOp::Shl(..) => quote! { ::tank::BinaryOpType::ShiftLeft },
                 BinOp::Shr(..) => quote! { ::tank::BinaryOpType::ShiftRight },
                 BinOp::Eq(..) | BinOp::Ne(..) => {
-                    let mut result = match op {
-                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Equal },
-                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::NotEqual },
-                        _ => unreachable!(),
+                    let is_eq = matches!(op, BinOp::Eq(..));
+                    let mut result = if is_eq {
+                        quote! { ::tank::BinaryOpType::Equal }
+                    } else {
+                        quote! { ::tank::BinaryOpType::NotEqual }
                     };
                     if let Expr::Cast(cast) = unwrap_group(expr_binary.right.as_ref()) {
-                        if let Type::Path(TypePath {
-                            path: Path { segments, .. },
-                            ..
-                        }) = cast.ty.as_ref()
+                        if let Type::Path(TypePath { path, .. }) = cast.ty.as_ref()
+                            && let Some(identifier) = path.get_ident()
                         {
-                            if segments.len() == 1 {
-                                let identifier = &segments
-                                    .last()
-                                    .expect("The path has exactly one segment on this branch")
-                                    .ident;
-                                if identifier == "IN" {
-                                    rhs = &cast.expr;
-                                    result = match op {
-                                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::In },
-                                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::NotIn },
-                                        _ => unreachable!(),
-                                    }
-                                } else if identifier == "IS" {
-                                    rhs = &cast.expr;
-                                    result = match op {
-                                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Is },
-                                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::IsNot },
-                                        _ => unreachable!(),
-                                    }
-                                } else if identifier == "LIKE" {
-                                    rhs = &cast.expr;
-                                    result = match op {
-                                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Like },
-                                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::NotLike },
-                                        _ => unreachable!(),
-                                    }
-                                } else if identifier == "REGEXP" {
-                                    rhs = &cast.expr;
-                                    result = match op {
-                                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Regexp },
-                                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::NotRegexp },
-                                        _ => unreachable!(),
-                                    }
-                                } else if identifier == "GLOB" {
-                                    rhs = &cast.expr;
-                                    result = match op {
-                                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Glob },
-                                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::NotGlob },
-                                        _ => unreachable!(),
-                                    }
-                                }
+                            if identifier == "IN" {
+                                rhs = &cast.expr;
+                                result = if is_eq {
+                                    quote! { ::tank::BinaryOpType::In }
+                                } else {
+                                    quote! { ::tank::BinaryOpType::NotIn }
+                                };
+                            } else if identifier == "IS" {
+                                rhs = &cast.expr;
+                                result = if is_eq {
+                                    quote! { ::tank::BinaryOpType::Is }
+                                } else {
+                                    quote! { ::tank::BinaryOpType::IsNot }
+                                };
+                            } else if identifier == "LIKE" {
+                                rhs = &cast.expr;
+                                result = if is_eq {
+                                    quote! { ::tank::BinaryOpType::Like }
+                                } else {
+                                    quote! { ::tank::BinaryOpType::NotLike }
+                                };
+                            } else if identifier == "REGEXP" {
+                                rhs = &cast.expr;
+                                result = if is_eq {
+                                    quote! { ::tank::BinaryOpType::Regexp }
+                                } else {
+                                    quote! { ::tank::BinaryOpType::NotRegexp }
+                                };
+                            } else if identifier == "GLOB" {
+                                rhs = &cast.expr;
+                                result = if is_eq {
+                                    quote! { ::tank::BinaryOpType::Glob }
+                                } else {
+                                    quote! { ::tank::BinaryOpType::NotGlob }
+                                };
                             }
                         }
-                    } else if let Expr::Path(ExprPath {
-                        path: Path { segments, .. },
-                        ..
-                    }) = expr_binary.right.as_ref()
+                    } else if let Expr::Path(ExprPath { path, .. }) = expr_binary.right.as_ref()
+                        && path.is_ident("NULL")
                     {
-                        if segments.iter().map(|v| &v.ident).eq(["NULL"].iter()) {
-                            result = match op {
-                                BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Is },
-                                BinOp::Ne(..) => quote! { ::tank::BinaryOpType::IsNot },
-                                _ => unreachable!(),
-                            };
-                        }
+                        result = if is_eq {
+                            quote! { ::tank::BinaryOpType::Is }
+                        } else {
+                            quote! { ::tank::BinaryOpType::IsNot }
+                        };
                     }
                     result
                 }
@@ -159,10 +179,10 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
                 BinOp::Le(..) => quote! { ::tank::BinaryOpType::LessEqual },
                 BinOp::Ge(..) => quote! { ::tank::BinaryOpType::GreaterEqual },
                 BinOp::Gt(..) => quote! { ::tank::BinaryOpType::Greater },
-                _ => panic!("Unexpected binary operator"),
+                other => return Err(Error::new_spanned(other, "Unexpected binary operator")),
             };
-            let lhs = decode_expression(lhs);
-            let rhs = decode_expression(rhs);
+            let lhs = decode_expression(lhs)?;
+            let rhs = decode_expression(rhs)?;
             quote! {
                 ::tank::BinaryOp {
                     op: #op,
@@ -172,8 +192,8 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
             }
         }
         Expr::Index(v) => {
-            let lhs = decode_expression(&v.expr);
-            let rhs = decode_expression(&v.index);
+            let lhs = decode_expression(&v.expr)?;
+            let rhs = decode_expression(&v.index)?;
             quote! {
                 ::tank::BinaryOp {
                     op: ::tank::BinaryOpType::Indexing,
@@ -183,16 +203,19 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
             }
         }
         Expr::Cast(cast) => {
-            let lhs = decode_expression(&cast.expr);
+            let lhs = decode_expression(&cast.expr)?;
             let rhs = match cast.ty.as_ref() {
                 Type::Path(TypePath { path, .. }) => decode_expression(&Expr::Path(ExprPath {
                     attrs: Default::default(),
                     qself: None,
                     path: path.clone(),
-                })),
-                _ => panic!(
-                    "Unexpected cast type, cast can only be a type or the special keyworkds: `IS`, `LIKE`, `REGEXP`, `GLOB`"
-                ),
+                }))?,
+                other => {
+                    return Err(Error::new_spanned(
+                        other,
+                        "Unexpected cast type, cast can only be a type or the special keywords: `IS`, `LIKE`, `REGEXP`, `GLOB`",
+                    ));
+                }
             };
             quote! {
                 ::tank::BinaryOp {
@@ -204,11 +227,16 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
         }
         Expr::Unary(v) => {
             let op = match v.op {
-                syn::UnOp::Not(..) => quote! { ::tank::UnaryOpType::Not },
-                syn::UnOp::Neg(..) => quote! { ::tank::UnaryOpType::Negative },
-                _ => panic!("Unsupported operator `{}`", v.op.to_token_stream()),
+                UnOp::Not(..) => quote! { ::tank::UnaryOpType::Not },
+                UnOp::Neg(..) => quote! { ::tank::UnaryOpType::Negative },
+                other => {
+                    return Err(Error::new_spanned(
+                        other,
+                        format!("Unsupported operator `{}`", other.to_token_stream()),
+                    ));
+                }
             };
-            let arg = decode_expression(v.expr.as_ref());
+            let arg = decode_expression(v.expr.as_ref())?;
             quote! {
                 ::tank::UnaryOp {
                     op: #op,
@@ -217,23 +245,28 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
             }
         }
         Expr::Call(v) => {
-            let f = v.func.as_ref();
-            let Expr::Path(ExprPath { path, .. }) = f else {
-                panic!(
-                    "Function `{}` must be a path or some identifier",
-                    v.into_token_stream(),
-                );
+            let Expr::Path(ExprPath { path, .. }) = v.func.as_ref() else {
+                return Err(Error::new_spanned(
+                    &v.func,
+                    format!(
+                        "Function `{}` must be a path or some identifier",
+                        v.to_token_stream()
+                    ),
+                ));
             };
             if path.is_ident("CAST")
                 && v.args.len() == 1
                 && let Some(Expr::Cast(cast)) = v.args.first()
             {
-                let lhs = decode_expression(&cast.expr);
+                let lhs = decode_expression(&cast.expr)?;
                 let rhs = match cast.ty.as_ref() {
-                    Type::Path(..) => decode_type(&cast.ty).value.into_token_stream(),
-                    _ => panic!(
-                        "Unexpected cast type, cast can only be a Rust valid type (check tank::Value)"
-                    ),
+                    Type::Path(..) => decode_type(&cast.ty)?.value.into_token_stream(),
+                    other => {
+                        return Err(Error::new_spanned(
+                            other,
+                            "Unexpected cast type, cast can only be a Rust valid type (check tank::Value)",
+                        ));
+                    }
                 };
                 quote! {
                     ::tank::BinaryOp {
@@ -243,33 +276,37 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
                     }
                 }
             } else {
-                let args = v.args.iter().map(|v| decode_expression(v));
+                let args = v
+                    .args
+                    .iter()
+                    .map(decode_expression)
+                    .collect::<Result<Vec<_>>>()?;
                 let path = path.into_token_stream().to_string();
                 quote! { ::tank::Operand::Call(&#path, &[#(&#args),*]) }
             }
         }
-        Expr::Lit(ExprLit { lit: v, .. }) => {
-            let v = match v {
-                syn::Lit::Bool(v) => quote! { ::tank::Operand::LitBool(#v) },
-                syn::Lit::Int(v) => {
-                    let value = v.base10_parse::<i128>().unwrap_or_else(|e| {
-                        panic!("Integer literal is out of range for i128: {e}")
-                    });
-                    quote! { ::tank::Operand::LitInt(#value) }
-                }
-                syn::Lit::Float(v) => quote! { ::tank::Operand::LitFloat(#v as _) },
-                syn::Lit::Str(v) => quote! { ::tank::Operand::LitStr(#v) },
-                syn::Lit::Char(v) => {
-                    let s = LitStr::new(&v.value().to_string(), v.span());
-                    quote! { ::tank::Operand::LitStr(#s) }
-                }
-                _ => panic!(
-                    "Unexpected value {:?} in a sql expression",
-                    v.into_token_stream()
-                ),
-            };
-            quote! { #v }
-        }
+        Expr::Lit(ExprLit { lit: v, .. }) => match v {
+            Lit::Bool(v) => quote! { ::tank::Operand::LitBool(#v) },
+            Lit::Int(v) => {
+                let value = v.base10_parse::<i128>()?;
+                quote! { ::tank::Operand::LitInt(#value) }
+            }
+            Lit::Float(v) => quote! { ::tank::Operand::LitFloat(#v as _) },
+            Lit::Str(v) => quote! { ::tank::Operand::LitStr(#v) },
+            Lit::Char(v) => {
+                let s = LitStr::new(&v.value().to_string(), v.span());
+                quote! { ::tank::Operand::LitStr(#s) }
+            }
+            other => {
+                return Err(Error::new_spanned(
+                    other,
+                    format!(
+                        "Unexpected literal `{}` in a SQL expression",
+                        other.to_token_stream()
+                    ),
+                ));
+            }
+        },
         Expr::Macro(ExprMacro {
             mac: Macro { path, tokens, .. },
             ..
@@ -280,8 +317,6 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
                 quote! { ::tank::Operand::Asterisk }
             } else if matches_path(path, &["tank", "question_mark"]) {
                 quote! { ::tank::Operand::QuestionMark }
-            } else if matches_path(path, &["tank", "current_timestamp_ms"]) {
-                quote! { ::tank::Operand::CurrentTimestampMs }
             } else {
                 quote! { #path!(#tokens) }
             }
@@ -293,14 +328,14 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
             let otherwise = loop {
                 match current {
                     Expr::If(v) => {
-                        when.push((decode_expression(&v.cond), decode_branch(&v.then_branch)));
+                        when.push((decode_expression(&v.cond)?, decode_branch(&v.then_branch)?));
                         match &v.else_branch {
                             Some((_, branch)) => current = branch,
                             None => break None,
                         }
                     }
-                    Expr::Block(v) => break Some(decode_branch(&v.block)),
-                    _ => break Some(decode_expression(current)),
+                    Expr::Block(v) => break Some(decode_branch(&v.block)?),
+                    _ => break Some(decode_expression(current)?),
                 }
             };
             case_tokens(None, when, otherwise)
@@ -310,83 +345,210 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
             let mut when = Vec::new();
             let mut otherwise = None;
             for (i, arm) in v.arms.iter().enumerate() {
-                if arm.guard.is_some() {
-                    panic!("CASE arms cannot have guards, use `if .. else` for conditions");
+                if let Pat::Guard(g) = &arm.pat {
+                    let mut tokens = g.if_token.to_token_stream();
+                    g.guard.to_tokens(&mut tokens);
+                    return Err(Error::new_spanned(
+                        tokens,
+                        "CASE arms cannot have guards, use `if .. else` for conditions",
+                    ));
                 }
-                let then = decode_expression(&arm.body);
+                let then = decode_expression(&arm.body)?;
                 if let Pat::Wild(..) = arm.pat {
                     if i + 1 != v.arms.len() {
-                        panic!("The `_` arm of a CASE must be the last one");
+                        return Err(Error::new_spanned(
+                            &arm.pat,
+                            "The `_` arm of a CASE must be the last one",
+                        ));
                     }
                     otherwise = Some(then);
                     continue;
                 }
                 let mut values = Vec::new();
-                decode_patterns(&arm.pat, &mut values);
+                decode_patterns(&arm.pat, &mut values)?;
                 when.extend(values.into_iter().map(|value| (value, then.clone())));
             }
-            case_tokens(Some(decode_expression(&v.expr)), when, otherwise)
+            case_tokens(Some(decode_expression(&v.expr)?), when, otherwise)
         }
-        Expr::Block(v) => decode_branch(&v.block),
-        Expr::MethodCall(_) => todo!("Expr::MethodCall"),
-        Expr::Paren(v) => decode_expression(&v.expr),
-        Expr::Path(ExprPath { path, .. }) => {
-            if path.segments.len() > 1 {
-                quote! { #path }
+        Expr::Block(v) => decode_branch(&v.block)?,
+        Expr::Closure(v) => {
+            v.modifiers.require_empty()?;
+            if let Some(lifetimes) = &v.lifetimes {
+                return Err(Error::new_spanned(
+                    lifetimes,
+                    "Lambda expressions do not support lifetime binders",
+                ));
+            }
+            if let Some(constness) = &v.constness {
+                return Err(Error::new_spanned(
+                    constness,
+                    "Lambda expressions do not support `const`",
+                ));
+            }
+            if let Some(asyncness) = &v.asyncness {
+                return Err(Error::new_spanned(
+                    asyncness,
+                    "Lambda expressions do not support `async`",
+                ));
+            }
+            if let Some(capture) = &v.capture {
+                return Err(Error::new_spanned(
+                    capture,
+                    "Lambda expressions do not support `move`",
+                ));
+            }
+            if !matches!(v.output, ReturnType::Default) {
+                return Err(Error::new_spanned(
+                    &v.output,
+                    "Lambda expressions do not support explicit return types",
+                ));
+            }
+            let params = v
+                .inputs
+                .iter()
+                .map(|pat| match pat {
+                    Pat::Ident(ident)
+                        if ident.attrs.is_empty()
+                            && ident.by_ref.is_none()
+                            && ident.mutability.is_none()
+                            && ident.subpat.is_none() =>
+                    {
+                        Ok(LitStr::new(&ident.ident.to_string(), ident.ident.span()))
+                    }
+                    Pat::Wild(wild) => Ok(LitStr::new("_", wild.span())),
+                    _ => Err(Error::new_spanned(
+                        pat,
+                        format!(
+                            "Lambda parameters must be plain identifiers, found `{}`",
+                            pat.to_token_stream()
+                        ),
+                    )),
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let body = decode_expression(&v.body)?;
+            quote! { ::tank::Operand::Lambda(&[#(#params),*], &#body) }
+        }
+        Expr::MethodCall(v) => {
+            let method = v.method.to_string();
+            if (method == "__tank_json" || method == "__tank_json_text") && v.args.len() == 1 {
+                let mut receiver = v.receiver.as_ref();
+                loop {
+                    match receiver {
+                        Expr::Group(g) => receiver = &g.expr,
+                        Expr::Paren(p) => receiver = &p.expr,
+                        _ => break,
+                    }
+                }
+                if let Expr::MethodCall(inner) = receiver
+                    && inner.method == "__tank_json_text"
+                {
+                    let mut tokens = v.method.to_token_stream();
+                    v.args.to_tokens(&mut tokens);
+                    return Err(Error::new_spanned(
+                        tokens,
+                        "Cannot access a JSON key after `->>` (which extracts text). Use `->` for intermediate steps",
+                    ));
+                }
+                let op = if method == "__tank_json" {
+                    quote! { ::tank::BinaryOpType::JsonAccess }
+                } else {
+                    quote! { ::tank::BinaryOpType::JsonAccessText }
+                };
+                let lhs = decode_expression(&v.receiver)?;
+                let rhs = decode_expression(&v.args[0])?;
+                quote! {
+                    ::tank::BinaryOp {
+                        op: #op,
+                        lhs: #lhs,
+                        rhs: #rhs,
+                    }
+                }
             } else {
-                let ident = path
-                    .get_ident()
-                    .expect("The path is expected to be identifier");
+                let mut tokens = v.dot_token.to_token_stream();
+                v.method.to_tokens(&mut tokens);
+                v.paren_token.surround(&mut tokens, |t| v.args.to_tokens(t));
+                return Err(Error::new_spanned(
+                    tokens,
+                    format!(
+                        "Unsupported method call `{}` in SQL expression",
+                        v.to_token_stream()
+                    ),
+                ));
+            }
+        }
+        Expr::Paren(v) => decode_expression(&v.expr)?,
+        Expr::Path(ExprPath { path, .. }) => {
+            if let Some(ident) = path.get_ident() {
                 if ident == "NULL" {
                     quote!(::tank::Operand::Null)
                 } else {
-                    let v = LitStr::new(&path.to_token_stream().to_string(), path.span());
+                    let v = LitStr::new(&ident.to_string(), ident.span());
                     quote!(::tank::Operand::LitIdent(#v))
                 }
+            } else {
+                quote! { #path }
             }
         }
         Expr::Field(v) => {
             let mut current = expr;
-            let mut segments = Vec::new();
-            let do_panic = || {
-                panic!(
-                    "Unexpected field expression {}, it should dot separated names like: namespace.table.column",
-                    v.to_token_stream().to_string()
-                )
-            };
-            loop {
-                match current {
-                    Expr::Field(field) => {
-                        match &field.member {
-                            Member::Named(ident) => segments.push(ident.to_string()),
-                            _ => do_panic(),
-                        }
-                        current = &field.base;
+            let mut fields = Vec::new();
+            while let Expr::Field(field) = current {
+                match &field.member {
+                    Member::Named(ident) => fields.push(ident.to_string()),
+                    other => {
+                        return Err(Error::new_spanned(
+                            other,
+                            format!(
+                                "Unexpected field expression `{}`, it should use named fields like `table.column` or `Entity::column.field`",
+                                v.to_token_stream()
+                            ),
+                        ));
                     }
-                    Expr::Path(path) => {
-                        for segment in path.path.segments.iter().rev() {
-                            segments.push(segment.ident.to_string());
-                        }
-                        break;
-                    }
-                    _ => do_panic(),
                 }
+                current = unwrap_group(&field.base);
             }
-            let segments = segments.into_iter().rev().collect::<Vec<_>>();
-            quote! { ::tank::Operand::LitField(&[#(#segments),*]) }
+            if let Expr::Path(path) = current
+                && let Some(ident) = path.path.get_ident()
+            {
+                fields.push(ident.to_string());
+                let segments = fields.into_iter().rev().collect::<Vec<_>>();
+                quote! { ::tank::Operand::LitField(&[#(#segments),*]) }
+            } else {
+                let mut acc = decode_expression(current)?;
+                for field in fields.into_iter().rev() {
+                    acc = quote! {
+                        ::tank::BinaryOp {
+                            op: ::tank::BinaryOpType::FieldAccess,
+                            lhs: #acc,
+                            rhs: ::tank::Operand::LitIdent(#field),
+                        }
+                    };
+                }
+                acc
+            }
         }
         Expr::Array(v) => {
-            let cells = v.elems.iter().map(decode_expression);
+            let cells = v
+                .elems
+                .iter()
+                .map(decode_expression)
+                .collect::<Result<Vec<_>>>()?;
             quote! { ::tank::Operand::LitList(&[#(&#cells as &dyn ::tank::Expression),*]) }
         }
         Expr::Tuple(v) => {
-            let cells = v.elems.iter().map(decode_expression);
+            let cells = v
+                .elems
+                .iter()
+                .map(decode_expression)
+                .collect::<Result<Vec<_>>>()?;
             quote! { ::tank::Operand::LitTuple(&[#(&#cells as &dyn ::tank::Expression),*]) }
         }
-        Expr::Group(ExprGroup { expr, .. }) => decode_expression(&expr),
-        _ => panic!(
-            "Unexpected expression `{}`",
-            expr.to_token_stream().to_string()
-        ),
-    }
+        Expr::Group(ExprGroup { expr, .. }) => decode_expression(expr)?,
+        _ => {
+            return Err(Error::new_spanned(
+                expr,
+                format!("Unexpected expression `{}`", expr.to_token_stream()),
+            ));
+        }
+    })
 }

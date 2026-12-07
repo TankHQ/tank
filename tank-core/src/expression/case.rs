@@ -18,13 +18,6 @@ pub struct Case<'a> {
     pub otherwise: Option<&'a dyn Expression>,
 }
 
-impl OpPrecedence for Case<'_> {
-    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
-        // Delimited by `CASE` .. `END`, never needs parentheses.
-        1_000_000
-    }
-}
-
 impl Expression for Case<'_> {
     fn write_query(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
         writer.write_case(context, out, self);
@@ -38,5 +31,12 @@ impl Expression for Case<'_> {
         out: &mut AnyQuery,
     ) -> bool {
         matcher.visit_case(writer, context, out, self)
+    }
+}
+
+impl OpPrecedence for Case<'_> {
+    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
+        // Delimited by `CASE` .. `END`, never needs parentheses.
+        1_000_000
     }
 }

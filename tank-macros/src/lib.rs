@@ -12,28 +12,30 @@ mod from_row_trait;
 
 use crate::{
     cols::ColList,
+    column_trait::column_trait,
     decode_column::ColumnMetadata,
+    decode_expression::decode_expression,
+    decode_join::JoinParsed,
     decode_table::{TableMetadata, decode_table},
     encode_column_def::encode_column_def,
     field_value_trait::field_value_trait,
+    frag_evaluated::flag_evaluated,
     from_row_trait::from_row_trait,
 };
-use column_trait::column_trait;
-use decode_column::decode_column;
-use decode_expression::decode_expression;
-use decode_join::JoinParsed;
-use frag_evaluated::flag_evaluated;
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::{
-    Expr, Ident, Index, ItemStruct, parse_macro_input, parse2, punctuated::Punctuated,
+    Error, Expr, Ident, Index, ItemStruct, parse_macro_input, parse2, punctuated::Punctuated,
     token::AndAnd,
 };
 
 #[proc_macro_derive(Entity, attributes(tank))]
 pub fn derive_entity(input: TokenStream) -> TokenStream {
-    let table = decode_table(parse_macro_input!(input as ItemStruct));
+    let table = match decode_table(parse_macro_input!(input as ItemStruct)) {
+        Ok(table) => table,
+        Err(error) => return error.into_compile_error().into(),
+    };
     let ident = &table.item.ident;
     let name = &table.name;
     let schema = &table.schema;
@@ -220,18 +222,22 @@ pub fn join(input: TokenStream) -> TokenStream {
 /// - `42`, `1.2`, `"Alpha"`, `true`, `NULL`, `[1, 2, 3]` literal values
 /// - `#value` variable evaluation
 /// - `RadioLog::signal_strength` column reference
-/// - `Operator::id == #some_uuid` comparison: `==`, `!=`, `>`, `>=`. `<`, `<=`
+/// - `Operator::id == #some_uuid` comparison: `==`, `!=`, `>`, `>=`, `<`, `<=`
 /// - `!Operator::is_certified || RadioLog::signal_strength < -20` logical: `&&`, `||`, `!`
 /// - `(a + b) * (c - d)` math operations: `+`, `-`, `*`, `/`, `%`
 /// - `(flags >> 1) & 3` bitwise operations: `|`, `&`, `<<`, `>>`
 /// - `[1, 2, 3][0]` array or map indexing
+/// - `User::metadata -> "address" ->> "city"` JSON access (`->` JSON value, `->>` scalar text, 0-based array indices)
+/// - `User::profile.age` struct field access
 /// - `alpha == ? && beta > ?` prepared statement parameters
 /// - `col == NULL`, `col != NULL` null check, it becomes `IS NULL`/`IS NOT NULL`
 /// - `COUNT(*)`, `SUM(RadioLog::signal_strength)` function calls and aggregates
+/// - `CURRENT_TIMESTAMP_MS()` milliseconds since Unix epoch (translated per driver)
+/// - `|x, y| 2 * x + y` lambda expressions for higher-order functions (`FILTER`, `TRANSFORM`)
 /// - `1 as u128` type casting
 /// - `PI` identifiers
 /// - `value != "ab%" as LIKE` pattern matching, it becomes `value NOT LIKE 'ab%'`,
-///   it also supports `REGEXP` and `GLOB` (actual supports depends on the driver)
+///   it also supports `REGEXP` and `GLOB` (actual support depends on the driver)
 /// - `-(-PI) + 2 * (5 % (2 + 1)) == 7 && !(4 < 2)` combination of the previous
 ///
 /// Parentheses obey standard Rust precedence.
@@ -251,8 +257,9 @@ pub fn expr(input: TokenStream) -> TokenStream {
         input = quote!(false).into();
     }
     let expr = parse_macro_input!(input as Expr);
-    let parsed = decode_expression(&expr);
-    quote!(#parsed).into()
+    decode_expression(&expr)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 #[proc_macro]
@@ -263,26 +270,33 @@ pub fn expr(input: TokenStream) -> TokenStream {
 /// heterogeneous list of column expressions.
 pub fn cols(input: TokenStream) -> TokenStream {
     let input = flag_evaluated(input.into());
-    let Ok(ColList { cols: items }) = parse2(input) else {
-        panic!("Could not parse the columns");
+    let ColList { cols: items } = match parse2(input) {
+        Ok(list) => list,
+        Err(error) => return error.into_compile_error().into(),
     };
-    let generated = items.iter().map(|item| {
-        let expr = &item.expr;
-        match &item.order {
-            Some(order) => {
-                quote! {
+    let mut generated = Vec::with_capacity(items.len());
+    let mut errors: Option<Error> = None;
+    for item in &items {
+        match decode_expression(&item.expr) {
+            Ok(expr) => generated.push(match &item.order {
+                Some(order) => quote! {
                     ::tank::Ordered {
                         order: #order,
-                        expression: ::tank::expr!(#expr),
+                        expression: #expr,
                     }
-                }
-            }
-            None => {
-                quote! { ::tank::expr!(#expr) }
-            }
+                },
+                None => expr,
+            }),
+            Err(error) => match &mut errors {
+                Some(acc) => acc.combine(error),
+                None => errors = Some(error),
+            },
         }
-    });
-
+    }
+    if let Some(error) = errors {
+        let error = error.into_compile_error();
+        return quote!({ #error }).into();
+    }
     TokenStream::from(quote! {
         &[ #( &#generated as &dyn ::tank::Expression ),* ]
     })

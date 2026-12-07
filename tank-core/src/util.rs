@@ -118,11 +118,10 @@ pub fn separated_by<T, F>(
 #[inline]
 pub fn write_escaped(out: &mut AnyQuery, value: &str, search: char, replace: &str) {
     let mut rest = value;
-    let char_len = search.len_utf8();
-    while let Some(i) = rest.find(search) {
-        out.push_str(&rest[..i]);
+    while let Some((head, tail)) = rest.split_once(search) {
+        out.push_str(head);
         out.push_str(replace);
-        rest = &rest[i + char_len..];
+        rest = tail;
     }
     out.push_str(rest);
 }
@@ -133,7 +132,9 @@ pub fn write_zero_padded(out: &mut AnyQuery, value: u32, width: usize) {
     let mut buffer = itoa::Buffer::new();
     let digits = buffer.format(value);
     let zeros = min(width.saturating_sub(digits.len()), 9);
-    out.push_str(&"000000000"[..zeros]);
+    if let Some(padding) = "000000000".get(..zeros) {
+        out.push_str(padding);
+    }
     out.push_str(digits);
 }
 
@@ -181,8 +182,10 @@ pub fn consume_while<'s>(input: &mut &'s str, predicate: impl FnMut(&char) -> bo
     if len == 0 {
         return "";
     }
-    let result = &input[..len];
-    *input = &input[len..];
+    let Some((result, rest)) = input.split_at_checked(len) else {
+        return "";
+    };
+    *input = rest;
     result
 }
 
@@ -196,8 +199,10 @@ pub fn extract_number<'s, const SIGNED: bool>(input: &mut &'s str) -> &'s str {
     for _ in chars.take_while(char::is_ascii_digit) {
         end += 1;
     }
-    let result = &input[..end];
-    *input = &input[end..];
+    let Some((result, rest)) = input.split_at_checked(end) else {
+        return "";
+    };
+    *input = rest;
     result
 }
 
@@ -322,7 +327,10 @@ pub fn truncate_long(text: &str) -> impl Display + '_ {
     }
 
     Truncated {
-        prefix: text[..truncate_bound(text, TRUNCATE_LONG_LIMIT)].trim(),
+        prefix: text
+            .get(..truncate_bound(text, TRUNCATE_LONG_LIMIT))
+            .unwrap_or(text)
+            .trim(),
         suffix: if text.len() > TRUNCATE_LONG_LIMIT {
             "...\n"
         } else {
@@ -441,7 +449,6 @@ macro_rules! take_until {
 /// impl<'c> Transaction<'c> for YourDBTransaction<'c> { ... }
 /// ```
 macro_rules! impl_executor_transaction {
-    // Case 1: Lifetime is present (necessary for transactions)
     ($driver:ty, $transaction:ident $(< $lt:lifetime >)?, $connection:ident) => {
        impl $(<$lt>)? ::tank_core::Executor for $transaction $(<$lt>)? {
             type Driver = $driver;
@@ -504,9 +511,4 @@ macro_rules! impl_executor_transaction {
             }
         }
     }
-}
-
-#[macro_export]
-macro_rules! current_timestamp_ms {
-    () => {{}};
 }

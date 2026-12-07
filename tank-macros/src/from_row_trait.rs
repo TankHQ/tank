@@ -66,7 +66,7 @@ pub(crate) fn from_row_trait(table: &TableMetadata) -> (Ident, TokenStream) {
                 fn make_error(name: &str) -> ::tank::Error;
                 fn from_row(row: impl ::tank::Row) -> ::tank::Result<#struct_name>;
             }
-            struct #factory_name<T>(std::marker::PhantomData<T>);
+            struct #factory_name<T>(::std::marker::PhantomData<T>);
             impl<T: Default + Into<#struct_name>> #factory_name<T> {
                 #[inline]
                 fn from_row(row: impl ::tank::Row) -> ::tank::Result<#struct_name> {

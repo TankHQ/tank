@@ -26,14 +26,18 @@ The crate exposes opt-out feature flags ("disable-*") that skip entire capabilit
 
 | Flag                          | Skips tests that use                       |
 | ----------------------------- | ------------------------------------------ |
+| `disable-array-bindings`      | Prepared statement array parameter binding |
 | `disable-arrays`              | Fixed-size arrays (e.g. `[u8; 13]`)        |
 | `disable-case`                | `if` / `match` / `CASE` expressions        |
 | `disable-glob`                | `GLOB` pattern matching                    |
 | `disable-groups`              | `GROUP BY` aggregations                    |
+| `disable-indexing`            | Array and list `[index]` expressions       |
 | `disable-infinity`            | Infinite floating point values             |
 | `disable-insert-select`       | `INSERT ... SELECT` statements             |
 | `disable-intervals`           | Interval / duration value types            |
 | `disable-joins`               | SQL join semantics                         |
+| `disable-json-access`         | JSON `->` and `->>` key extraction queries |
+| `disable-lambda`              | Lambda expressions (`FILTER`, `TRANSFORM`) |
 | `disable-large-dates`         | Very large dates                           |
 | `disable-large-decimals`      | Decimals beyond IEEE-754 double precision  |
 | `disable-large-integers`      | `i128`, `u128` and full-range `u64` values |
@@ -52,7 +56,7 @@ The crate exposes opt-out feature flags ("disable-*") that skip entire capabilit
 Use them from the driver crate's `Cargo.toml`:
 ```toml
 [dev-dependencies]
-tank-tests = { version = "1", features = ["disable-arrays", "disable-lists", "disable-maps"] }
+tank-tests = { version = "x.y.z", features = ["disable-arrays", "disable-lists", "disable-maps"] }
 ```
 
 ## Setup
@@ -64,7 +68,7 @@ tank-tests = { version = "1", features = ["disable-arrays", "disable-lists", "di
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-    use tank_core::{ConnectionPool, Driver, PoolConfig};
+    use tank::{ConnectionPool, Driver, PoolConfig};
     use tank_mydb::MyDBDriver;
     use tank_tests::{execute_tests, init_logs};
     static MUTEX: Mutex<()> = Mutex::new(());

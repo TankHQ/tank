@@ -2,6 +2,7 @@ mod aggregates;
 mod ambiguity;
 mod arrays1;
 mod arrays2;
+mod benchmark;
 mod binary;
 mod bindings;
 mod books;
@@ -13,13 +14,14 @@ mod custom;
 mod decimals;
 mod enums;
 mod fixtures;
+mod functions;
 mod identifiers;
 mod insane;
 mod insert_builder;
 mod interval;
-mod json_blob;
 mod keywords;
 mod kv_storage;
+mod lambda;
 mod limits;
 mod math;
 mod metrics;
@@ -39,16 +41,32 @@ mod select_options;
 mod service;
 mod shopping;
 mod simple;
+mod structured_data;
 mod time;
 mod trade;
 mod transaction1;
 mod transaction2;
 mod user;
 
+use log::LevelFilter;
+use rcgen::{
+    BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
+    KeyUsagePurpose, SanType,
+};
+use std::{
+    env, fs,
+    future::Future,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    path::Path,
+    pin::Pin,
+};
+use tank::{ConnectionPool, Driver, PooledConnection, Result};
+
 pub use aggregates::*;
 pub use ambiguity::*;
 pub use arrays1::*;
 pub use arrays2::*;
+pub use benchmark::*;
 pub use binary::*;
 pub use bindings::*;
 pub use books::*;
@@ -60,15 +78,15 @@ pub use custom::*;
 pub use decimals::*;
 pub use enums::*;
 pub use fixtures::*;
+pub use functions::*;
 pub use identifiers::*;
 pub use insane::*;
 pub use insert_builder::*;
 pub use interval::*;
-pub use json_blob::*;
 pub use keywords::*;
 pub use kv_storage::*;
+pub use lambda::*;
 pub use limits::*;
-use log::LevelFilter;
 pub use math::*;
 pub use metrics::*;
 pub use multiple::*;
@@ -80,10 +98,6 @@ pub use other_types::*;
 pub use prepared::*;
 pub use projections::*;
 pub use query_builder::*;
-use rcgen::{
-    BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
-    KeyUsagePurpose, SanType,
-};
 pub use readme::*;
 pub use requests::*;
 pub use save::*;
@@ -91,14 +105,7 @@ pub use select_options::*;
 pub use service::*;
 pub use shopping::*;
 pub use simple::*;
-use std::{
-    env, fs,
-    future::Future,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
-    path::Path,
-    pin::Pin,
-};
-use tank::{ConnectionPool, Driver, PooledConnection, Result};
+pub use structured_data::*;
 pub use time::*;
 pub use trade::*;
 pub use transaction1::*;
@@ -207,7 +214,7 @@ pub async fn execute_tests<D: Driver + 'static>(pool: &mut impl ConnectionPool<D
         boxed(simple),
         boxed(kv_storage),
         boxed(binary),
-        boxed(json_blob),
+        boxed(structured_data),
         boxed(trade_simple),
         boxed(trade_multiple),
         boxed(insert_builder),
@@ -231,6 +238,9 @@ pub async fn execute_tests<D: Driver + 'static>(pool: &mut impl ConnectionPool<D
         boxed(times),
         #[cfg(not(feature = "disable-case"))]
         boxed(case),
+        #[cfg(not(feature = "disable-lambda"))]
+        boxed(lambda),
+        boxed(functions),
         boxed(math),
         boxed(metrics),
         boxed(other_types),

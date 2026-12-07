@@ -1,8 +1,7 @@
 #![allow(unused_imports)]
 use std::{pin::pin, sync::LazyLock};
 use tank::{
-    AnyQuery, Driver, Entity, Executor, QueryResult, Result, RowsAffected, anyhow, cols, expr,
-    join,
+    Driver, Entity, Executor, Result, anyhow, cols, expr, join,
     stream::{StreamExt, TryStreamExt},
 };
 use time::{Date, Month, OffsetDateTime, Time, UtcOffset, macros::date};
@@ -138,8 +137,7 @@ pub async fn operations(executor: &mut impl Executor) -> Result<()> {
     #[cfg(not(feature = "disable-multiple-statements"))]
     {
         // #region operations-batch
-        use tank::Sql;
-
+        use tank::{AnyQuery, QueryResult, RowsAffected, Sql};
         let driver = executor.driver();
         let mut query = AnyQuery::default();
         Sql()
@@ -296,11 +294,9 @@ pub async fn advanced_operations(executor: &mut impl Executor) -> Result<()> {
     #[cfg(not(feature = "disable-joins"))]
     {
         // #region operations-select-order
-        use tank::Sql;
-
         let messages = executor
             .fetch(
-                Sql()
+                tank::Sql()
                     .select(cols!(
                         RadioLog::signal_strength as strength,
                         Operator::callsign,

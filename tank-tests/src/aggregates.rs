@@ -1,8 +1,9 @@
 use crate::silent_logs;
-use std::collections::BTreeSet;
-use std::{pin::pin, sync::LazyLock};
-use tank::{AsValue, Entity, Result, Row, expr, stream::StreamExt, stream::TryStreamExt};
-use tank::{Executor, Sql, cols};
+use std::{collections::BTreeSet, pin::pin, sync::LazyLock};
+use tank::{
+    AsValue, Entity, Executor, Result, Row, Sql, cols, expr,
+    stream::{StreamExt, TryStreamExt},
+};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -17,7 +18,7 @@ struct Values {
 }
 
 pub async fn aggregates(executor: &mut impl Executor) -> Result<()> {
-    let _lock = MUTEX.lock();
+    let _lock = MUTEX.lock().await;
 
     // Setup
     silent_logs! {

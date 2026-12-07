@@ -69,7 +69,7 @@ Tank calls `NotesWrap::from(field_value)` when writing and reconstructs the fiel
 <<< @/../tank-tests/src/cheat_sheet.rs#cheat-sheet-save-delete [Rust]
 
 > [!NOTE]
-> The Entity must have a primary key for this to work. It adds a `ON CONFLICT` clause that turns the insertion into a update statement.
+> The Entity must have a primary key for this to work. It adds an `ON CONFLICT` clause that turns the insertion into an update statement.
 
 ## Find
 
@@ -201,7 +201,7 @@ for row in rows {
     let slim = Slim::from_row(&row)?;
 }
 
-// Clear, rebing and repeat
+// Clear, rebind and repeat
 query.clear_bindings()?;
 query.bind(other_uid)?;
 query.bind(10)?;

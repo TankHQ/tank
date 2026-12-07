@@ -271,7 +271,7 @@ impl Executor for MongoDBConnection {
                     };
                     let mut rows_affected = result.modified_count;
                     if last_affected_id.is_some() {
-                        rows_affected += 1;
+                        rows_affected = rows_affected.saturating_add(1);
                     }
                     yield QueryResult::Affected(RowsAffected {
                         rows_affected: Some(rows_affected),
@@ -407,12 +407,13 @@ impl Executor for MongoDBConnection {
                     let result = operation.await.with_context(|| make_context!(payload))?;
                     yield QueryResult::Affected(RowsAffected {
                         rows_affected: Some(
-                            (result.inserted_count
-                                + result.matched_count
-                                + result.modified_count
-                                + result.upserted_count
-                                + result.deleted_count)
-                                .clamp(0, i64::MAX as _) as _,
+                            result
+                                .inserted_count
+                                .saturating_add(result.matched_count)
+                                .saturating_add(result.modified_count)
+                                .saturating_add(result.upserted_count)
+                                .saturating_add(result.deleted_count)
+                                .clamp(0, i64::MAX) as u64,
                         ),
                         last_affected_id: None,
                     })

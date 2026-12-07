@@ -7,33 +7,6 @@ use std::{
     vec,
 };
 
-/// Result of a modifying operation (INSERT/UPDATE/DELETE).
-#[derive(Default, Clone, Copy, Debug)]
-pub struct RowsAffected {
-    /// Number of rows modified (if supported by backend).
-    pub rows_affected: Option<u64>,
-    /// Last inserted ID (driver-dependent).
-    pub last_affected_id: Option<i64>,
-}
-
-impl Extend<RowsAffected> for RowsAffected {
-    fn extend<T: IntoIterator<Item = RowsAffected>>(&mut self, iter: T) {
-        for elem in iter {
-            if self.rows_affected.is_some() || elem.rows_affected.is_some() {
-                self.rows_affected = Some(
-                    self.rows_affected.unwrap_or_default() + elem.rows_affected.unwrap_or_default(),
-                );
-            }
-            if elem.last_affected_id.is_some() {
-                self.last_affected_id = elem.last_affected_id;
-            }
-        }
-    }
-}
-
-/// Shared column labels.
-pub type RowLabels = Arc<[String]>;
-
 /// A labeled row, either materialized or decoded from a native driver view.
 pub trait Row: Debug + Send + Sync {
     /// Column names in result order.
@@ -43,7 +16,7 @@ pub trait Row: Debug + Send + Sync {
     fn len(&self) -> usize;
 
     /// Borrows a stored value or returns a freshly decoded value.
-    /// SQL NULL is a `Value`; `None` means no value at this index.
+    /// SQL NULL is a `Value`, `None` means no value at this index.
     fn value(&self, index: usize) -> Option<Cow<'_, Value<'_>>>;
 
     fn is_empty(&self) -> bool {
@@ -149,25 +122,6 @@ impl RowOwned {
     }
 }
 
-impl Debug for RowOwned {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_struct("RowOwned")
-            .field("labels", &self.labels)
-            .field("len", &self.values.len())
-            .finish()
-    }
-}
-
-impl IntoIterator for RowOwned {
-    type Item = ValueOwned;
-    type IntoIter = vec::IntoIter<ValueOwned>;
-
-    #[inline(always)]
-    fn into_iter(self) -> Self::IntoIter {
-        self.values.into_iter()
-    }
-}
-
 impl Row for RowOwned {
     #[inline(always)]
     fn labels(&self) -> &[String] {
@@ -191,6 +145,54 @@ impl Row for RowOwned {
     #[inline(always)]
     fn into_owned(self) -> RowOwned {
         self
+    }
+}
+
+impl Debug for RowOwned {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RowOwned")
+            .field("labels", &self.labels)
+            .field("len", &self.values.len())
+            .finish()
+    }
+}
+
+impl IntoIterator for RowOwned {
+    type Item = ValueOwned;
+    type IntoIter = vec::IntoIter<ValueOwned>;
+
+    #[inline(always)]
+    fn into_iter(self) -> Self::IntoIter {
+        self.values.into_iter()
+    }
+}
+
+/// Shared column labels.
+pub type RowLabels = Arc<[String]>;
+
+/// Result of a modifying operation (INSERT/UPDATE/DELETE).
+#[derive(Default, Clone, Copy, Debug)]
+pub struct RowsAffected {
+    /// Number of rows modified (if supported by backend).
+    pub rows_affected: Option<u64>,
+    /// Last inserted ID (driver-dependent).
+    pub last_affected_id: Option<i64>,
+}
+
+impl Extend<RowsAffected> for RowsAffected {
+    fn extend<T: IntoIterator<Item = RowsAffected>>(&mut self, iter: T) {
+        for element in iter {
+            if self.rows_affected.is_some() || element.rows_affected.is_some() {
+                self.rows_affected = Some(
+                    self.rows_affected
+                        .unwrap_or_default()
+                        .saturating_add(element.rows_affected.unwrap_or_default()),
+                );
+            }
+            if element.last_affected_id.is_some() {
+                self.last_affected_id = element.last_affected_id;
+            }
+        }
     }
 }
 
