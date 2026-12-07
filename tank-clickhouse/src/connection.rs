@@ -141,7 +141,7 @@ impl Executor for ClickHouseConnection {
                 }
             };
             let mut stream = client
-                .query_raw(sql.as_ref())
+                .query_raw(sql.as_ref(), None)
                 .await
                 .map_err(Error::new)
                 .with_context(|| context.clone())?;

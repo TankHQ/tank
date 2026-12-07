@@ -12,7 +12,7 @@ categories.workspace = true
 anyhow.workspace = true
 async-stream.workspace = true
 futures.workspace = true
-klickhouse = { version = "0.15", features = ["rust_decimal"] }
+klickhouse = { version = "0.17", features = ["rust_decimal"] }
 log.workspace = true
 rust_decimal.workspace = true
 tank-core.workspace = true

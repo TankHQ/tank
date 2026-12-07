@@ -1,5 +1,11 @@
 use proc_macro2::{Delimiter, Group, Ident, Punct, Spacing, Span, TokenStream, TokenTree};
-use quote::quote;
+use quote::{quote, quote_spanned};
+
+fn spanned_group(delimiter: Delimiter, stream: TokenStream, span: Span) -> TokenTree {
+    let mut group = Group::new(delimiter, stream);
+    group.set_span(span);
+    TokenTree::Group(group)
+}
 
 fn parse_arrow_rhs(tokens: &[TokenTree], start: usize) -> Option<(TokenStream, usize)> {
     let first = tokens.get(start)?;
@@ -7,12 +13,16 @@ fn parse_arrow_rhs(tokens: &[TokenTree], start: usize) -> Option<(TokenStream, u
         // `#var` or `#(expr)`
         TokenTree::Punct(p) if p.as_char() == '#' && p.spacing() == Spacing::Alone => {
             let next = tokens.get(start + 1)?;
-            Some((quote!(::tank::evaluated!(#next)), start + 2))
+            Some((
+                quote_spanned!(p.span()=> ::tank::evaluated!(#next)),
+                start + 2,
+            ))
         }
         // `?`
-        TokenTree::Punct(p) if p.as_char() == '?' => {
-            Some((quote!(::tank::question_mark!()), start + 1))
-        }
+        TokenTree::Punct(p) if p.as_char() == '?' => Some((
+            quote_spanned!(p.span()=> ::tank::question_mark!()),
+            start + 1,
+        )),
         // Negative literal `-1`
         TokenTree::Punct(p) if p.as_char() == '-' => {
             let lit @ TokenTree::Literal(_) = tokens.get(start + 1)? else {
@@ -25,7 +35,7 @@ fn parse_arrow_rhs(tokens: &[TokenTree], start: usize) -> Option<(TokenStream, u
         // Parenthesized expression `(expr)`
         TokenTree::Group(g) if g.delimiter() == Delimiter::Parenthesis => {
             let inner = do_flagging(g.stream());
-            let group = TokenTree::Group(Group::new(Delimiter::Parenthesis, inner));
+            let group = spanned_group(Delimiter::Parenthesis, inner, g.span());
             Some((TokenStream::from(group), start + 1))
         }
         // Identifier, path (`Other::key`), or call (`LOWER(k)`)
@@ -50,7 +60,7 @@ fn parse_arrow_rhs(tokens: &[TokenTree], start: usize) -> Option<(TokenStream, u
                 && g.delimiter() == Delimiter::Parenthesis
             {
                 let inner = do_flagging(g.stream());
-                out.push(TokenTree::Group(Group::new(Delimiter::Parenthesis, inner)));
+                out.push(spanned_group(Delimiter::Parenthesis, inner, g.span()));
                 k += 1;
             }
             Some((out.into_iter().collect(), k))
@@ -70,8 +80,8 @@ fn do_flagging(input: TokenStream) -> TokenStream {
                 if p.as_char() == '#' && p.spacing() == Spacing::Alone && i + 1 < tokens.len() =>
             {
                 let tt = &tokens[i + 1];
-                let wrapped: TokenStream = quote!(::tank::evaluated!(#tt));
-                out.push(TokenTree::Group(Group::new(Delimiter::None, wrapped)));
+                let wrapped = quote_spanned!(p.span()=> ::tank::evaluated!(#tt));
+                out.push(spanned_group(Delimiter::None, wrapped, p.span()));
                 i += 2;
             }
 
@@ -79,6 +89,10 @@ fn do_flagging(input: TokenStream) -> TokenStream {
             TokenTree::Punct(p)
                 if p.as_char() == '-'
                     && p.spacing() == Spacing::Joint
+                    && !matches!(
+                        i.checked_sub(1).and_then(|j| tokens.get(j)),
+                        Some(TokenTree::Punct(prev)) if prev.as_char() == '|'
+                    )
                     && matches!(
                         tokens.get(i + 1),
                         Some(TokenTree::Punct(gt)) if gt.as_char() == '>'
@@ -96,9 +110,11 @@ fn do_flagging(input: TokenStream) -> TokenStream {
                     } else {
                         "__tank_json"
                     };
-                    out.push(TokenTree::Punct(Punct::new('.', Spacing::Alone)));
-                    out.push(TokenTree::Ident(Ident::new(name, Span::call_site())));
-                    out.push(TokenTree::Group(Group::new(Delimiter::Parenthesis, rhs)));
+                    let mut dot = Punct::new('.', Spacing::Alone);
+                    dot.set_span(p.span());
+                    out.push(TokenTree::Punct(dot));
+                    out.push(TokenTree::Ident(Ident::new(name, p.span())));
+                    out.push(spanned_group(Delimiter::Parenthesis, rhs, p.span()));
                     i = next_i;
                 } else {
                     out.push(tokens[i].clone());
@@ -116,26 +132,28 @@ fn do_flagging(input: TokenStream) -> TokenStream {
                                 TokenTree::Punct(a) if matches!(a.as_char(), '.' | ',')
                             ))) =>
             {
-                out.push(TokenTree::Group(Group::new(
+                out.push(spanned_group(
                     Delimiter::None,
-                    quote!(::tank::asterisk!()),
-                )));
+                    quote_spanned!(p.span()=> ::tank::asterisk!()),
+                    p.span(),
+                ));
                 i += 1;
             }
 
             // Question mark `?`
             TokenTree::Punct(p) if p.as_char() == '?' => {
-                out.push(TokenTree::Group(Group::new(
+                out.push(spanned_group(
                     Delimiter::None,
-                    quote!(::tank::question_mark!()),
-                )));
+                    quote_spanned!(p.span()=> ::tank::question_mark!()),
+                    p.span(),
+                ));
                 i += 1;
             }
 
             // Nested group
             TokenTree::Group(group) => {
                 let content = do_flagging(group.stream());
-                out.push(TokenTree::Group(Group::new(group.delimiter(), content)));
+                out.push(spanned_group(group.delimiter(), content, group.span()));
                 i += 1;
             }
 

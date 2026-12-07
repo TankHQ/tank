@@ -1,8 +1,8 @@
-use crate::frag_evaluated::flag_evaluated;
+use crate::{decode_expression::decode_expression, frag_evaluated::flag_evaluated};
 use proc_macro2::{TokenStream, TokenTree};
 use quote::{TokenStreamExt, quote};
 use syn::{
-    Expr, Ident, Path, Result, Token, custom_keyword, parenthesized,
+    Error, Expr, Ident, Path, Result, Token, custom_keyword, parenthesized,
     parse::{Parse, ParseBuffer, ParseStream, discouraged::Speculative},
     parse2,
     token::Paren,
@@ -21,22 +21,26 @@ impl JoinParsed {
                 ParseBuffer::parse::<ON>,
                 ParseBuffer::parse::<JoinType>,
             );
-            let Ok(rhs) = parse2::<JoinMemberParsed>(rhs) else {
-                return Err(input.error(
-                    "Expected to find a right hand side after the join, a table or a nested join",
+            let rhs = if rhs.is_empty() {
+                let span = on.as_ref().map_or_else(|| original.span(), |kw| kw.span);
+                return Err(Error::new(
+                    span,
+                    "Expected a table or nested join after the join keyword",
                 ));
+            } else {
+                parse2::<JoinMemberParsed>(rhs)?
             };
-            let (expr, expr_type, chained_join) = if on.is_some() {
+            let (expr, expr_type, chained_join) = if let Some(on) = on {
                 let (expr, chained_join) = take_until!(input, ParseBuffer::parse::<JoinType>);
+                if expr.is_empty() {
+                    return Err(Error::new(
+                        on.span,
+                        "Expected a condition expression after `ON`",
+                    ));
+                }
                 let flagged = flag_evaluated(expr);
-                let Ok(expr) = parse2::<Expr>(flagged) else {
-                    return Err(input.error("Expected to find a valid expression after `ON`"));
-                };
-                (
-                    quote! { Some(::tank::expr!(#expr)) },
-                    quote! { _ },
-                    chained_join,
-                )
+                let parsed = decode_expression(&parse2::<Expr>(flagged)?)?;
+                (quote! { Some(#parsed) }, quote! { _ }, chained_join)
             } else {
                 (quote! { None }, quote! { () }, chained_join)
             };
@@ -76,8 +80,15 @@ impl Parse for JoinParsed {
 
         let (lhs, join) = take_until!(input, ParseBuffer::parse::<JoinType>);
         let Some(join) = join else {
-            return Err(input.error("Expected to find join keywords in the input"));
+            return Err(if lhs.is_empty() {
+                original.error("Expected to find join keywords in the input")
+            } else {
+                Error::new_spanned(lhs, "Expected a join keyword after this table")
+            });
         };
+        if lhs.is_empty() {
+            return Err(original.error("Expected a table or nested join before the join keyword"));
+        }
         let lhs = parse2::<JoinMemberParsed>(lhs)?.0;
         let parsed = Self::parse_rhs(&input, join, lhs)?;
 
@@ -90,25 +101,24 @@ struct JoinMemberParsed(TokenStream);
 
 impl Parse for JoinMemberParsed {
     fn parse(input: ParseStream) -> Result<Self> {
-        if let Ok(join) = input.parse::<JoinParsed>() {
-            return Ok(Self(join.0));
+        if input.peek(Paren) {
+            return Ok(Self(input.parse::<JoinParsed>()?.0));
         }
         let table_ref = if input.peek(Token![#]) {
             input.parse::<Token![#]>()?;
             let var: Ident = input.parse()?;
             quote! { ::tank::TableRef::from(#var) }
         } else {
-            let table: Path = if let Ok(table) = input.parse::<Path>() {
-                table
-            } else if let Ok(table) = input.parse::<Ident>() {
-                table.into()
-            } else {
-                return Err(input.error("Expected a table or some nested join"));
-            };
+            let table: Path = input
+                .parse()
+                .map_err(|_| input.error("Expected a table or some nested join"))?;
             if input.peek(Token![.]) {
                 input.parse::<Token![.]>()?;
                 let Some(schema) = table.get_ident() else {
-                    return Err(input.error("Expected a schema identifier before `.`"));
+                    return Err(Error::new_spanned(
+                        &table,
+                        "Expected a schema identifier before `.`",
+                    ));
                 };
                 let name = input.parse::<Ident>()?;
                 quote! { ::tank::TableRef::from((stringify!(#schema), stringify!(#name))) }

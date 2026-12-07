@@ -1,12 +1,7 @@
 use crate::decode_column::{ColumnMetadata, decode_column};
 use convert_case::{Case, Casing};
-use proc_macro2::Span;
 use quote::ToTokens;
-use std::convert::identity;
-use syn::{
-    Error, Expr, ExprLit, ExprPath, ItemStruct, Lit, LitStr, Result, parse::ParseBuffer,
-    spanned::Spanned,
-};
+use syn::{Error, Expr, ExprLit, ExprPath, ItemStruct, Lit, LitStr, Result};
 use tank_core::{PrimaryKeyType, matches_path};
 
 pub(crate) struct TableMetadata {
@@ -20,143 +15,119 @@ pub(crate) struct TableMetadata {
 
 fn decode_set_columns<'a, I: Iterator<Item = &'a ColumnMetadata> + Clone>(
     item: &ItemStruct,
-    col: Expr,
+    col: &Expr,
     columns: I,
 ) -> Result<Vec<usize>> {
     Ok(match col {
         Expr::Lit(ExprLit {
-            lit: Lit::Str(v), ..
+            lit: Lit::Str(lit), ..
         }) => {
-            let v = v.value();
-            let Some((i, _)) = columns.enumerate().find(|(_i, c)| c.name == v) else {
-                return Err(Error::new(
-                    v.span(),
-                    format!("Column `{}` does not exist in the table", v),
+            let name = lit.value();
+            let Some((i, _)) = columns.enumerate().find(|(_, c)| c.name == name) else {
+                return Err(Error::new_spanned(
+                    lit,
+                    format!("Column `{name}` does not exist in the table"),
                 ));
             };
             vec![i]
         }
         Expr::Path(ExprPath { path, .. }) => {
-            let Some((i, _)) = columns.enumerate().find(|(_i, c)| {
+            let Some((i, _)) = columns.enumerate().find(|(_, c)| {
                 let c = c.ident.to_string();
-                matches_path(&path, &["Self", &c])
-                    || matches_path(&path, &[&item.ident.to_string(), &c])
+                matches_path(path, &["Self", &c])
+                    || matches_path(path, &[&item.ident.to_string(), &c])
             }) else {
-                return Err(Error::new(
-                    path.span(),
+                return Err(Error::new_spanned(
+                    path,
                     format!(
                         "Field `{}` does not exist in the entity",
-                        path.to_token_stream().to_string()
+                        path.to_token_stream()
                     ),
                 ));
             };
             vec![i]
         }
         Expr::Tuple(tuple) => {
-            let elems: Vec<_> = tuple
-                .elems
-                .iter()
-                .map(|v| decode_set_columns(&item, v.clone(), columns.clone()))
-                .collect::<Result<_>>()?;
-            if elems.iter().any(|v| v.len() != 1) {
-                return Err(Error::new(
-                    tuple.span(),
-                    "Fields list inside tuple must either be a string literal column name or a column reference path",
-                ));
+            let mut result = Vec::with_capacity(tuple.elems.len());
+            for elem in &tuple.elems {
+                let decoded = decode_set_columns(item, elem, columns.clone())?;
+                if decoded.len() != 1 {
+                    return Err(Error::new_spanned(
+                        elem,
+                        "Fields list inside tuple must either be a string literal column name or a column reference path",
+                    ));
+                }
+                result.extend(decoded);
             }
-            elems.into_iter().flat_map(identity).collect()
+            result
         }
         _ => {
-            return Err(Error::new(Span::call_site(), "Unexpected column set"));
+            return Err(Error::new_spanned(col, "Unexpected column set"));
         }
     })
 }
 
-pub fn decode_table(item: ItemStruct) -> TableMetadata {
-    let mut columns: Vec<_> = item
-        .fields
-        .iter()
-        .map(decode_column)
-        .filter(|c| !c.ignored)
-        .collect();
+pub fn decode_table(item: ItemStruct) -> Result<TableMetadata> {
+    let mut columns = Vec::new();
+    let mut errors: Option<Error> = None;
+    for field in &item.fields {
+        match decode_column(field) {
+            Ok(col) if !col.ignored => columns.push(col),
+            Ok(_) => {}
+            Err(error) => match &mut errors {
+                Some(acc) => acc.combine(error),
+                None => errors = Some(error),
+            },
+        }
+    }
+    if let Some(error) = errors {
+        return Err(error);
+    }
     let mut name = item.ident.to_string().to_case(Case::Snake);
     let mut schema = String::new();
     let mut primary_key: Vec<_> = columns
         .iter()
         .enumerate()
-        .filter_map(|(i, c)| {
-            if c.primary_key != PrimaryKeyType::None {
-                Some(i)
-            } else {
-                None
-            }
-        })
+        .filter_map(|(i, c)| (c.primary_key != PrimaryKeyType::None).then_some(i))
         .collect();
     let mut unique = vec![];
     if name.starts_with('_') {
         name.remove(0);
     }
     for attr in &item.attrs {
-        let meta = &attr.meta;
-        if meta.path().is_ident("tank") {
-            let Ok(list) = meta.require_list() else {
-                panic!("Error while parsing `tank`, use it like: `#[tank(attribute = value, ..)]`",);
-            };
-            if let Err(error) = list.parse_nested_meta(|arg| {
+        if attr.path().is_ident("tank") {
+            attr.parse_nested_meta(|arg| {
                 if arg.path.is_ident("name") {
-                    let Ok(value) = arg.value().and_then(ParseBuffer::parse::<LitStr>) else {
-                        panic!(
-                            "Error while parsing `name`, use it like: `#[tank(name = \"my_table\")]`"
-                        );
-                    };
-                    name = value.value();
+                    name = arg.value()?.parse::<LitStr>()?.value();
                 } else if arg.path.is_ident("schema") {
-                    let Ok(value) = arg.value().and_then(ParseBuffer::parse::<LitStr>) else {
-                        panic!(
-                            "Error while parsing `schema`, use it like: `#[tank(schema = \"my_schema\")]`"
-                        );
-                    };
-                    schema = value.value();
+                    schema = arg.value()?.parse::<LitStr>()?.value();
                 } else if arg.path.is_ident("primary_key") {
-                    let cols_ids = arg
-                        .value()
-                        .and_then(ParseBuffer::parse::<Expr>)
-                        .and_then(|v| decode_set_columns(&item, v, columns.iter()));
-                    let cols_ids = match cols_ids {
-                        Ok(v) => v,
-                        Err(e) => {
-                            panic!("Error while parsing `primary_key`, use it like: `#[tank(primary_key = (\"k1\", \"k2\", ..))]` ({e})");
-                        }
-                    };
-                    if let Some(column) = columns.iter().find(|c| c.primary_key != PrimaryKeyType::None) {
-                        panic!(
+                    let expr = arg.value()?.parse::<Expr>()?;
+                    let cols_ids = decode_set_columns(&item, &expr, columns.iter())?;
+                    if let Some(column) = columns
+                        .iter()
+                        .find(|c| c.primary_key != PrimaryKeyType::None)
+                    {
+                        return Err(arg.error(format!(
                             "Column `{}` cannot be declared as a primary key while the table also specifies one",
                             column.name
-                        )
+                        )));
                     }
                     if !primary_key.is_empty() {
-                        panic!("Primary key attribute can appear just once on a table");
+                        return Err(arg.error("Primary key attribute can appear just once on a table"));
                     }
-                    primary_key = cols_ids
+                    primary_key = cols_ids;
                 } else if arg.path.is_ident("unique") {
-                    let value = match arg
-                        .value()
-                        .and_then(ParseBuffer::parse::<Expr>)
-                        .and_then(|v| decode_set_columns(&item, v, columns.iter()))
-                    {
-                        Ok(value) => value,
-                        Err(error) => {
-                            panic!("Error while parsing `unique`, use it like: `#[tank(unique = (\"k1\", \"k2\", ..))]`, you can specify more than one ({error})");
-                        }
-                    };
-                    unique.push(value);
+                    let expr = arg.value()?.parse::<Expr>()?;
+                    unique.push(decode_set_columns(&item, &expr, columns.iter())?);
                 } else {
-                    panic!("Unknown attribute `{}` inside tank macro", arg.path.to_token_stream().to_string());
+                    return Err(arg.error(format!(
+                        "Unknown attribute `{}` inside `#[tank(...)]`",
+                        arg.path.to_token_stream()
+                    )));
                 }
                 Ok(())
-            }) {
-                panic!("Error while parsing `tank` attribute: {error}");
-            }
+            })?;
         }
     }
     if !primary_key.is_empty() {
@@ -165,16 +136,16 @@ pub fn decode_table(item: ItemStruct) -> TableMetadata {
         } else {
             PrimaryKeyType::PartOfPrimaryKey
         };
-        for pk in primary_key.iter() {
+        for pk in &primary_key {
             columns[*pk].primary_key = pk_type;
         }
     }
-    TableMetadata {
+    Ok(TableMetadata {
         columns,
         name,
         item,
         schema,
         primary_key,
         unique,
-    }
+    })
 }

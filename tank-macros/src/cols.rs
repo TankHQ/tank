@@ -1,5 +1,5 @@
 use syn::{
-    Expr, Ident, Result, Token, custom_keyword,
+    Error, Expr, Ident, Result, Token,
     parse::{Parse, ParseStream},
 };
 use tank_core::Order;
@@ -28,16 +28,18 @@ impl Parse for ColItem {
     fn parse(input: ParseStream) -> Result<Self> {
         let expr = input.parse::<Expr>()?;
         let order = if input.peek(Ident) {
-            custom_keyword!(ASC);
-            custom_keyword!(DESC);
-            if let Ok(..) = input.parse::<ASC>() {
+            let ident = input.parse::<Ident>()?;
+            if ident == "ASC" {
                 Some(Order::ASC)
-            } else if let Ok(..) = input.parse::<DESC>() {
+            } else if ident == "DESC" {
                 Some(Order::DESC)
             } else {
-                return Err(input.error(format!(
-                    "Unexpected keyword `{input}` after column, use either ASC or DESC"
-                )));
+                return Err(Error::new(
+                    ident.span(),
+                    format!(
+                        "Unexpected keyword `{ident}` after column, use either `ASC` or `DESC`"
+                    ),
+                ));
             }
         } else {
             None

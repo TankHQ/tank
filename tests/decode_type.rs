@@ -4,7 +4,7 @@ mod tests {
     use tank::{CollectionType, MapType, TypeDecoded, Value, ValueOwned, decode_type};
 
     fn decode(src: &str) -> TypeDecoded {
-        decode_type(&parse_str(src).unwrap())
+        decode_type(&parse_str(src).unwrap()).unwrap()
     }
 
     fn value(src: &str) -> ValueOwned {
@@ -228,29 +228,28 @@ mod tests {
 }
 
 #[cfg(test)]
-mod panic_tests {
+mod error_tests {
     use syn::parse_str;
     use tank::decode_type;
 
-    fn decode_panics(src: &str) {
+    fn decode_fails(src: &str) {
         let ty = parse_str(src).unwrap();
-        let result = std::panic::catch_unwind(|| decode_type(&ty));
-        assert!(result.is_err(), "decoding `{src}` should panic");
+        assert!(decode_type(&ty).is_err(), "decoding `{src}` should fail");
     }
 
     #[test]
-    fn malformed_generics_panic() {
+    fn malformed_generics_error() {
         // `FixedDecimal` without the two const generics.
-        decode_panics("tank::FixedDecimal");
+        decode_fails("tank::FixedDecimal");
         // A const generic that is not an integer literal.
-        decode_panics("tank::FixedDecimal<A, B>");
+        decode_fails("tank::FixedDecimal<A, B>");
         // A map with a non-type second argument.
-        decode_panics("std::collections::HashMap<i32, 3>");
+        decode_fails("std::collections::HashMap<i32, 3>");
         // A wrapper whose first generic argument is a const/lifetime, not a type.
-        decode_panics("std::vec::Vec<3>");
+        decode_fails("std::vec::Vec<3>");
         // A wrapper with no generic arguments at all.
-        decode_panics("std::vec::Vec");
+        decode_fails("std::vec::Vec");
         // A type that is neither a path, array nor slice.
-        decode_panics("*const i32");
+        decode_fails("*const i32");
     }
 }
