@@ -3,6 +3,7 @@ use crate::{
     AnyQuery, AsValue, Error, Expression, GenericSqlWriter, Result, TableRef, interval::Interval,
 };
 use anyhow::anyhow;
+use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use rust_decimal::{Decimal, prelude::ToPrimitive};
 use serde_json::{Number, Value as JsonValue};
@@ -224,6 +225,43 @@ impl<'a> Value<'a> {
         if self.same_type(target_type) {
             return Ok(self);
         }
+        if self.is_null() {
+            return match target_type {
+                Value::Null
+                | Value::Boolean(..)
+                | Value::Int8(..)
+                | Value::Int16(..)
+                | Value::Int32(..)
+                | Value::Int64(..)
+                | Value::Int128(..)
+                | Value::UInt8(..)
+                | Value::UInt16(..)
+                | Value::UInt32(..)
+                | Value::UInt64(..)
+                | Value::UInt128(..)
+                | Value::Float32(..)
+                | Value::Float64(..)
+                | Value::Decimal(..)
+                | Value::Char(..)
+                | Value::Varchar(..)
+                | Value::Blob(..)
+                | Value::Date(..)
+                | Value::Time(..)
+                | Value::Timestamp(..)
+                | Value::TimestampWithTimezone(..)
+                | Value::Interval(..)
+                | Value::Uuid(..)
+                | Value::IpAddr(..)
+                | Value::Array(..)
+                | Value::List(..)
+                | Value::Map(..) => Ok(target_type.as_null().into_owned()),
+                _ => Err(anyhow!(
+                    "Cannot convert value {:?} to {:?}",
+                    self,
+                    target_type
+                )),
+            };
+        }
         match target_type {
             Value::Boolean(..) => bool::decode_value(self).map(AsValue::as_value),
             Value::Int8(..) => i8::decode_value(self).map(AsValue::as_value),
@@ -251,11 +289,111 @@ impl<'a> Value<'a> {
             Value::Interval(..) => Interval::decode_value(self).map(AsValue::as_value),
             Value::Uuid(..) => Uuid::decode_value(self).map(AsValue::as_value),
             Value::IpAddr(..) => IpAddr::decode_value(self).map(AsValue::as_value),
-            // Value::Array(_, ty, len, ..) => {
-            //     Box::<[Value]>::decode_value(self).map(AsValue::as_value)
-            // }
-            // Value::List(..) => Box::<[Value]>::decode_value(self).map(AsValue::as_value),
-            // Value::Map(..) => Date::decode_value(self).map(AsValue::as_value),
+            Value::Array(_, t) => {
+                let target_element = t.element.as_null().into_owned();
+                let items = match self {
+                    Value::Array(Some(values), ..) | Value::List(Some(values), ..)
+                        if values.len() == t.len as usize =>
+                    {
+                        values
+                            .into_vec()
+                            .into_iter()
+                            .map(|value| value.try_as(&target_element))
+                            .collect::<Result<Vec<_>>>()?
+                    }
+                    Value::Json(Some(JsonValue::Array(values)))
+                        if values.len() == t.len as usize =>
+                    {
+                        values
+                            .into_iter()
+                            .map(|value| Value::from(value).try_as(&target_element))
+                            .collect::<Result<Vec<_>>>()?
+                    }
+                    Value::Varchar(Some(text))
+                        if matches!(target_element, Value::Char(..))
+                            && text.chars().count() == t.len as usize =>
+                    {
+                        text.chars().map(|c| Value::Char(Some(c))).collect()
+                    }
+                    other => {
+                        return Err(anyhow!(
+                            "Cannot convert value {:?} to {:?}",
+                            other,
+                            target_type
+                        ));
+                    }
+                };
+                Ok(Value::Array(
+                    Some(items.into_boxed_slice()),
+                    Box::new(CollectionType {
+                        element: target_element,
+                        len: t.len,
+                    }),
+                ))
+            }
+            Value::List(_, target) => {
+                let target_element = target.element.as_null().into_owned();
+                let items = match self {
+                    Value::Array(Some(values), ..) | Value::List(Some(values), ..) => values
+                        .into_vec()
+                        .into_iter()
+                        .map(|value| value.try_as(&target_element))
+                        .collect::<Result<Vec<_>>>()?,
+                    Value::Json(Some(JsonValue::Array(values))) => values
+                        .into_iter()
+                        .map(|value| Value::from(value).try_as(&target_element))
+                        .collect::<Result<Vec<_>>>()?,
+                    other => {
+                        return Err(anyhow!(
+                            "Cannot convert value {:?} to {:?}",
+                            other,
+                            target_type
+                        ));
+                    }
+                };
+                Ok(Value::List(
+                    Some(items.into_boxed_slice()),
+                    Box::new(CollectionType {
+                        element: target_element,
+                        len: 0,
+                    }),
+                ))
+            }
+            Value::Map(_, target) => {
+                let target_key = target.key.as_null().into_owned();
+                let target_value = target.value.as_null().into_owned();
+                let entries = match self {
+                    Value::Map(Some(entries), ..) => entries
+                        .into_iter()
+                        .map(|(key, value)| {
+                            Ok((key.try_as(&target_key)?, value.try_as(&target_value)?))
+                        })
+                        .collect::<Result<HashMap<_, _>>>()?,
+                    Value::Json(Some(JsonValue::Object(entries))) => entries
+                        .into_iter()
+                        .map(|(key, value)| {
+                            Ok((
+                                Value::Varchar(Some(key.into())).try_as(&target_key)?,
+                                Value::from(value).try_as(&target_value)?,
+                            ))
+                        })
+                        .collect::<Result<HashMap<_, _>>>()?,
+                    other => {
+                        return Err(anyhow!(
+                            "Cannot convert value {:?} to {:?}",
+                            other,
+                            target_type
+                        ));
+                    }
+                };
+                Ok(Value::Map(
+                    Some(Box::new(entries)),
+                    Box::new(MapType {
+                        key: target_key,
+                        value: target_value,
+                    }),
+                ))
+            }
             _ => {
                 return Err(anyhow!(
                     "Cannot convert value {:?} to {:?}",
@@ -317,14 +455,18 @@ impl<'a> Value<'a> {
                     fn nested(value: Value<'_>) -> ValueOwned {
                         match value {
                             Value::Array(v, t) => Value::Array(
-                                v.map(|v| v.into_vec().into_iter().map(Value::into_owned).collect()),
+                                v.map(|v| {
+                                    v.into_vec().into_iter().map(Value::into_owned).collect()
+                                }),
                                 Box::new(CollectionType {
                                     element: t.element.into_owned(),
                                     len: t.len,
                                 }),
                             ),
                             Value::List(v, t) => Value::List(
-                                v.map(|v| v.into_vec().into_iter().map(Value::into_owned).collect()),
+                                v.map(|v| {
+                                    v.into_vec().into_iter().map(Value::into_owned).collect()
+                                }),
                                 Box::new(CollectionType {
                                     element: t.element.into_owned(),
                                     len: t.len,
@@ -360,7 +502,7 @@ impl<'a> Value<'a> {
                                 }),
                             ),
                             other => {
-                                log::error!("Unexpected non composite value value: {other:?}");
+                                log::error!("Unexpected non-composite value: {other:?}");
                                 Value::Null
                             }
                         }
@@ -376,6 +518,238 @@ impl<'a> Value<'a> {
             mem::forget(self);
             owned
         }
+    }
+
+    fn hash_f32<H: Hasher>(value: f32, state: &mut H) {
+        let bits = if value == 0.0 {
+            0.0f32.to_bits()
+        } else if value.is_nan() {
+            f32::NAN.to_bits()
+        } else {
+            value.to_bits()
+        };
+        bits.hash(state);
+    }
+
+    fn hash_f64<H: Hasher>(value: f64, state: &mut H) {
+        let bits = if value == 0.0 {
+            0.0f64.to_bits()
+        } else if value.is_nan() {
+            f64::NAN.to_bits()
+        } else {
+            value.to_bits()
+        };
+        bits.hash(state);
+    }
+
+    fn hash_map<H: Hasher>(
+        value: &Option<Box<HashMap<Value<'a>, Value<'a>>>>,
+        key_type: &Value<'a>,
+        value_type: &Value<'a>,
+        state: &mut H,
+    ) {
+        value.is_some().hash(state);
+        if let Some(map) = value {
+            let mut entry_hashes = map
+                .iter()
+                .map(|(key, value)| {
+                    let mut hasher = DefaultHasher::new();
+                    key.hash(&mut hasher);
+                    value.hash(&mut hasher);
+                    hasher.finish()
+                })
+                .collect::<Vec<_>>();
+            entry_hashes.sort_unstable();
+            entry_hashes.hash(state);
+        }
+        key_type.hash(state);
+        value_type.hash(state);
+    }
+}
+
+impl PartialEq for Value<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Null, Self::Null) => true,
+            (Self::Boolean(l), Self::Boolean(r)) => l == r,
+            (Self::Int8(l), Self::Int8(r)) => l == r,
+            (Self::Int16(l), Self::Int16(r)) => l == r,
+            (Self::Int32(l), Self::Int32(r)) => l == r,
+            (Self::Int64(l), Self::Int64(r)) => l == r,
+            (Self::Int128(l), Self::Int128(r)) => l == r,
+            (Self::UInt8(l), Self::UInt8(r)) => l == r,
+            (Self::UInt16(l), Self::UInt16(r)) => l == r,
+            (Self::UInt32(l), Self::UInt32(r)) => l == r,
+            (Self::UInt64(l), Self::UInt64(r)) => l == r,
+            (Self::UInt128(l), Self::UInt128(r)) => l == r,
+            (Self::Float32(l), Self::Float32(r)) => {
+                l == r
+                    || l.and_then(|l| r.and_then(|r| Some(l.is_nan() && r.is_nan())))
+                        .unwrap_or_default()
+            }
+            (Self::Float64(l), Self::Float64(r)) => {
+                l == r
+                    || l.and_then(|l| r.and_then(|r| Some(l.is_nan() && r.is_nan())))
+                        .unwrap_or_default()
+            }
+            (Self::Decimal(l, l_width, l_scale), Self::Decimal(r, r_width, r_scale)) => {
+                l == r && l_width == r_width && l_scale == r_scale
+            }
+            (Self::Char(l), Self::Char(r)) => l == r,
+            (Self::Varchar(l), Self::Varchar(r)) => l == r,
+            (Self::Blob(l), Self::Blob(r)) => l == r,
+            (Self::Date(l), Self::Date(r)) => l == r,
+            (Self::Time(l), Self::Time(r)) => l == r,
+            (Self::Timestamp(l), Self::Timestamp(r)) => l == r,
+            (Self::TimestampWithTimezone(l), Self::TimestampWithTimezone(r)) => l == r,
+            (Self::Interval(l), Self::Interval(r)) => l == r,
+            (Self::Uuid(l), Self::Uuid(r)) => l == r,
+            (Self::IpAddr(l), Self::IpAddr(r)) => l == r,
+            (Self::Array(l, lt), Self::Array(r, rt)) | (Self::List(l, lt), Self::List(r, rt)) => {
+                lt.len == rt.len && lt.element == rt.element && l == r
+            }
+            (Self::Map(l, lt), Self::Map(r, rt)) => {
+                lt.key == rt.key && lt.value == rt.value && l == r
+            }
+            (Self::Json(l), Self::Json(r)) => l == r,
+            (Self::Struct(l, lt), Self::Struct(r, rt)) => {
+                lt.name == rt.name && l == r && lt.fields == rt.fields
+            }
+            (Self::Unknown(l), Self::Unknown(r)) => l == r,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Value<'_> {}
+
+impl Hash for Value<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        discriminant(self).hash(state);
+        match self {
+            Null => {}
+            Boolean(v) => v.hash(state),
+            Int8(v) => v.hash(state),
+            Int16(v) => v.hash(state),
+            Int32(v) => v.hash(state),
+            Int64(v) => v.hash(state),
+            Int128(v) => v.hash(state),
+
+            UInt8(v) => v.hash(state),
+            UInt16(v) => v.hash(state),
+            UInt32(v) => v.hash(state),
+            UInt64(v) => v.hash(state),
+            UInt128(v) => v.hash(state),
+            Float32(Some(v)) => Self::hash_f32(*v, state),
+            Float32(None) => None::<u32>.hash(state),
+            Float64(Some(v)) => Self::hash_f64(*v, state),
+            Float64(None) => None::<u64>.hash(state),
+            Decimal(v, width, scale) => {
+                v.hash(state);
+                width.hash(state);
+                scale.hash(state);
+            }
+            Char(v) => v.hash(state),
+            Varchar(v) => v.hash(state),
+            Blob(v) => v.hash(state),
+            Date(v) => v.hash(state),
+            Time(v) => v.hash(state),
+            Timestamp(v) => v.hash(state),
+            TimestampWithTimezone(v) => v.hash(state),
+            Interval(v) => v.hash(state),
+            Uuid(v) => v.hash(state),
+            IpAddr(v) => v.hash(state),
+            Array(v, t) | List(v, t) => {
+                v.hash(state);
+                t.element.hash(state);
+                t.len.hash(state);
+            }
+            Map(v, t) => Self::hash_map(v, &t.key, &t.value, state),
+            Json(v) => v.hash(state),
+            Struct(v, t) => {
+                if let Some(v) = v {
+                    v.hash(state);
+                }
+                t.fields.hash(state);
+                t.name.hash(state);
+            }
+            Unknown(v) => v.hash(state),
+        }
+    }
+}
+
+impl Display for Value<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut out = AnyQuery::default();
+        self.write_query(&GenericSqlWriter::new(), &mut Default::default(), &mut out);
+        let _ = f.write_str(out.buffer());
+        Ok(())
+    }
+}
+
+impl ToTokens for Value<'_> {
+    fn to_tokens(&self, tokens: &mut TokenStream) {
+        let ts = match self {
+            Value::Null => quote!(::tank::Value::Null),
+            Value::Boolean(..) => quote!(::tank::Value::Boolean(None)),
+            Value::Int8(..) => quote!(::tank::Value::Int8(None)),
+            Value::Int16(..) => quote!(::tank::Value::Int16(None)),
+            Value::Int32(..) => quote!(::tank::Value::Int32(None)),
+            Value::Int64(..) => quote!(::tank::Value::Int64(None)),
+            Value::Int128(..) => quote!(::tank::Value::Int128(None)),
+            Value::UInt8(..) => quote!(::tank::Value::UInt8(None)),
+            Value::UInt16(..) => quote!(::tank::Value::UInt16(None)),
+            Value::UInt32(..) => quote!(::tank::Value::UInt32(None)),
+            Value::UInt64(..) => quote!(::tank::Value::UInt64(None)),
+            Value::UInt128(..) => quote!(::tank::Value::UInt128(None)),
+            Value::Float32(..) => quote!(::tank::Value::Float32(None)),
+            Value::Float64(..) => quote!(::tank::Value::Float64(None)),
+            Value::Decimal(_, width, scale, ..) => {
+                quote!(::tank::Value::Decimal(None, #width, #scale))
+            }
+            Value::Char(..) => quote!(::tank::Value::Char(None)),
+            Value::Varchar(..) => quote!(::tank::Value::Varchar(None)),
+            Value::Blob(..) => quote!(::tank::Value::Blob(None)),
+            Value::Date(..) => quote!(::tank::Value::Date(None)),
+            Value::Time(..) => quote!(::tank::Value::Time(None)),
+            Value::Timestamp(..) => quote!(::tank::Value::Timestamp(None)),
+            Value::TimestampWithTimezone(..) => quote!(::tank::Value::TimestampWithTimezone(None)),
+            Value::Interval(..) => quote!(::tank::Value::Interval(None)),
+            Value::Uuid(..) => quote!(::tank::Value::Uuid(None)),
+            Value::IpAddr(..) => quote!(::tank::Value::IpAddr(None)),
+            Value::Array(_, t, ..) => {
+                let (element, len) = (&t.element, t.len);
+                quote!(::tank::Value::Array(
+                    None,
+                    Box::new(::tank::CollectionType { element: #element, len: #len }),
+                ))
+            }
+            Value::List(_, t, ..) => {
+                let (element, len) = (&t.element, t.len);
+                quote!(::tank::Value::List(
+                    None,
+                    Box::new(::tank::CollectionType { element: #element, len: #len }),
+                ))
+            }
+            Value::Map(_, t, ..) => {
+                let (key, value) = (&t.key, &t.value);
+                quote!(::tank::Value::Map(
+                    None,
+                    Box::new(::tank::MapType { key: #key, value: #value }),
+                ))
+            }
+            Value::Json(..) => quote!(::tank::Value::Json(None)),
+            Value::Struct(_, t, ..) => {
+                let fields = t.fields.iter().map(|(k, v)| quote!((#k.into(), #v)));
+                let name = &t.name;
+                quote!(::tank::Value::Struct(
+                    None,
+                    Box::new(::tank::StructType { fields: vec![#(#fields),*], name: #name }),
+                ))
+            }
+            Value::Unknown(..) => quote!(::tank::Value::Unknown(None)),
+        };
+        tokens.extend(ts);
     }
 }
 
@@ -497,172 +871,6 @@ impl<'a> TryFrom<Value<'a>> for JsonValue {
     }
 }
 
-impl PartialEq for Value<'_> {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Null, Self::Null) => true,
-            (Self::Boolean(l), Self::Boolean(r)) => l == r,
-            (Self::Int8(l), Self::Int8(r)) => l == r,
-            (Self::Int16(l), Self::Int16(r)) => l == r,
-            (Self::Int32(l), Self::Int32(r)) => l == r,
-            (Self::Int64(l), Self::Int64(r)) => l == r,
-            (Self::Int128(l), Self::Int128(r)) => l == r,
-            (Self::UInt8(l), Self::UInt8(r)) => l == r,
-            (Self::UInt16(l), Self::UInt16(r)) => l == r,
-            (Self::UInt32(l), Self::UInt32(r)) => l == r,
-            (Self::UInt64(l), Self::UInt64(r)) => l == r,
-            (Self::UInt128(l), Self::UInt128(r)) => l == r,
-            (Self::Float32(l), Self::Float32(r)) => {
-                l == r
-                    || l.and_then(|l| r.and_then(|r| Some(l.is_nan() && r.is_nan())))
-                        .unwrap_or_default()
-            }
-            (Self::Float64(l), Self::Float64(r)) => {
-                l == r
-                    || l.and_then(|l| r.and_then(|r| Some(l.is_nan() && r.is_nan())))
-                        .unwrap_or_default()
-            }
-            (Self::Decimal(l, l_width, l_scale), Self::Decimal(r, r_width, r_scale)) => {
-                l == r && l_width == r_width && l_scale == r_scale
-            }
-            (Self::Char(l), Self::Char(r)) => l == r,
-            (Self::Varchar(l), Self::Varchar(r)) => l == r,
-            (Self::Blob(l), Self::Blob(r)) => l == r,
-            (Self::Date(l), Self::Date(r)) => l == r,
-            (Self::Time(l), Self::Time(r)) => l == r,
-            (Self::Timestamp(l), Self::Timestamp(r)) => l == r,
-            (Self::TimestampWithTimezone(l), Self::TimestampWithTimezone(r)) => l == r,
-            (Self::Interval(l), Self::Interval(r)) => l == r,
-            (Self::Uuid(l), Self::Uuid(r)) => l == r,
-            (Self::IpAddr(l), Self::IpAddr(r)) => l == r,
-            (Self::Array(l, lt), Self::Array(r, rt)) | (Self::List(l, lt), Self::List(r, rt)) => {
-                lt.len == rt.len && lt.element == rt.element && l == r
-            }
-            (Self::Map(l, lt), Self::Map(r, rt)) => {
-                lt.key == rt.key && lt.value == rt.value && l == r
-            }
-            (Self::Json(l), Self::Json(r)) => l == r,
-            (Self::Struct(l, lt), Self::Struct(r, rt)) => {
-                lt.name == rt.name && l == r && lt.fields == rt.fields
-            }
-            (Self::Unknown(l), Self::Unknown(r)) => l == r,
-            _ => false,
-        }
-    }
-}
-
-impl Eq for Value<'_> {}
-
-fn hash_f32_value<H: std::hash::Hasher>(value: f32, state: &mut H) {
-    let bits = if value == 0.0 {
-        0.0f32.to_bits()
-    } else if value.is_nan() {
-        f32::NAN.to_bits()
-    } else {
-        value.to_bits()
-    };
-    bits.hash(state);
-}
-
-fn hash_f64_value<H: std::hash::Hasher>(value: f64, state: &mut H) {
-    let bits = if value == 0.0 {
-        0.0f64.to_bits()
-    } else if value.is_nan() {
-        f64::NAN.to_bits()
-    } else {
-        value.to_bits()
-    };
-    bits.hash(state);
-}
-
-fn hash_map_value<'a, H: std::hash::Hasher>(
-    value: &Option<Box<HashMap<Value<'a>, Value<'a>>>>,
-    key_ty: &Value<'a>,
-    value_ty: &Value<'a>,
-    state: &mut H,
-) {
-    value.is_some().hash(state);
-    if let Some(map) = value {
-        let mut entry_hashes = map
-            .iter()
-            .map(|(key, value)| {
-                let mut hasher = DefaultHasher::new();
-                key.hash(&mut hasher);
-                value.hash(&mut hasher);
-                hasher.finish()
-            })
-            .collect::<Vec<_>>();
-        entry_hashes.sort_unstable();
-        entry_hashes.hash(state);
-    }
-    key_ty.hash(state);
-    value_ty.hash(state);
-}
-
-impl Hash for Value<'_> {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        discriminant(self).hash(state);
-        match self {
-            Null => {}
-            Boolean(v) => v.hash(state),
-            Int8(v) => v.hash(state),
-            Int16(v) => v.hash(state),
-            Int32(v) => v.hash(state),
-            Int64(v) => v.hash(state),
-            Int128(v) => v.hash(state),
-
-            UInt8(v) => v.hash(state),
-            UInt16(v) => v.hash(state),
-            UInt32(v) => v.hash(state),
-            UInt64(v) => v.hash(state),
-            UInt128(v) => v.hash(state),
-            Float32(Some(v)) => hash_f32_value(*v, state),
-            Float32(None) => None::<u32>.hash(state),
-            Float64(Some(v)) => hash_f64_value(*v, state),
-            Float64(None) => None::<u64>.hash(state),
-            Decimal(v, width, scale) => {
-                v.hash(state);
-                width.hash(state);
-                scale.hash(state);
-            }
-            Char(v) => v.hash(state),
-            Varchar(v) => v.hash(state),
-            Blob(v) => v.hash(state),
-            Date(v) => v.hash(state),
-            Time(v) => v.hash(state),
-            Timestamp(v) => v.hash(state),
-            TimestampWithTimezone(v) => v.hash(state),
-            Interval(v) => v.hash(state),
-            Uuid(v) => v.hash(state),
-            IpAddr(v) => v.hash(state),
-            Array(v, t) | List(v, t) => {
-                v.hash(state);
-                t.element.hash(state);
-                t.len.hash(state);
-            }
-            Map(v, t) => hash_map_value(v, &t.key, &t.value, state),
-            Json(v) => v.hash(state),
-            Struct(v, t) => {
-                if let Some(v) = v {
-                    v.hash(state);
-                }
-                t.fields.hash(state);
-                t.name.hash(state);
-            }
-            Unknown(v) => v.hash(state),
-        }
-    }
-}
-
-impl Display for Value<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut out = AnyQuery::default();
-        self.write_query(&GenericSqlWriter::new(), &mut Default::default(), &mut out);
-        let _ = f.write_str(out.buffer());
-        Ok(())
-    }
-}
-
 /// Internally decoded type info for macros.
 #[derive(Default)]
 pub struct TypeDecoded {
@@ -670,70 +878,4 @@ pub struct TypeDecoded {
     pub value: ValueOwned,
     /// Nullability indicator.
     pub nullable: bool,
-}
-
-impl ToTokens for Value<'_> {
-    fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
-        let ts = match self {
-            Value::Null => quote!(::tank::Value::Null),
-            Value::Boolean(..) => quote!(::tank::Value::Boolean(None)),
-            Value::Int8(..) => quote!(::tank::Value::Int8(None)),
-            Value::Int16(..) => quote!(::tank::Value::Int16(None)),
-            Value::Int32(..) => quote!(::tank::Value::Int32(None)),
-            Value::Int64(..) => quote!(::tank::Value::Int64(None)),
-            Value::Int128(..) => quote!(::tank::Value::Int128(None)),
-            Value::UInt8(..) => quote!(::tank::Value::UInt8(None)),
-            Value::UInt16(..) => quote!(::tank::Value::UInt16(None)),
-            Value::UInt32(..) => quote!(::tank::Value::UInt32(None)),
-            Value::UInt64(..) => quote!(::tank::Value::UInt64(None)),
-            Value::UInt128(..) => quote!(::tank::Value::UInt128(None)),
-            Value::Float32(..) => quote!(::tank::Value::Float32(None)),
-            Value::Float64(..) => quote!(::tank::Value::Float64(None)),
-            Value::Decimal(_, width, scale, ..) => {
-                quote!(::tank::Value::Decimal(None, #width, #scale))
-            }
-            Value::Char(..) => quote!(::tank::Value::Char(None)),
-            Value::Varchar(..) => quote!(::tank::Value::Varchar(None)),
-            Value::Blob(..) => quote!(::tank::Value::Blob(None)),
-            Value::Date(..) => quote!(::tank::Value::Date(None)),
-            Value::Time(..) => quote!(::tank::Value::Time(None)),
-            Value::Timestamp(..) => quote!(::tank::Value::Timestamp(None)),
-            Value::TimestampWithTimezone(..) => quote!(::tank::Value::TimestampWithTimezone(None)),
-            Value::Interval(..) => quote!(::tank::Value::Interval(None)),
-            Value::Uuid(..) => quote!(::tank::Value::Uuid(None)),
-            Value::IpAddr(..) => quote!(::tank::Value::IpAddr(None)),
-            Value::Array(_, t, ..) => {
-                let (element, len) = (&t.element, t.len);
-                quote!(::tank::Value::Array(
-                    None,
-                    Box::new(::tank::CollectionType { element: #element, len: #len }),
-                ))
-            }
-            Value::List(_, t, ..) => {
-                let (element, len) = (&t.element, t.len);
-                quote!(::tank::Value::List(
-                    None,
-                    Box::new(::tank::CollectionType { element: #element, len: #len }),
-                ))
-            }
-            Value::Map(_, t, ..) => {
-                let (key, value) = (&t.key, &t.value);
-                quote!(::tank::Value::Map(
-                    None,
-                    Box::new(::tank::MapType { key: #key, value: #value }),
-                ))
-            }
-            Value::Json(..) => quote!(::tank::Value::Json(None)),
-            Value::Struct(_, t, ..) => {
-                let fields = t.fields.iter().map(|(k, v)| quote!((#k.into(), #v)));
-                let name = &t.name;
-                quote!(::tank::Value::Struct(
-                    None,
-                    Box::new(::tank::StructType { fields: vec![#(#fields),*], name: #name }),
-                ))
-            }
-            Value::Unknown(..) => quote!(::tank::Value::Unknown(None)),
-        };
-        tokens.extend(ts);
-    }
 }

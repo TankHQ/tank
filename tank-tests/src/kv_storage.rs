@@ -1,12 +1,13 @@
 #![allow(unused_imports)]
-use std::collections::BTreeMap;
-use std::str::FromStr;
-use std::sync::{Arc, LazyLock};
+use crate::silent_logs;
+use std::{
+    collections::BTreeMap,
+    str::FromStr,
+    sync::{Arc, LazyLock},
+};
 use tank::{Entity, Executor, Result, expr};
 use tokio::sync::Mutex;
 use uuid::Uuid;
-
-use crate::silent_logs;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 

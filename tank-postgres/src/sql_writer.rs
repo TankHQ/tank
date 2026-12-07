@@ -254,24 +254,24 @@ impl SqlExpressionWriter for PostgresSqlWriter {
         function: &str,
         args: &[&dyn Expression],
     ) {
-        match function {
-            s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
+        match (function, args) {
+            (s, []) if s.eq_ignore_ascii_case("current_date") => {
                 out.push_str("CAST(CURRENT_TIMESTAMP AT TIME ZONE 'UTC' AS DATE)");
             }
-            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+            (s, []) if s.eq_ignore_ascii_case("current_timestamp_ms") => {
                 out.push_str("CAST(EXTRACT(EPOCH FROM NOW()) * 1000 AS BIGINT)");
             }
-            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
+            (s, [arg]) if s.eq_ignore_ascii_case("unix_timestamp_ms") => {
                 out.push_str("CAST(EXTRACT(EPOCH FROM ");
-                args[0].write_query(self, context, out);
+                arg.write_query(self, context, out);
                 out.push_str(") * 1000 AS BIGINT)");
             }
-            s if (s.eq_ignore_ascii_case("year")
-                || s.eq_ignore_ascii_case("month")
-                || s.eq_ignore_ascii_case("day")
-                || s.eq_ignore_ascii_case("hour")
-                || s.eq_ignore_ascii_case("minute"))
-                && args.len() == 1 =>
+            (s, [arg])
+                if s.eq_ignore_ascii_case("year")
+                    || s.eq_ignore_ascii_case("month")
+                    || s.eq_ignore_ascii_case("day")
+                    || s.eq_ignore_ascii_case("hour")
+                    || s.eq_ignore_ascii_case("minute") =>
             {
                 let field = match s {
                     s if s.eq_ignore_ascii_case("year") => "YEAR",
@@ -283,12 +283,12 @@ impl SqlExpressionWriter for PostgresSqlWriter {
                 out.push_str("CAST(EXTRACT(");
                 out.push_str(field);
                 out.push_str(" FROM ");
-                args[0].write_query(self, context, out);
+                arg.write_query(self, context, out);
                 out.push_str(") AS INTEGER)");
             }
-            s if s.eq_ignore_ascii_case("second") && args.len() == 1 => {
+            (s, [arg]) if s.eq_ignore_ascii_case("second") => {
                 out.push_str("CAST(FLOOR(EXTRACT(SECOND FROM ");
-                args[0].write_query(self, context, out);
+                arg.write_query(self, context, out);
                 out.push_str(")) AS INTEGER)");
             }
             _ => {

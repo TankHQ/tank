@@ -4,8 +4,8 @@ mod init;
 mod tests {
     use crate::init::init_clickhouse;
     use std::sync::Mutex;
+    use tank::{Driver, PoolConfig};
     use tank_clickhouse::ClickHouseDriver;
-    use tank_core::{Driver, PoolConfig};
     use tank_tests::{execute_tests, init_logs};
 
     static MUTEX: Mutex<()> = Mutex::new(());

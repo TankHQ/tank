@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 use indoc::indoc;
 use std::{borrow::Cow, env, future, path::PathBuf, time::Duration};
-use tank_core::{
+use tank::{
     Connection, ConnectionPool, Driver, Executor,
     future::{BoxFuture, FutureExt},
 };

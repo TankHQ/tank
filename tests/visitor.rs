@@ -230,12 +230,7 @@ mod tests {
         assert_eq!(out.as_str(), "CURRENT_TIMESTAMP");
 
         let mut out = AnyQuery::default();
-        assert!(expr!(CURRENT_DATE()).accept_visitor(
-            &mut WriteCall,
-            &WRITER,
-            &mut ctx,
-            &mut out
-        ));
+        assert!(expr!(CURRENT_DATE()).accept_visitor(&mut WriteCall, &WRITER, &mut ctx, &mut out));
         assert_eq!(out.as_str(), "CURRENT_DATE");
 
         let mut out = AnyQuery::default();

@@ -12,17 +12,16 @@ mod from_row_trait;
 
 use crate::{
     cols::ColList,
+    column_trait::column_trait,
     decode_column::ColumnMetadata,
+    decode_expression::decode_expression,
+    decode_join::JoinParsed,
     decode_table::{TableMetadata, decode_table},
     encode_column_def::encode_column_def,
     field_value_trait::field_value_trait,
+    frag_evaluated::flag_evaluated,
     from_row_trait::from_row_trait,
 };
-use column_trait::column_trait;
-use decode_column::decode_column;
-use decode_expression::decode_expression;
-use decode_join::JoinParsed;
-use frag_evaluated::flag_evaluated;
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
@@ -220,7 +219,7 @@ pub fn join(input: TokenStream) -> TokenStream {
 /// - `42`, `1.2`, `"Alpha"`, `true`, `NULL`, `[1, 2, 3]` literal values
 /// - `#value` variable evaluation
 /// - `RadioLog::signal_strength` column reference
-/// - `Operator::id == #some_uuid` comparison: `==`, `!=`, `>`, `>=`. `<`, `<=`
+/// - `Operator::id == #some_uuid` comparison: `==`, `!=`, `>`, `>=`, `<`, `<=`
 /// - `!Operator::is_certified || RadioLog::signal_strength < -20` logical: `&&`, `||`, `!`
 /// - `(a + b) * (c - d)` math operations: `+`, `-`, `*`, `/`, `%`
 /// - `(flags >> 1) & 3` bitwise operations: `|`, `&`, `<<`, `>>`
@@ -235,7 +234,7 @@ pub fn join(input: TokenStream) -> TokenStream {
 /// - `1 as u128` type casting
 /// - `PI` identifiers
 /// - `value != "ab%" as LIKE` pattern matching, it becomes `value NOT LIKE 'ab%'`,
-///   it also supports `REGEXP` and `GLOB` (actual supports depends on the driver)
+///   it also supports `REGEXP` and `GLOB` (actual support depends on the driver)
 /// - `-(-PI) + 2 * (5 % (2 + 1)) == 7 && !(4 < 2)` combination of the previous
 ///
 /// Parentheses obey standard Rust precedence.
@@ -267,8 +266,9 @@ pub fn expr(input: TokenStream) -> TokenStream {
 /// heterogeneous list of column expressions.
 pub fn cols(input: TokenStream) -> TokenStream {
     let input = flag_evaluated(input.into());
-    let Ok(ColList { cols: items }) = parse2(input) else {
-        panic!("Could not parse the columns");
+    let ColList { cols: items } = match parse2(input) {
+        Ok(list) => list,
+        Err(error) => return error.to_compile_error().into(),
     };
     let generated = items.iter().map(|item| {
         let expr = &item.expr;

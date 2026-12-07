@@ -3,12 +3,6 @@ use tank_core::{
     AnyQuery, BinaryOp, BinaryOpType, Context, Expression, ExpressionVisitor, JsonKey, SqlWriter,
 };
 
-pub(crate) enum JsonPathStep {
-    Static(JsonKey),
-    DynamicKey(String),
-    DynamicIndex(String),
-}
-
 #[derive(Default)]
 pub(crate) struct WriteJsonChain(pub(crate) Vec<JsonPathStep>);
 
@@ -59,4 +53,10 @@ impl ExpressionVisitor for WriteJsonChain {
         self.0.push(step);
         true
     }
+}
+
+pub(crate) enum JsonPathStep {
+    Static(JsonKey),
+    DynamicKey(String),
+    DynamicIndex(String),
 }

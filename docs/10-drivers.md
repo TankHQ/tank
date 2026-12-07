@@ -68,15 +68,15 @@ The writer is split by concern across five traits, all in `tank-core`:
 | `SqlValueWriter`      | Literals: strings, numbers, date/time, intervals, UUIDs, IPs, lists, maps, JSON      |
 | `SqlExpressionWriter` | Operands, operators and precedence, functions, `CASE`, `CAST`                        |
 | `SqlFragmentWriter`   | Building blocks of statements: joins, column definitions, pagination, upsert clauses |
-| `SqlWriter`           | Complete statements: `write_create_table`, `write_select`, `write_insert`            |
-|                       |`write_update`, `write_delete`, `write_drop_table` and transactions                   |
+| `SqlWriter`           | Complete statements: `write_create_table`, `write_select`, `write_insert`,           |
+|                       | `write_update`, `write_delete`, `write_drop_table` and transactions                  |
 
 Callers emitting complete statements only need `SqlWriter` in scope, which requires the other four. A driver implements `SqlCoreWriter` (including `as_dyn`) and the traits it overrides, then opts into the rest with empty `impl` blocks.
 
 Override only differences from the generic fallback:
 - Identifier quoting style
 - Column type mapping
-- `type_override` via `write_column_overridden_type`, keyed by the driver name (`postgres`, `sqlite`, `mysql`, `mariadb`, `duckdb`, `scylladb`, `cassandra`)
+- `type_override` via `write_column_overridden_type`, keyed by the driver name (`postgres`/`postgresql`, `sqlite`, `mysql`, `mariadb`, `duckdb`, `clickhouse`, `scylladb`, `cassandra`)
 - Literal escaping quirks (BLOB, INTERVAL, UUID, INET, arrays)
 - Parameter placeholder (override `write_question_mark`) if not `?`
 - Schema operations (override as no-ops if the engine lacks schemas, as SQLite does)
@@ -107,23 +107,27 @@ Enable feature flags to disable specific functionality until green.
 
 ### Feature Flags
 `tank-tests` exposes opt-out switches to avoid testing the driver on unsupported features:
+- `disable-array-bindings`: prepared statement array parameter binding not supported
 - `disable-arrays`: fixed-size arrays (example: `[u8; 13]`)
 - `disable-case`: conditional expressions (`if`, `match`, `CASE`) not supported
 - `disable-glob`: `GLOB` pattern matching not supported
 - `disable-groups`: `GROUP BY` SQL semantic not supported
+- `disable-indexing`: array and list `[index]` expressions not supported
 - `disable-infinity`: infinite values for floating point numbers
 - `disable-insert-select`: `INSERT ... SELECT` not supported
 - `disable-intervals`: interval / duration value types
 - `disable-joins`: SQL join semantics
-- `disable-large-integers`: `i128`, `u128`, or full-range `u64` values unsupported
+- `disable-json-access`: JSON `->` and `->>` key extraction queries not supported
+- `disable-lambda`: lambda expressions (`FILTER`, `TRANSFORM`) not supported
 - `disable-large-dates`: very large dates unsupported
 - `disable-large-decimals`: decimals beyond IEEE-754 double precision unsupported
+- `disable-large-integers`: `i128`, `u128`, or full-range `u64` values unsupported
 - `disable-large-intervals`: disable testing very large interval values
 - `disable-lists`: dynamic list/array-like collections absent
 - `disable-log10`: `LOG10` math function not supported
 - `disable-maps`: avoid testing `HashMap`, `BTreeMap`
 - `disable-multiple-statements`: statement batching unsupported
-- `disable-nested-collections`: selected nested-collection cases unsupported, Multidimensional array tests are controlled by `disable-arrays`
+- `disable-nested-collections`: selected nested-collection cases unsupported. Multidimensional array tests are controlled by `disable-arrays`
 - `disable-old-dates`: historical date ranges unsupported
 - `disable-ordering`: ordered result sets unsupported
 - `disable-references`: foreign keys not enforced

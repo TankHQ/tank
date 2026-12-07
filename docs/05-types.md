@@ -49,7 +49,7 @@ Tank maps ordinary Rust types to the closest column types each driver supports, 
 | `serde_json::Value`       | `JSON`         | `TEXT`    | `JSON`                    | `JSON`                    | `JSON`         | `String` ⚠️           | `Document`   | `TEXT`             | `String`     |
 </div>
 
-`tank-chdb` shares the ClickHouse SQL column mappings, but uses JSONCompact rather than native binary result decoding. See [driver-specific limits](#clickhouse-and-chdb) below.
+`tank-chdb` shares the ClickHouse SQL column mappings and decodes results from Apache Arrow batches. See [driver-specific limits](#clickhouse-and-chdb) below.
 
 > [!WARNING]
 > Fallback encodings such as `TEXT` or `JSON` have predictable encodings. Usually (but not always) equality and ordering comparisons behave as expected. Advanced indexing or operator support may vary by driver.
@@ -68,7 +68,7 @@ Driver-specific limits:
 - MongoDB stores dates as BSON `DateTime` at UTC midnight. Timestamps use UTC milliseconds, losing original offsets and sub-millisecond precision.
 - ScyllaDB maps `[char; N]` to `ASCII`, not `VECTOR<T,N>`. Collection element/key types depend on the backend: Valkey requires scalar elements and map keys/values, and MongoDB requires string-convertible document keys.
 - ScyllaDB has native `DURATION`, `TIMESTAMP`, `INET`, and `VARINT` columns and bindings, decoded as `tank::Value::{Interval, Timestamp, IpAddr, Int128, UInt128}`.
-- Prepared parameters have additional restrictions: MySQL collections and DuckDB arrays/lists/maps are not supported. Valkey blob round trips are not supported reliably, despite Redis strings being binary-safe.
+- Prepared parameters have additional restrictions: MySQL collections are not supported. Valkey blob round trips are not supported reliably, despite Redis strings being binary-safe.
 
 ### ClickHouse and chDB
 - Blobs are stored as uppercase hexadecimal text in a `String` column, not raw binary. Converting back to a Rust blob hex-decodes the string. Arbitrary externally populated binary strings are not guaranteed to round-trip.
@@ -76,9 +76,9 @@ Driver-specific limits:
 - The default `Date` column has a narrower range than Rust dates. Shared tests use 1970-01-01 through 2149-06-06 rather than historical or very large dates. `DateTime64(9,'UTC')` also has backend range limits.
 - Decimal decoding is limited by `rust_decimal::Decimal`. `Decimal(38,...)` does not imply arbitrary 38-digit Rust values. For fractional prepared parameters, use an appropriately sized `FixedDecimal<W,S>`: precision is not inferred for plain fractional `Decimal` bindings.
 - `Array(T)` and `Map(K,V)` describe SQL rendering, not general collection round-trip or parameter-binding support. Inferred arrays, lists, and maps are not nullable at the column level, even inside `Option`. Both drivers exclude these collection cases from the shared integration suite.
-- chDB decodes JSON nulls as `Value::Null`, strings as `Value::Varchar`, and other JSON values as `Value::Json`. Entity decoding then uses `AsValue` conversions. Unlike the native ClickHouse driver, chDB's shared suite does not cover full-range large integers or nonfinite floats.
+- chDB decodes Apache Arrow arrays directly into typed `tank::Value` variants. Unlike the native ClickHouse driver, chDB's shared suite does not cover full-range large integers or nonfinite floats.
 
-Nullable non-key scalar fields are rendered as `Nullable(T)`. Both drivers use the `clickhouse` override key, including when the driver is chDB: `#[tank(type_override = (clickhouse = "Nullable(String)"))]`. Overrides are emitted verbatim, without automatic nullability wrapping. See [table and constraint semantics](04-capabilities.md#generated-tables-and-save).
+Nullable non-key scalar fields are rendered as `Nullable(T)`. Both drivers use the `clickhouse` override key, including when the driver is chDB: `#[tank(type_override = (clickhouse = "Nullable(String)"))]`. Overrides are emitted verbatim, without automatic nullability wrapping. See [capabilities](04-capabilities.md).
 
 ## Wrapper Types
 Built-in wrappers usable directly in entities infer the SQL type from the inner type. Persisted fields must also be cloneable:

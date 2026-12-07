@@ -318,7 +318,8 @@ pub trait SqlWriter:
         let rows = match query.get_values() {
             Either::Left(rows) => rows,
             Either::Right(select) => {
-                out.buffer().reserve(32 + columns.len() * 32);
+                out.buffer()
+                    .reserve(32_usize.saturating_add(columns.len().saturating_mul(32)));
                 write_head(out, &mut context, true);
                 return self.write_select(out, select);
             }
@@ -327,8 +328,13 @@ pub trait SqlWriter:
         if rows.peek().is_none() {
             return;
         }
-        out.buffer()
-            .reserve(128 + columns.len() * (32 + rows.size_hint().0 * 16));
+        out.buffer().reserve(
+            128_usize.saturating_add(
+                columns
+                    .len()
+                    .saturating_mul(32_usize.saturating_add(rows.size_hint().0.saturating_mul(16))),
+            ),
+        );
         write_head(out, &mut context, false);
         out.push_str(" VALUES");
         let mut context = context.switch_fragment(Fragment::SqlInsertIntoValues);
@@ -370,7 +376,8 @@ pub trait SqlWriter:
         if assignments_count == 0 {
             return;
         }
-        out.buffer().reserve(128 + assignments_count * 32);
+        out.buffer()
+            .reserve(128_usize.saturating_add(assignments_count.saturating_mul(32)));
         if !out.is_empty() {
             out.push('\n');
         }
@@ -428,18 +435,24 @@ pub trait SqlWriter:
 
 /// Generic SQL writer.
 pub struct GenericSqlWriter;
+
 impl GenericSqlWriter {
     /// New generic writer.
     pub const fn new() -> Self {
         Self {}
     }
 }
+
+impl SqlWriter for GenericSqlWriter {}
+
+impl SqlFragmentWriter for GenericSqlWriter {}
+
+impl SqlExpressionWriter for GenericSqlWriter {}
+
+impl SqlValueWriter for GenericSqlWriter {}
+
 impl SqlCoreWriter for GenericSqlWriter {
     fn as_dyn(&self) -> &dyn SqlWriter {
         self
     }
 }
-impl SqlValueWriter for GenericSqlWriter {}
-impl SqlExpressionWriter for GenericSqlWriter {}
-impl SqlFragmentWriter for GenericSqlWriter {}
-impl SqlWriter for GenericSqlWriter {}

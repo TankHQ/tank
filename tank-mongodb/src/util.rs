@@ -156,7 +156,10 @@ pub fn bson_to_value(bson: &Bson) -> Result<ValueOwned> {
         Bson::ObjectId(id) => {
             let mut padded = [0u8; 16];
             let bytes = id.bytes();
-            padded[16 - bytes.len()..].copy_from_slice(&bytes);
+            let offset = padded.len().saturating_sub(bytes.len());
+            if let Some(dest) = padded.get_mut(offset..) {
+                dest.copy_from_slice(&bytes);
+            }
             u128::from_be_bytes(padded).as_value()
         }
         _ => {
@@ -174,49 +177,61 @@ pub fn bson_is_empty(bson: &Bson) -> bool {
 }
 
 pub fn like_to_regex(like_pattern: &str) -> String {
-    let mut regex = String::with_capacity(like_pattern.len() * 2 + 2);
+    let mut regex = String::with_capacity(like_pattern.len().saturating_mul(2).saturating_add(2));
     regex.push('^');
     let mut literal_start = 0;
     for (i, ch) in like_pattern.char_indices() {
         if ch == '%' {
-            if i > literal_start {
-                regex.push_str(&regex::escape(&like_pattern[literal_start..i]));
+            if let Some(slice) = like_pattern.get(literal_start..i)
+                && !slice.is_empty()
+            {
+                regex.push_str(&regex::escape(slice));
             }
             regex.push_str(".*");
             literal_start = i + 1;
         } else if ch == '_' {
-            if i > literal_start {
-                regex.push_str(&regex::escape(&like_pattern[literal_start..i]));
+            if let Some(slice) = like_pattern.get(literal_start..i)
+                && !slice.is_empty()
+            {
+                regex.push_str(&regex::escape(slice));
             }
             regex.push('.');
             literal_start = i + 1;
         }
     }
-    regex.push_str(&regex::escape(&like_pattern[literal_start..]));
+    if let Some(tail) = like_pattern.get(literal_start..) {
+        regex.push_str(&regex::escape(tail));
+    }
     regex.push('$');
     regex
 }
 
 pub fn glob_to_regex(glob_pattern: &str) -> String {
-    let mut regex = String::with_capacity(glob_pattern.len() * 2 + 2);
+    let mut regex = String::with_capacity(glob_pattern.len().saturating_mul(2).saturating_add(2));
     regex.push('^');
     let mut literal_start = 0;
     for (i, ch) in glob_pattern.char_indices() {
         if ch == '*' {
-            if i > literal_start {
-                regex.push_str(&regex::escape(&glob_pattern[literal_start..i]));
+            if let Some(slice) = glob_pattern.get(literal_start..i)
+                && !slice.is_empty()
+            {
+                regex.push_str(&regex::escape(slice));
             }
             regex.push_str(".*");
             literal_start = i + 1;
         } else if ch == '?' {
-            if i > literal_start {
-                regex.push_str(&regex::escape(&glob_pattern[literal_start..i]));
+            if let Some(slice) = glob_pattern.get(literal_start..i)
+                && !slice.is_empty()
+            {
+                regex.push_str(&regex::escape(slice));
             }
             regex.push('.');
             literal_start = i + 1;
         }
     }
-    regex.push_str(&regex::escape(&glob_pattern[literal_start..]));
+    if let Some(tail) = glob_pattern.get(literal_start..) {
+        regex.push_str(&regex::escape(tail));
+    }
     regex.push('$');
     regex
 }

@@ -143,7 +143,9 @@ pub(crate) fn extract_value(ty: &Type, val: KlValue) -> Result<ValueOwned> {
 
         KlValue::Ipv4(v) => Ok(Value::IpAddr(Some(IpAddr::V4(v.0)))),
         KlValue::Ipv6(v) => Ok(Value::IpAddr(Some(
-            v.0.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(IpAddr::V6(v.0)),
+            v.0.to_ipv4_mapped()
+                .map(IpAddr::V4)
+                .unwrap_or(IpAddr::V6(v.0)),
         ))),
 
         KlValue::Array(elements) => {

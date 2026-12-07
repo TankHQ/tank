@@ -73,7 +73,10 @@ pub(crate) async fn structure<D: Driver>(pool: &mut impl ConnectionPool<D>) {
             [
                 ("name".into(), Value::Varchar(Some("Alice".into()))),
                 ("age".into(), Value::Int32(Some(30))),
-                ("email".into(), Value::Varchar(Some("alice@example.com".into()))),
+                (
+                    "email".into(),
+                    Value::Varchar(Some("alice@example.com".into()))
+                ),
             ]
         );
         let Value::Struct(Some(charlie), ..) = users[1].get_column("info").unwrap().into_owned()
@@ -101,7 +104,11 @@ pub(crate) async fn structure<D: Driver>(pool: &mut impl ConnectionPool<D>) {
         let items = connection
             .fetch(
                 Sql()
-                    .select(cols!(data, data.tags[0] as first_tag, data.meta.label as label))
+                    .select(cols!(
+                        data,
+                        data.tags[0] as first_tag,
+                        data.meta.label as label
+                    ))
                     .from("complex_items")
                     .where_expr(expr!(id == 100 && data.meta.priority == 1))
                     .build(&driver),

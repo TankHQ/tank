@@ -16,10 +16,37 @@ use tank_core::{
     Error, Query, QueryResult, RawQuery, Result, RowLabels, RowsAffected, stream::Stream,
 };
 
-enum ArrowSource<'s> {
-    None,
-    Stream(ArrowQueryStream<'s>),
-    Reader(ArrowReader),
+/// Row-only stream returned by `Executor::fetch`, avoiding `QueryResult` wrapping per row.
+pub(crate) struct ChDBRowStream<'s, Q>(ChDBStream<'s, Q>)
+where
+    Q: AsMut<Query<ChDBDriver>>;
+
+impl<'s, Q> ChDBRowStream<'s, Q>
+where
+    Q: AsMut<Query<ChDBDriver>>,
+{
+    #[inline(always)]
+    pub(crate) fn new(connection: &'s mut ChDBConnection, query: Q) -> Self {
+        Self(ChDBStream::new(connection, query))
+    }
+}
+
+impl<Q> Stream for ChDBRowStream<'_, Q>
+where
+    Q: AsMut<Query<ChDBDriver>>,
+{
+    type Item = Result<ChDBRow>;
+
+    #[inline(always)]
+    fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = &mut unsafe { self.get_unchecked_mut() }.0;
+        this.poll_item(|_| None)
+    }
+
+    #[inline(always)]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.0.size_hint()
+    }
 }
 
 /// Lazily runs a chDB query and streams Arrow `RecordBatch` rows or effects.
@@ -264,7 +291,7 @@ where
 
     #[inline(always)]
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let remaining = self.size - self.row;
+        let remaining = self.size.saturating_sub(self.row);
         (remaining, self.done.then_some(remaining))
     }
 }
@@ -278,35 +305,8 @@ impl<Q: AsMut<Query<ChDBDriver>>> Drop for ChDBStream<'_, Q> {
     }
 }
 
-/// Row-only stream returned by `Executor::fetch`, avoiding `QueryResult` wrapping per row.
-pub(crate) struct ChDBRowStream<'s, Q>(ChDBStream<'s, Q>)
-where
-    Q: AsMut<Query<ChDBDriver>>;
-
-impl<'s, Q> ChDBRowStream<'s, Q>
-where
-    Q: AsMut<Query<ChDBDriver>>,
-{
-    #[inline(always)]
-    pub(crate) fn new(connection: &'s mut ChDBConnection, query: Q) -> Self {
-        Self(ChDBStream::new(connection, query))
-    }
-}
-
-impl<Q> Stream for ChDBRowStream<'_, Q>
-where
-    Q: AsMut<Query<ChDBDriver>>,
-{
-    type Item = Result<ChDBRow>;
-
-    #[inline(always)]
-    fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        let this = &mut unsafe { self.get_unchecked_mut() }.0;
-        this.poll_item(|_| None)
-    }
-
-    #[inline(always)]
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.0.size_hint()
-    }
+enum ArrowSource<'s> {
+    None,
+    Stream(ArrowQueryStream<'s>),
+    Reader(ArrowReader),
 }

@@ -83,10 +83,8 @@ pub async fn lambda(executor: &mut impl Executor) -> Result<()> {
             Sql()
                 .select(cols!(
                     LambdaItem::id,
-                    TRANSFORM(
-                        FILTER(LambdaItem::values, |x| x > 0 && x < 10),
-                        |x| x * LambdaItem::factor
-                    ) as scaled
+                    TRANSFORM(FILTER(LambdaItem::values, |x| x > 0 && x < 10), |x| x
+                        * LambdaItem::factor) as scaled
                 ))
                 .from(LambdaItem::table())
                 .build(&executor.driver()),
@@ -100,7 +98,10 @@ pub async fn lambda(executor: &mut impl Executor) -> Result<()> {
         .try_collect::<Vec<_>>()
         .await?;
     scaled.sort();
-    assert_eq!(scaled, [(1, vec![4, 10]), (2, vec![3, 6, 9]), (3, vec![40])]);
+    assert_eq!(
+        scaled,
+        [(1, vec![4, 10]), (2, vec![3, 6, 9]), (3, vec![40])]
+    );
 
     // Lambda body containing a CASE expression
     let mut clamped = executor

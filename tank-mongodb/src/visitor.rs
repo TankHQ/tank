@@ -430,14 +430,14 @@ impl ExpressionVisitor for WriteMatchExpression<'_> {
                         .as_prepared::<MongoDBDriver>()
                         .and_then(MongoDBPrepared::current_bson)
                     else {
-                        log::error!("Failed to get the bson in WriteMatchExpression::visit_binary_op");
+                        log::error!(
+                            "Failed to get the bson in WriteMatchExpression::visit_binary_op"
+                        );
                         return false;
                     };
                     if !as_text {
                         // `->` compared to NULL tests key existence, treating JSON `null` as present.
-                        if matched_field
-                            && let Some(path) = field.into_field_path(context)
-                        {
+                        if matched_field && let Some(path) = field.into_field_path(context) {
                             *target = doc! { path: { "$exists": is_not } }.into();
                             is_expr = false;
                             break 'wrote;
@@ -781,8 +781,10 @@ impl ExpressionVisitor for NegateNumber {
     ) -> bool {
         match value {
             Operand::LitInt(v) => {
-                self.value = (-v).as_value();
-                return true;
+                if let Some(negated) = v.checked_neg() {
+                    self.value = negated.as_value();
+                    return true;
+                }
             }
             Operand::LitFloat(v) => {
                 self.value = (-v).as_value();
@@ -790,24 +792,34 @@ impl ExpressionVisitor for NegateNumber {
             }
             Operand::Variable(v) | &Operand::Value(v) => match v {
                 Value::Int8(Some(v)) => {
-                    self.value = (-v).as_value();
-                    return true;
+                    if let Some(negated) = v.checked_neg() {
+                        self.value = negated.as_value();
+                        return true;
+                    }
                 }
                 Value::Int16(Some(v)) => {
-                    self.value = (-v).as_value();
-                    return true;
+                    if let Some(negated) = v.checked_neg() {
+                        self.value = negated.as_value();
+                        return true;
+                    }
                 }
                 Value::Int32(Some(v)) => {
-                    self.value = (-v).as_value();
-                    return true;
+                    if let Some(negated) = v.checked_neg() {
+                        self.value = negated.as_value();
+                        return true;
+                    }
                 }
                 Value::Int64(Some(v)) => {
-                    self.value = (-v).as_value();
-                    return true;
+                    if let Some(negated) = v.checked_neg() {
+                        self.value = negated.as_value();
+                        return true;
+                    }
                 }
                 Value::Int128(Some(v)) => {
-                    self.value = (-**v).as_value();
-                    return true;
+                    if let Some(negated) = (**v).checked_neg() {
+                        self.value = negated.as_value();
+                        return true;
+                    }
                 }
                 Value::Float32(Some(v)) => {
                     self.value = (-v).as_value();

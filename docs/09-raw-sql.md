@@ -9,7 +9,7 @@ Three firing modes:
 - `executor.fetch(query)`: Yields only rows. The default implementation calls `Executor::run` and discards `QueryResult::Affected`. Drivers may override it.
 - `executor.execute(query)`: Damage report only. Aggregates all `RowsAffected` across the batch and returns a single total. Internally calls `Executor::run` and discards rows (if any).
 
-Anything implementing [`AsQuery`](https://docs.rs/tank/latest/tank/trait.AsQuery.html) works: `&str`, `String`, `Query<D>`, `&mut Query<D>` or `AnyQuery`. The conversion receives the executor's driver instance, so a query can be rendered with the exact dialect of that connection. Custom implementations follow `fn as_query(self, driver: &D) -> Self::Output`.
+Anything implementing [`AsQuery`](https://docs.rs/tank/latest/tank/trait.AsQuery.html) works: `&str`, `String`, `RawQuery`, `Query<D>`, `&mut Query<D>`, `AnyQuery`, or `&BoxQueryBuilder`. The conversion receives the executor's driver instance, so a query can be rendered with the exact dialect of that connection. Custom implementations follow `fn as_query(self, driver: &D) -> Self::Output`.
 
 ## Composing SQL With `SqlWriter`
 SQL drivers expose a `SqlWriter` that knows DB-specific SQL fragments. The writer writes into an `AnyQuery`: SQL drivers append text to the `AnyQuery::Raw` variant containing a string buffer, while NoSQL drivers (like MongoDB and Valkey) switch to `AnyQuery::Prepared` and construct their native payload. Buffer multiple statements into one `AnyQuery` only when the driver supports batches.
@@ -103,7 +103,7 @@ let results = executor.run(query).try_collect::<Vec<_>>().await?;
 ```
 
 ### Mixed Results
-A statement can yield `Affected` or one or more `Row` values; an empty SELECT can yield no items. Collect and filter as needed:
+A statement can yield `Affected` or one or more `Row` values. An empty SELECT can yield no items. Collect and filter as needed:
 ```rust
 let rows = results
     .into_iter()

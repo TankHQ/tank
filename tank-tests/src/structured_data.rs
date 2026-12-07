@@ -1,10 +1,11 @@
 use crate::silent_logs;
 use serde_json::{Value as Json, json};
-#[cfg(not(feature = "disable-json-access"))]
-use std::collections::{BTreeSet, HashMap};
 use tank::{Entity, Executor, Result, expr};
 #[cfg(not(feature = "disable-json-access"))]
-use tank::{AsValue, Row, Sql, cols, stream::TryStreamExt};
+use {
+    std::collections::{BTreeSet, HashMap},
+    tank::{AsValue, Row, Sql, cols, stream::TryStreamExt},
+};
 
 #[derive(Entity, Debug, PartialEq)]
 struct Record {
@@ -73,10 +74,11 @@ pub async fn structured_data(executor: &mut impl Executor) -> Result<()> {
         second.save(executor).await?;
 
         // Top-level scalar extraction in WHERE
-        let by_name = Record::find_many(executor, expr!(Record::document ->> "name" == "tank"), None)
-            .map_ok(|v| v.id)
-            .try_collect::<Vec<_>>()
-            .await?;
+        let by_name =
+            Record::find_many(executor, expr!(Record::document ->> "name" == "tank"), None)
+                .map_ok(|v| v.id)
+                .try_collect::<Vec<_>>()
+                .await?;
         assert_eq!(by_name, [1]);
 
         // Nested key extraction
@@ -147,14 +149,10 @@ pub async fn structured_data(executor: &mut impl Executor) -> Result<()> {
         // Runtime `#var` key and value
         let key = "name";
         let target = "alpha";
-        let by_var = Record::find_many(
-            executor,
-            expr!(Record::document ->> #key == #target),
-            None,
-        )
-        .map_ok(|v| v.id)
-        .try_collect::<Vec<_>>()
-        .await?;
+        let by_var = Record::find_many(executor, expr!(Record::document ->> #key == #target), None)
+            .map_ok(|v| v.id)
+            .try_collect::<Vec<_>>()
+            .await?;
         assert_eq!(by_var, [2]);
 
         // NULL semantics: `->>` maps both missing and JSON `null` to SQL NULL
@@ -288,34 +286,25 @@ pub async fn structured_data(executor: &mut impl Executor) -> Result<()> {
             .await?;
 
             // 0-based array indexing in WHERE (static literal and `#var`)
-            let by_first = TaggedItem::find_many(
-                executor,
-                expr!(TaggedItem::tags[0] == "urgent"),
-                None,
-            )
-            .map_ok(|v| v.id)
-            .try_collect::<Vec<_>>()
-            .await?;
+            let by_first =
+                TaggedItem::find_many(executor, expr!(TaggedItem::tags[0] == "urgent"), None)
+                    .map_ok(|v| v.id)
+                    .try_collect::<Vec<_>>()
+                    .await?;
             assert_eq!(by_first, [1]);
 
             let idx = 2_i32;
-            let by_var_idx = TaggedItem::find_many(
-                executor,
-                expr!(TaggedItem::tags[#idx] == "docs"),
-                None,
-            )
-            .map_ok(|v| v.id)
-            .try_collect::<Vec<_>>()
-            .await?;
+            let by_var_idx =
+                TaggedItem::find_many(executor, expr!(TaggedItem::tags[#idx] == "docs"), None)
+                    .map_ok(|v| v.id)
+                    .try_collect::<Vec<_>>()
+                    .await?;
             assert_eq!(by_var_idx, [2]);
 
             // 0-based array indexing with a prepared `?` parameter
-            let mut prepared = TaggedItem::prepare_find(
-                executor,
-                expr!(TaggedItem::tags[?] == "backend"),
-                None,
-            )
-            .await?;
+            let mut prepared =
+                TaggedItem::prepare_find(executor, expr!(TaggedItem::tags[?] == "backend"), None)
+                    .await?;
             prepared.bind(1_i32)?;
             let by_param = executor
                 .fetch(&mut prepared)

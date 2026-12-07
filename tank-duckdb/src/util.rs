@@ -11,61 +11,6 @@ use std::{
 use tank_core::{Error, Interval, Result, Value, as_c_string};
 use time::{PrimitiveDateTime, Time};
 
-pub(crate) trait CResource: Sized {
-    fn is_null(&self) -> bool;
-    fn finalize(&mut self);
-}
-
-macro_rules! impl_resource {
-    ($($ty:ty => $destroy:ident),* $(,)?) => {$(
-        impl CResource for $ty {
-            #[inline(always)]
-            fn is_null(&self) -> bool {
-                (*self).is_null()
-            }
-            #[inline(always)]
-            fn finalize(&mut self) {
-                unsafe { $destroy(self) };
-            }
-        }
-    )*};
-}
-
-impl_resource! {
-    duckdb_appender => duckdb_appender_destroy,
-    duckdb_config => duckdb_destroy_config,
-    duckdb_connection => duckdb_disconnect,
-    duckdb_data_chunk => duckdb_destroy_data_chunk,
-    duckdb_database => duckdb_close,
-    duckdb_extracted_statements => duckdb_destroy_extracted,
-    duckdb_instance_cache => duckdb_destroy_instance_cache,
-    duckdb_logical_type => duckdb_destroy_logical_type,
-    duckdb_prepared_statement => duckdb_destroy_prepare,
-    duckdb_value => duckdb_destroy_value,
-}
-
-impl CResource for *mut c_char {
-    #[inline(always)]
-    fn is_null(&self) -> bool {
-        (*self).is_null()
-    }
-    #[inline(always)]
-    fn finalize(&mut self) {
-        unsafe { duckdb_free(*self as _) };
-    }
-}
-
-impl CResource for duckdb_result {
-    #[inline(always)]
-    fn is_null(&self) -> bool {
-        false
-    }
-    #[inline(always)]
-    fn finalize(&mut self) {
-        unsafe { duckdb_destroy_result(self) };
-    }
-}
-
 /// Owned RAII wrapper around a DuckDB C handle or result struct.
 #[repr(transparent)]
 #[derive(Debug)]
@@ -106,6 +51,64 @@ impl<T: CResource> Drop for CBox<T> {
         if !self.0.is_null() {
             self.0.finalize();
         }
+    }
+}
+
+pub(crate) trait CResource: Sized {
+    fn is_null(&self) -> bool;
+    fn finalize(&mut self);
+}
+
+macro_rules! impl_resource {
+    ($($ty:ty => $destroy:ident),* $(,)?) => {$(
+        impl CResource for $ty {
+            #[inline(always)]
+            fn is_null(&self) -> bool {
+                (*self).is_null()
+            }
+
+            #[inline(always)]
+            fn finalize(&mut self) {
+                unsafe { $destroy(self) };
+            }
+        }
+    )*};
+}
+
+impl_resource! {
+    duckdb_appender => duckdb_appender_destroy,
+    duckdb_config => duckdb_destroy_config,
+    duckdb_connection => duckdb_disconnect,
+    duckdb_data_chunk => duckdb_destroy_data_chunk,
+    duckdb_database => duckdb_close,
+    duckdb_extracted_statements => duckdb_destroy_extracted,
+    duckdb_instance_cache => duckdb_destroy_instance_cache,
+    duckdb_logical_type => duckdb_destroy_logical_type,
+    duckdb_prepared_statement => duckdb_destroy_prepare,
+    duckdb_value => duckdb_destroy_value,
+}
+
+impl CResource for *mut c_char {
+    #[inline(always)]
+    fn is_null(&self) -> bool {
+        (*self).is_null()
+    }
+
+    #[inline(always)]
+    fn finalize(&mut self) {
+        unsafe { duckdb_free(*self as _) };
+    }
+}
+
+impl CResource for duckdb_result {
+    #[inline(always)]
+    fn is_null(&self) -> bool {
+        false
+    }
+
+    #[inline(always)]
+    fn finalize(&mut self) {
+        unsafe { duckdb_destroy_result(self) };
     }
 }
 

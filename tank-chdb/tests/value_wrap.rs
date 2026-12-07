@@ -8,7 +8,7 @@ use tank_chdb::{ChDBConnection, ChDBDriver};
 static MUTEX: Mutex<()> = Mutex::new(());
 
 #[tokio::test]
-async fn empty_select_keeps_schema() {
+async fn empty_select() {
     let _guard = MUTEX.lock().unwrap();
     let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
         .await
@@ -18,7 +18,7 @@ async fn empty_select_keeps_schema() {
 }
 
 #[tokio::test]
-async fn no_output_is_affected_unknown() {
+async fn no_output_affected() {
     let _guard = MUTEX.lock().unwrap();
     let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
         .await
@@ -35,7 +35,7 @@ async fn no_output_is_affected_unknown() {
 }
 
 #[tokio::test]
-async fn metadata_orders_columns_and_preserves_json_conversion() {
+async fn metadata_column_order() {
     let _guard = MUTEX.lock().unwrap();
     let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
         .await
@@ -55,7 +55,7 @@ async fn metadata_orders_columns_and_preserves_json_conversion() {
 }
 
 #[tokio::test]
-async fn malformed_output_is_not_misclassified_as_affected() {
+async fn malformed_query_error() {
     let _guard = MUTEX.lock().unwrap();
     let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
         .await
@@ -79,7 +79,7 @@ async fn malformed_output_is_not_misclassified_as_affected() {
 }
 
 #[tokio::test]
-async fn compact_metadata_preserves_duplicate_labels_and_positions() {
+async fn duplicate_column_labels() {
     let _guard = MUTEX.lock().unwrap();
     let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
         .await

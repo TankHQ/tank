@@ -26,6 +26,7 @@ The crate exposes opt-out feature flags ("disable-*") that skip entire capabilit
 
 | Flag                          | Skips tests that use                       |
 | ----------------------------- | ------------------------------------------ |
+| `disable-array-bindings`      | Prepared statement array parameter binding |
 | `disable-arrays`              | Fixed-size arrays (e.g. `[u8; 13]`)        |
 | `disable-case`                | `if` / `match` / `CASE` expressions        |
 | `disable-glob`                | `GLOB` pattern matching                    |
@@ -55,7 +56,7 @@ The crate exposes opt-out feature flags ("disable-*") that skip entire capabilit
 Use them from the driver crate's `Cargo.toml`:
 ```toml
 [dev-dependencies]
-tank-tests = { version = "1", features = ["disable-arrays", "disable-lists", "disable-maps"] }
+tank-tests = { version = "x.y.z", features = ["disable-arrays", "disable-lists", "disable-maps"] }
 ```
 
 ## Setup

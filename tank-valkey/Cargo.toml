@@ -35,13 +35,13 @@ tank-core.workspace = true
 url.workspace = true
 
 [dev-dependencies]
-tank = { path = ".." }
+tank.workspace = true
 tank-tests = { path = "../tank-tests", features = [
     "disable-case",
-    "disable-insert-select",
     "disable-glob",
     "disable-groups",
     "disable-indexing",
+    "disable-insert-select",
     "disable-intervals",
     "disable-joins",
     "disable-json-access",

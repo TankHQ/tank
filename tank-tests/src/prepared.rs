@@ -173,7 +173,7 @@ pub async fn prepared_builder_reuse(executor: &mut impl Executor) -> Result<()> 
         .from(PreparedBinding::table())
         .where_expr(expr!(PreparedBinding::id == ?))
         .build(&executor.driver());
-    // Raw queries are borrowed by `prepare` and survive it; prepared payloads are moved out.
+    // Raw queries are borrowed by `prepare` and survive it. Prepared payloads are moved out.
     let raw_query = matches!(sql, Query::Raw(..));
     let mut query = executor.prepare(&mut sql).await?;
     assert!(query.is_prepared(), "The built query was not prepared");

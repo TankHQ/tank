@@ -25,6 +25,9 @@ cargo add tank
 cargo add tank-scylladb
 ```
 
+Optional feature flags:
+- `metrics`: enables `scylla/metrics`.
+
 ## Quick Start
 ```rust
 use tank::{ConnectionPool, Driver, PoolConfig};

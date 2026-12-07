@@ -12,7 +12,6 @@ categories.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 env_logger.workspace = true
-indoc.workspace = true
 log.workspace = true
 rcgen.workspace = true
 rust_decimal.workspace = true
@@ -23,6 +22,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 uuid = { workspace = true, features = ["v4"] }
 
 [features]
+disable-array-bindings = []
 disable-arrays = []
 disable-case = []
 disable-glob = []

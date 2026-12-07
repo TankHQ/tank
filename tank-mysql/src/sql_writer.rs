@@ -46,10 +46,7 @@ impl MySQLSqlWriter {
         let mut root_buf = AnyQuery::with_capacity(32);
         let mut chain = WriteJsonChain(Vec::new());
         chain.visit_binary_op(self, context, &mut root_buf, value);
-        let all_static = chain
-            .0
-            .iter()
-            .all(|s| matches!(s, JsonPathStep::Static(_)));
+        let all_static = chain.0.iter().all(|s| matches!(s, JsonPathStep::Static(_)));
         if all_static {
             out.push_str(if as_text {
                 "JSON_VALUE("
@@ -463,10 +460,14 @@ impl SqlExpressionWriter for MySQLSqlWriter {
             s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
                 out.push_str("CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED)");
             }
-            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
-                out.push_str("CAST(UNIX_TIMESTAMP(");
-                args[0].write_query(self, context, out);
-                out.push_str(") * 1000 AS SIGNED)");
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") => {
+                if let [arg] = args {
+                    out.push_str("CAST(UNIX_TIMESTAMP(");
+                    arg.write_query(self, context, out);
+                    out.push_str(") * 1000 AS SIGNED)");
+                } else {
+                    WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+                }
             }
             _ => {
                 WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
@@ -531,7 +532,7 @@ impl SqlFragmentWriter for MySQLSqlWriter {
         limit: Option<u32>,
         offset: Option<u32>,
     ) {
-        // MySQL requires LIMIT before OFFSET; u64::MAX is its documented unbounded count.
+        // MySQL requires LIMIT before OFFSET. u64::MAX is its documented unbounded count.
         if limit.is_none() && offset.is_some() {
             let _ = write!(out, "\nLIMIT {}", u64::MAX);
         }

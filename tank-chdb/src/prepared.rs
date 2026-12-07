@@ -2,6 +2,7 @@ use crate::ChDBSqlWriter;
 use anyhow::anyhow;
 use chdb_rust::{QueryParam, QueryParams};
 use std::{
+    any::Any,
     borrow::Cow,
     fmt::{self, Display, Write as _},
     hint, mem,
@@ -9,15 +10,6 @@ use std::{
 use tank_core::{
     AnyQuery, AsValue, Context, Fragment, Prepared, Result, SqlCoreWriter, SqlValueWriter, Value,
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum QueryMode {
-    Stream,
-    Reader,
-    Command,
-    Unknown,
-    FormatNullError,
-}
 
 /// Prepared statement for chDB using native `{pN:Type}` parameter binding.
 #[derive(Debug)]
@@ -83,12 +75,14 @@ impl ChDBPrepared {
         let mode = Self::classify_sql(&sql);
         let mut markers = Vec::new();
         let mut cursor = 0;
-        while let Some(found) = sql[cursor..].find("{p") {
+        while let Some(found) = sql.get(cursor..).and_then(|rest| rest.find("{p")) {
             let begin = cursor + found;
-            let Some(end) = sql[begin..].find(SUFFIX) else {
+            let Some(end) = sql.get(begin..).and_then(|rest| rest.find(SUFFIX)) else {
                 break;
             };
-            let digits = &sql[begin + 2..begin + end];
+            let Some(digits) = sql.get(begin + 2..begin + end) else {
+                break;
+            };
             if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
                 markers.push((begin, begin + end + SUFFIX.len()));
             }
@@ -186,7 +180,7 @@ impl ChDBPrepared {
                 Value::Varchar(Some(Cow::Borrowed(s))) => QueryParam::Text(s.to_owned()),
                 Value::Char(Some(c)) => QueryParam::Text(c.to_string()),
                 Value::Blob(Some(ref bytes)) => {
-                    let mut hex = String::with_capacity(bytes.len() * 2);
+                    let mut hex = String::with_capacity(bytes.len().saturating_mul(2));
                     for &b in bytes.as_ref() {
                         hex.push(Self::HEX[(b >> 4) as usize] as char);
                         hex.push(Self::HEX[(b & 0xf) as usize] as char);
@@ -225,19 +219,21 @@ impl ChDBPrepared {
             self.sql.buffer().reserve(self.template.len() + 16);
             let mut cursor = 0;
             for (i, &(begin, end)) in self.markers.iter().enumerate() {
-                if begin > end
-                    || end > self.template.len()
-                    || begin < cursor
-                    || !self.template.is_char_boundary(begin)
-                    || !self.template.is_char_boundary(end)
-                {
+                let (Some(prefix), Some((_, ty, _, _))) =
+                    (self.template.get(cursor..begin), self.params.get(i))
+                else {
+                    continue;
+                };
+                if end > self.template.len() || !self.template.is_char_boundary(end) {
                     continue;
                 }
-                self.sql.push_str(&self.template[cursor..begin]);
-                let _ = write!(self.sql, "{{p{i}:{}}}", self.params[i].1);
+                self.sql.push_str(prefix);
+                let _ = write!(self.sql, "{{p{i}:{ty}}}");
                 cursor = end;
             }
-            self.sql.push_str(&self.template[cursor..]);
+            if let Some(tail) = self.template.get(cursor..) {
+                self.sql.push_str(tail);
+            }
             self.sql_dirty = false;
         }
         self.sql.buffer().as_str()
@@ -260,7 +256,7 @@ impl ChDBPrepared {
 
 impl Prepared for ChDBPrepared {
     #[inline(always)]
-    fn as_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
 
@@ -285,7 +281,10 @@ impl Prepared for ChDBPrepared {
 
     #[inline(always)]
     fn bind_index(&mut self, value: impl AsValue, index: u64) -> Result<&mut Self> {
-        let Some((_, prev_ty, slot, bound)) = self.params.get_mut(index as usize) else {
+        let Some((_, prev_ty, slot, bound)) = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.params.get_mut(i))
+        else {
             hint::cold_path();
             let error = anyhow!(
                 "Index {index} cannot be bound, the query has only {} parameters",
@@ -302,7 +301,7 @@ impl Prepared for ChDBPrepared {
         }
         *slot = Self::to_query_param(value);
         *bound = true;
-        self.index = index + 1;
+        self.index = index.saturating_add(1);
         Ok(self)
     }
 }
@@ -311,4 +310,13 @@ impl Display for ChDBPrepared {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "ChDBPrepared: {}", self.template)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum QueryMode {
+    Stream,
+    Reader,
+    Command,
+    Unknown,
+    FormatNullError,
 }

@@ -4,7 +4,7 @@
 
 # tank-chdb
 
-`tank-chdb` is the chDB driver for [Tank](https://crates.io/crates/tank): the Rust data layer.
+`tank-chdb` is the chDB driver for [**Tank**: the Rust data layer](https://crates.io/crates/tank).
 
 It maps Tank operations and queries to direct chDB commands. Use it with the main [`tank`](https://crates.io/crates/tank) crate, which provides entity definitions and the query API.
 
@@ -17,7 +17,7 @@ It maps Tank operations and queries to direct chDB commands. Use it with the mai
 ## Features
 - In-process SQL engine on top of ClickHouse via [`chdb-rust`](https://crates.io/crates/chdb-rust)
 - Reuses the ClickHouse SQL dialect from [`tank-clickhouse`](https://crates.io/crates/tank-clickhouse)
-- Streams results in `JSONCompact` chunks with column metadata
+- Streams query results as Apache Arrow `RecordBatch` chunks and supports bulk Arrow ingestion via `append()`
 
 ## Install
 ```sh

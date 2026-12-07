@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use tank::{AnyQuery, Context, Expression, Fragment, Prepared, RawQuery, Value};
+    use tank::{AnyQuery, Context, Expression, Fragment, Prepared, RawQuery, Value, expr};
     use tank_clickhouse::{ClickHousePrepared, ClickHouseSqlWriter};
 
     fn render(expression: &dyn Expression) -> RawQuery {
@@ -15,9 +15,9 @@ mod tests {
     }
 
     #[test]
-    fn build_sql_replaces_markers_and_types() {
+    fn build_parameterized_sql() {
         let writer = ClickHouseSqlWriter::new();
-        let RawQuery(sql) = render(&tank::expr!(a == ? && b == ?));
+        let RawQuery(sql) = render(&expr!(a == ? && b == ?));
         let mut prepared = ClickHousePrepared::new(sql);
         prepared.bind(1_i64).unwrap();
         prepared.bind("x").unwrap();
@@ -30,7 +30,7 @@ mod tests {
     }
 
     #[test]
-    fn build_sql_without_markers_is_unchanged() {
+    fn build_unmarked_sql() {
         let writer = ClickHouseSqlWriter::new();
         let prepared = ClickHousePrepared::new("SELECT 1".to_string());
         let (directive, built) = writer.build_parameterized_sql(&prepared).unwrap();
@@ -39,15 +39,15 @@ mod tests {
     }
 
     #[test]
-    fn binding_beyond_marker_count_errors() {
+    fn bind_past_end() {
         let mut prepared = ClickHousePrepared::new("SELECT 1".to_string());
         assert!(prepared.bind(1_i64).is_err());
     }
 
     #[test]
-    fn null_value_renders_nullable_nothing() {
+    fn bind_null_value() {
         let writer = ClickHouseSqlWriter::new();
-        let RawQuery(sql) = render(&tank::expr!(a == ?));
+        let RawQuery(sql) = render(&expr!(a == ?));
         let mut prepared = ClickHousePrepared::new(sql);
         prepared.bind(Option::<i64>::None).unwrap();
         let (directive, built) = writer.build_parameterized_sql(&prepared).unwrap();
@@ -57,9 +57,9 @@ mod tests {
     }
 
     #[test]
-    fn bind_index_and_reuse() {
+    fn bind_index_reuse() {
         let writer = ClickHouseSqlWriter::new();
-        let RawQuery(sql) = render(&tank::expr!(a == ? && b == ?));
+        let RawQuery(sql) = render(&expr!(a == ? && b == ?));
         let mut prepared = ClickHousePrepared::new(sql);
         prepared.bind_index(10_i32, 1).unwrap();
         prepared.bind_index(20_i32, 0).unwrap();
@@ -80,8 +80,8 @@ mod tests {
     }
 
     #[test]
-    fn scanned_markers_are_ordered_and_valid() {
-        let RawQuery(sql) = render(&tank::expr!(a == ? && b == ?));
+    fn scanned_markers_ordered() {
+        let RawQuery(sql) = render(&expr!(a == ? && b == ?));
         let prepared = ClickHousePrepared::new(sql);
         let markers = prepared.markers();
         assert_eq!(markers.len(), 2);

@@ -9,11 +9,32 @@ use tank_core::{
     Error, Prepared, Query, QueryResult, RawQuery, Result, stream::Stream, truncate_long,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum State {
-    Next,     // Advance in the SQL and prepare another statement
-    Stepping, // Do step on the current prepared statemenet
-    Done,     // The stream is done
+/// Row-only stream returned by `Executor::fetch`, avoiding `QueryResult` wrapping per row.
+pub(crate) struct SQLiteRowStream<'s, Q>(SQLiteStream<'s, Q>)
+where
+    Q: AsMut<Query<SQLiteDriver>>;
+
+impl<'s, Q> SQLiteRowStream<'s, Q>
+where
+    Q: AsMut<Query<SQLiteDriver>>,
+{
+    #[inline(always)]
+    pub(crate) const fn new(connection: &'s mut SQLiteConnection, query: Q) -> Self {
+        Self(SQLiteStream::new(connection, query))
+    }
+}
+
+impl<Q> Stream for SQLiteRowStream<'_, Q>
+where
+    Q: AsMut<Query<SQLiteDriver>>,
+{
+    type Item = Result<SQLiteRow>;
+
+    #[inline(always)]
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = &mut unsafe { self.get_unchecked_mut() }.0;
+        this.poll_item(cx, SQLiteStream::prepare_next_row)
+    }
 }
 
 /// Lazily runs one prepared statement or each statement in raw SQL, yielding rows or effects.
@@ -217,30 +238,9 @@ impl<Q: AsMut<Query<SQLiteDriver>>> Drop for SQLiteStream<'_, Q> {
     }
 }
 
-/// Row-only stream returned by `Executor::fetch`, avoiding `QueryResult` wrapping per row.
-pub(crate) struct SQLiteRowStream<'s, Q>(SQLiteStream<'s, Q>)
-where
-    Q: AsMut<Query<SQLiteDriver>>;
-
-impl<'s, Q> SQLiteRowStream<'s, Q>
-where
-    Q: AsMut<Query<SQLiteDriver>>,
-{
-    #[inline(always)]
-    pub(crate) const fn new(connection: &'s mut SQLiteConnection, query: Q) -> Self {
-        Self(SQLiteStream::new(connection, query))
-    }
-}
-
-impl<Q> Stream for SQLiteRowStream<'_, Q>
-where
-    Q: AsMut<Query<SQLiteDriver>>,
-{
-    type Item = Result<SQLiteRow>;
-
-    #[inline(always)]
-    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        let this = &mut unsafe { self.get_unchecked_mut() }.0;
-        this.poll_item(cx, SQLiteStream::prepare_next_row)
-    }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    Next,     // Advance in the SQL and prepare another statement
+    Stepping, // Step on the current prepared statement
+    Done,     // The stream is done
 }

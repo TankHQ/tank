@@ -1,16 +1,10 @@
 use anyhow::anyhow;
 use std::{
+    any::Any,
     fmt::{self, Display},
     mem,
 };
 use tank_core::{AsValue, Prepared, Result, ValueOwned};
-
-/// Byte span of a provisional parameter marker inside the prepared SQL.
-#[derive(Clone, Copy, Debug)]
-pub struct QueryParam {
-    pub begin: usize,
-    pub end: usize, // exclusive
-}
 
 /// ClickHouse prepared statement.
 ///
@@ -43,12 +37,14 @@ impl ClickHousePrepared {
         let needle_suffix: &str = ":Nullable(String)}";
         let mut markers = Vec::new();
         let mut cursor = 0;
-        while let Some(found) = sql[cursor..].find("{p") {
+        while let Some(found) = sql.get(cursor..).and_then(|rest| rest.find("{p")) {
             let begin = cursor + found;
-            let Some(end) = sql[begin..].find(needle_suffix) else {
+            let Some(end) = sql.get(begin..).and_then(|rest| rest.find(needle_suffix)) else {
                 break;
             };
-            let digits = &sql[begin + 2..begin + end];
+            let Some(digits) = sql.get(begin + 2..begin + end) else {
+                break;
+            };
             if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
                 markers.push(QueryParam {
                     begin,
@@ -87,7 +83,7 @@ impl Prepared for ClickHousePrepared {
         false
     }
 
-    fn as_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
 
@@ -102,18 +98,21 @@ impl Prepared for ClickHousePrepared {
     }
 
     fn bind_index(&mut self, value: impl AsValue, index: u64) -> Result<&mut Self> {
-        let count = self.markers.len() as u64;
+        let count = self.markers.len();
         if self.params.is_empty() {
-            self.params.resize_with(count as _, Default::default);
+            self.params.resize_with(count, Default::default);
         }
-        let target = self.params.get_mut(index as usize).ok_or_else(|| {
-            let error =
-                anyhow!("Index {index} cannot be bound, the query has only {count} parameters");
-            log::error!("{error:#}");
-            error
-        })?;
+        let target = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.params.get_mut(i))
+            .ok_or_else(|| {
+                let error =
+                    anyhow!("Index {index} cannot be bound, the query has only {count} parameters");
+                log::error!("{error:#}");
+                error
+            })?;
         *target = value.as_value().into_owned();
-        self.index = index + 1;
+        self.index = index.saturating_add(1);
         Ok(self)
     }
 }
@@ -122,4 +121,11 @@ impl Display for ClickHousePrepared {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "ClickHousePrepared: {}", self.sql)
     }
+}
+
+/// Byte span of a provisional parameter marker inside the prepared SQL.
+#[derive(Clone, Copy, Debug)]
+pub struct QueryParam {
+    pub begin: usize,
+    pub end: usize, // exclusive
 }

@@ -11,7 +11,7 @@ use tank_core::{
 
 /// SQL writer for SQLite dialect.
 ///
-/// Emits SQLite specific SQL syntax to mantain compatibility with tank operations.
+/// Emits SQLite specific SQL syntax to maintain compatibility with tank operations.
 pub struct SQLiteSqlWriter {}
 
 impl SqlCoreWriter for SQLiteSqlWriter {
@@ -217,22 +217,22 @@ impl SqlExpressionWriter for SQLiteSqlWriter {
         function: &str,
         args: &[&dyn Expression],
     ) {
-        match function {
-            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+        match (function, args) {
+            (s, []) if s.eq_ignore_ascii_case("current_timestamp_ms") => {
                 out.push_str("(unixepoch('subsec') * 1000)");
             }
-            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
+            (s, [arg]) if s.eq_ignore_ascii_case("unix_timestamp_ms") => {
                 out.push_str("CAST(unixepoch(");
-                args[0].write_query(self, context, out);
+                arg.write_query(self, context, out);
                 out.push_str(", 'subsec') * 1000 AS INTEGER)");
             }
-            s if (s.eq_ignore_ascii_case("year")
-                || s.eq_ignore_ascii_case("month")
-                || s.eq_ignore_ascii_case("day")
-                || s.eq_ignore_ascii_case("hour")
-                || s.eq_ignore_ascii_case("minute")
-                || s.eq_ignore_ascii_case("second"))
-                && args.len() == 1 =>
+            (s, [arg])
+                if s.eq_ignore_ascii_case("year")
+                    || s.eq_ignore_ascii_case("month")
+                    || s.eq_ignore_ascii_case("day")
+                    || s.eq_ignore_ascii_case("hour")
+                    || s.eq_ignore_ascii_case("minute")
+                    || s.eq_ignore_ascii_case("second") =>
             {
                 let fmt = match s {
                     s if s.eq_ignore_ascii_case("year") => "%Y",
@@ -245,7 +245,7 @@ impl SqlExpressionWriter for SQLiteSqlWriter {
                 out.push_str("CAST(strftime('");
                 out.push_str(fmt);
                 out.push_str("', ");
-                args[0].write_query(self, context, out);
+                arg.write_query(self, context, out);
                 out.push_str(") AS INTEGER)");
             }
             _ => {
@@ -263,7 +263,7 @@ impl SqlFragmentWriter for SQLiteSqlWriter {
         limit: Option<u32>,
         offset: Option<u32>,
     ) {
-        // SQLite only accepts OFFSET after a LIMIT; -1 means unlimited.
+        // SQLite only accepts OFFSET after a LIMIT. -1 means unlimited.
         if limit.is_none() && offset.is_some() {
             out.push_str("\nLIMIT -1");
         }

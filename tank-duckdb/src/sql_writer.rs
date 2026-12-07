@@ -137,21 +137,21 @@ impl SqlExpressionWriter for DuckDBSqlWriter {
         function: &str,
         args: &[&dyn Expression],
     ) {
-        match function {
-            s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
+        match (function, args) {
+            (s, []) if s.eq_ignore_ascii_case("current_date") => {
                 out.push_str("CAST(current_timestamp AT TIME ZONE 'UTC' AS DATE)");
             }
-            s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
+            (s, []) if s.eq_ignore_ascii_case("current_timestamp_ms") => {
                 out.push_str("epoch_ms(current_timestamp)");
             }
-            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
+            (s, [arg]) if s.eq_ignore_ascii_case("unix_timestamp_ms") => {
                 out.push_str("epoch_ms(");
-                args[0].write_query(self, context, out);
+                arg.write_query(self, context, out);
                 out.push(')');
             }
-            s if s.eq_ignore_ascii_case("transform")
-                && args.len() == 2
-                && args[1].accept_visitor(&mut IsLambda, self, context, out) =>
+            (s, [_, lambda])
+                if s.eq_ignore_ascii_case("transform")
+                    && lambda.accept_visitor(&mut IsLambda, self, context, out) =>
             {
                 out.push_str("apply(");
                 separated_by(

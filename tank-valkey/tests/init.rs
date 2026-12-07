@@ -2,7 +2,7 @@
 // helpers as dead code.
 #![allow(dead_code)]
 use std::{borrow::Cow, env, path::PathBuf, process::Command, time::Duration};
-use tank_core::{ConnectionPool, Driver, Result};
+use tank::{ConnectionPool, Driver, Result};
 use tank_tests::{
     custom, generate_ssl_files, kv_storage, limits, nested, other_types, projections, save, simple,
     structured_data,

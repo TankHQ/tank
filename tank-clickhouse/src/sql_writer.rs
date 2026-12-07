@@ -71,15 +71,13 @@ impl ClickHouseSqlWriter {
         let mut out = String::with_capacity(sql.len() + 16);
         let mut cursor = 0;
         for (i, marker) in markers.iter().enumerate() {
-            if marker.begin > marker.end
-                || marker.end > sql.len()
-                || marker.begin < cursor
-                || !sql.is_char_boundary(marker.begin)
-                || !sql.is_char_boundary(marker.end)
-            {
+            let Some(prefix) = sql.get(cursor..marker.begin) else {
+                continue;
+            };
+            if marker.end > sql.len() || !sql.is_char_boundary(marker.end) {
                 continue;
             }
-            out.push_str(&sql[cursor..marker.begin]);
+            out.push_str(prefix);
             let _ = write!(out, "{{p{i}:");
             match params.get(i) {
                 Some(value) if !value.is_null() => {
@@ -99,7 +97,9 @@ impl ClickHouseSqlWriter {
             out.push('}');
             cursor = marker.end;
         }
-        out.push_str(&sql[cursor..]);
+        if let Some(tail) = sql.get(cursor..) {
+            out.push_str(tail);
+        }
         Ok((directive, out))
     }
 
@@ -385,20 +385,30 @@ impl SqlExpressionWriter for ClickHouseSqlWriter {
             s if s.eq_ignore_ascii_case("hour") && args.len() == 1 => ("toHour", args),
             s if s.eq_ignore_ascii_case("minute") && args.len() == 1 => ("toMinute", args),
             s if s.eq_ignore_ascii_case("second") && args.len() == 1 => ("toSecond", args),
-            s if s.eq_ignore_ascii_case("filter")
-                && args.len() == 2
-                && args[1].accept_visitor(&mut IsLambda, self, context, out) =>
-            {
-                flipped = [args[1], args[0]];
-                ("arrayFilter", flipped.as_slice())
-            }
-            s if s.eq_ignore_ascii_case("transform")
-                && args.len() == 2
-                && args[1].accept_visitor(&mut IsLambda, self, context, out) =>
-            {
-                flipped = [args[1], args[0]];
-                ("arrayMap", flipped.as_slice())
-            }
+            s if s.eq_ignore_ascii_case("filter") => match args {
+                [collection, lambda]
+                    if lambda.accept_visitor(&mut IsLambda, self, context, out) =>
+                {
+                    flipped = [*lambda, *collection];
+                    ("arrayFilter", flipped.as_slice())
+                }
+                _ => {
+                    WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+                    return;
+                }
+            },
+            s if s.eq_ignore_ascii_case("transform") => match args {
+                [collection, lambda]
+                    if lambda.accept_visitor(&mut IsLambda, self, context, out) =>
+                {
+                    flipped = [*lambda, *collection];
+                    ("arrayMap", flipped.as_slice())
+                }
+                _ => {
+                    WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+                    return;
+                }
+            },
             s if s.eq_ignore_ascii_case("ltrim") => ("trimLeft", args),
             s if s.eq_ignore_ascii_case("rtrim") => ("trimRight", args),
             s if s.eq_ignore_ascii_case("replace") => ("replaceAll", args),

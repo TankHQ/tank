@@ -2,6 +2,7 @@ use crate::{CBox, ensure_rc};
 use anyhow::anyhow;
 use libduckdb_sys::*;
 use std::{
+    any::Any,
     borrow::Cow,
     fmt::{self, Display},
     mem,
@@ -27,7 +28,7 @@ impl DuckDBPrepared {
 
 impl Prepared for DuckDBPrepared {
     #[inline(always)]
-    fn as_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
 
@@ -56,7 +57,9 @@ impl Prepared for DuckDBPrepared {
     #[inline(always)]
     fn bind_index(&mut self, value: impl AsValue, index: u64) -> Result<&mut Self> {
         // DuckDB's parameter index is 1-based.
-        let index = index + 1;
+        let index = index
+            .checked_add(1)
+            .ok_or_else(|| anyhow!("Parameter index {index} overflows DuckDB's 1-based index"))?;
         unsafe {
             let prepared = *self.statement;
             let value = value.as_value();

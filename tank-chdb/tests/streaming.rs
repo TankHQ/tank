@@ -1,4 +1,4 @@
-use std::{pin::pin, sync::Mutex};
+use std::{future::poll_fn, pin::pin, sync::Mutex, task::Poll};
 use tank::{
     AsValue, Connection, Executor, QueryResult, Row, Value,
     stream::{Stream, StreamExt, TryStreamExt},
@@ -8,7 +8,7 @@ use tank_chdb::{ChDBConnection, ChDBDriver};
 static MUTEX: Mutex<()> = Mutex::new(());
 
 #[tokio::test]
-async fn streaming_public_execution_and_reuse() {
+async fn streaming_reuse() {
     let _guard = MUTEX.lock().unwrap();
     let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
         .await
@@ -24,9 +24,9 @@ async fn streaming_public_execution_and_reuse() {
         let mut stream = Box::pin(connection.run(
             "SELECT number FROM numbers(1000000000000) SETTINGS max_block_size=2, max_threads=1",
         ));
-        std::future::poll_fn(|cx| {
+        poll_fn(|cx| {
             let _ = stream.as_mut().poll_next(cx);
-            std::task::Poll::Ready(())
+            Poll::Ready(())
         })
         .await;
         drop(stream);
@@ -40,7 +40,6 @@ async fn streaming_public_execution_and_reuse() {
             .len(),
         1
     );
-    // #region clickhouse-prepared
     let marker = "{p0:Nullable(String)}";
     let mut prepared = connection
         .prepare(format!(
@@ -57,7 +56,6 @@ async fn streaming_public_execution_and_reuse() {
         assert_eq!(i64::decode_value(row.value(0).unwrap()).unwrap(), value);
         // Drop early, rebind and reuse the same prepared statement.
     }
-    // #endregion clickhouse-prepared
     {
         let mut rows = pin!(connection.fetch(
             "SELECT number FROM numbers(1000000000000) SETTINGS max_block_size=2, max_threads=1"
@@ -139,7 +137,7 @@ async fn streaming_public_execution_and_reuse() {
 }
 
 #[tokio::test]
-async fn streaming_labels_filters_and_writes() {
+async fn streaming_labels_writes() {
     let _guard = MUTEX.lock().unwrap();
     let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
         .await

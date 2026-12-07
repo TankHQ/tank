@@ -107,14 +107,16 @@ pub fn decode_type(ty: &Type) -> TypeDecoded {
                         GenericArgument::Const(Expr::Lit(ExprLit {
                             lit: Lit::Int(v), ..
                         })) => v.base10_digits().parse::<u8>().expect("Must be an integer"),
-                        _ => panic!(),
+                        _ => panic!(
+                            "`{}` generic arguments must be integer literals",
+                            path.to_token_stream()
+                        ),
                     })
                     .collect::<Vec<_>>();
-                break 'data_type Value::Decimal(
-                    None,
-                    *ws.first().expect("Doesn't have width param"),
-                    *ws.last().expect("Doesn't have size param"),
-                );
+                let [width, scale] = ws.as_slice() else {
+                    panic!("`{}` must have 2 generic arguments", path.to_token_stream());
+                };
+                break 'data_type Value::Decimal(None, *width, *scale);
             } else if matches_path(path, &["std", "string", "String"]) {
                 break 'data_type Value::Varchar(None);
             } else if matches_path(path, &["time", "Time"])
@@ -194,7 +196,7 @@ pub fn decode_type(ty: &Type) -> TypeDecoded {
                                     );
                                 } else if is_map {
                                     let panic_msg = &format!(
-                                        "Type `{}` must have two generic arguments at lease",
+                                        "Type `{}` must have two generic arguments at least",
                                         path.to_token_stream().to_string()
                                     );
                                     let GenericArgument::Type(second_type) =

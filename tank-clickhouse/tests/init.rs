@@ -1,9 +1,9 @@
 use std::{env, future, time::Duration};
-use tank_clickhouse::{ClickHouseConnection, ClickHouseDriver};
-use tank_core::{
+use tank::{
     Connection,
     future::{BoxFuture, FutureExt},
 };
+use tank_clickhouse::{ClickHouseConnection, ClickHouseDriver};
 use testcontainers_modules::{
     clickhouse::ClickHouse as ClickHouseImage,
     testcontainers::{
@@ -14,6 +14,7 @@ use testcontainers_modules::{
 };
 
 pub struct TestcontainersLogConsumer;
+
 impl LogConsumer for TestcontainersLogConsumer {
     fn accept<'a>(&'a self, record: &'a LogFrame) -> BoxFuture<'a, ()> {
         let log = str::from_utf8(record.bytes())

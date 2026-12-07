@@ -1,8 +1,23 @@
 use syn::{
-    Expr, Ident, Token, custom_keyword,
+    Expr, Ident, Result, Token, custom_keyword,
     parse::{Parse, ParseStream},
 };
 use tank_core::Order;
+
+pub(crate) struct ColList {
+    pub(crate) cols: Vec<ColItem>,
+}
+
+impl Parse for ColList {
+    fn parse(input: ParseStream) -> Result<Self> {
+        Ok(ColList {
+            cols: input
+                .parse_terminated(ColItem::parse, Token![,])?
+                .into_iter()
+                .collect(),
+        })
+    }
+}
 
 pub(crate) struct ColItem {
     pub(crate) expr: Expr,
@@ -10,7 +25,7 @@ pub(crate) struct ColItem {
 }
 
 impl Parse for ColItem {
-    fn parse(input: ParseStream) -> syn::Result<Self> {
+    fn parse(input: ParseStream) -> Result<Self> {
         let expr = input.parse::<Expr>()?;
         let order = if input.peek(Ident) {
             custom_keyword!(ASC);
@@ -20,29 +35,13 @@ impl Parse for ColItem {
             } else if let Ok(..) = input.parse::<DESC>() {
                 Some(Order::DESC)
             } else {
-                panic!(
-                    "Unexpected keyword `{}` after column, use either ASC or DESC",
-                    input
-                );
+                return Err(input.error(format!(
+                    "Unexpected keyword `{input}` after column, use either ASC or DESC"
+                )));
             }
         } else {
             None
         };
         Ok(ColItem { expr, order })
-    }
-}
-
-pub(crate) struct ColList {
-    pub(crate) cols: Vec<ColItem>,
-}
-
-impl Parse for ColList {
-    fn parse(input: ParseStream) -> syn::Result<Self> {
-        Ok(ColList {
-            cols: input
-                .parse_terminated(ColItem::parse, Token![,])?
-                .into_iter()
-                .collect(),
-        })
     }
 }

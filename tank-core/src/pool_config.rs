@@ -1,10 +1,5 @@
+use deadpool::managed::Timeouts;
 use std::time::Duration;
-
-#[derive(Clone, Copy, Debug)]
-pub enum QueueMode {
-    Fifo,
-    Lifo,
-}
 
 #[derive(Clone, Copy, Debug)]
 pub struct PoolConfig {
@@ -31,7 +26,7 @@ impl From<PoolConfig> for deadpool::managed::PoolConfig {
     fn from(value: PoolConfig) -> Self {
         Self {
             max_size: value.max_size,
-            timeouts: deadpool::managed::Timeouts {
+            timeouts: Timeouts {
                 wait: value.wait_timeout,
                 create: value.create_timeout,
                 recycle: value.recycle_timeout,
@@ -57,4 +52,10 @@ impl From<deadpool::managed::PoolConfig> for PoolConfig {
             },
         }
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum QueueMode {
+    Fifo,
+    Lifo,
 }

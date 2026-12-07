@@ -430,7 +430,6 @@ mod tests {
         assert_eq!(duration, duration2);
     }
 
-    // Tests kept from the branch that were not present on master
     #[test]
     fn large_negative_durations() {
         let negative: time::Duration = Interval::from_mins(-30).into();

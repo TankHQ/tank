@@ -292,7 +292,7 @@ mod tests {
             DuckDBConnection::connect(&DuckDBDriver::new(), "duckdb://:memory:?threads=1".into())
                 .await
                 .unwrap();
-        // `bind_index` is 0-based; index 0 must bind the first parameter.
+        // `bind_index` is 0-based. Index 0 must bind the first parameter.
         let query = connection.prepare("SELECT ?, ?").await.unwrap();
         let Query::Prepared(mut prepared) = query else {
             panic!("expected a prepared statement")

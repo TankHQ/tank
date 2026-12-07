@@ -24,7 +24,7 @@ The SQL below uses PostgreSQL syntax. Other drivers choose their own column type
 ```rust [Rust]
 use std::pin::pin;
 use tank::{
-    Driver, Entity, expr,
+    Driver, Entity, anyhow, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use time::{Date, OffsetDateTime, macros::date};
@@ -117,7 +117,7 @@ log.message = "Ping #2 ACK".into();
 log.save(executor).await?;
 ```
 
-If a table has no primary key, `save()` returns an error, use `insert_one` instead.
+If a table has no primary key, `save()` returns an error. Use `insert_one` instead.
 
 ## Prepared
 Filter by strength (prepared):

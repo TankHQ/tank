@@ -17,7 +17,7 @@ mod tests {
     static MUTEX: Mutex<()> = Mutex::new(());
 
     #[tokio::test]
-    async fn prepared_null_and_reuse() {
+    async fn prepared_null_reuse() {
         init_logs();
         let _guard = MUTEX.lock().unwrap();
 
@@ -174,7 +174,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn statement_results_classify_reads_and_writes() {
+    async fn statement_results() {
         let _guard = MUTEX.lock().unwrap();
         let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
             .await
@@ -245,7 +245,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn error_backtrace_with_static_linkage() {
+    async fn error_backtrace() {
         init_logs();
         let _guard = MUTEX.lock().unwrap();
         let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())

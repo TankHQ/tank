@@ -23,6 +23,46 @@ pub enum Operand<'a> {
     QuestionMark,
 }
 
+impl Expression for Operand<'_> {
+    fn write_query(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
+        writer.write_operand(context, out, self)
+    }
+
+    fn accept_visitor(
+        &self,
+        matcher: &mut dyn ExpressionVisitor,
+        writer: &dyn SqlWriter,
+        context: &mut Context,
+        out: &mut AnyQuery,
+    ) -> bool {
+        matcher.visit_operand(writer, context, out, self)
+    }
+}
+
+impl OpPrecedence for Operand<'_> {
+    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
+        match self {
+            // Below BinaryOpType::Or so outer operators parenthesize lambdas, while calls stay bare.
+            Self::Lambda(..) => 50,
+            _ => 1_000_000,
+        }
+    }
+}
+
+impl Dataset for Operand<'_> {
+    fn qualified_columns(&self) -> bool {
+        false
+    }
+
+    fn write_table_name(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
+        self.write_query(writer, context, out);
+    }
+
+    fn table_ref(&self) -> TableRef {
+        TableRef::default()
+    }
+}
+
 impl fmt::Debug for Operand<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -43,46 +83,6 @@ impl fmt::Debug for Operand<'_> {
             Self::Asterisk => f.write_str("Asterisk"),
             Self::QuestionMark => f.write_str("QuestionMark"),
         }
-    }
-}
-
-impl OpPrecedence for Operand<'_> {
-    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
-        match self {
-            // Below BinaryOpType::Or so outer operators parenthesize lambdas, while calls stay bare.
-            Self::Lambda(..) => 50,
-            _ => 1_000_000,
-        }
-    }
-}
-
-impl Expression for Operand<'_> {
-    fn write_query(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
-        writer.write_operand(context, out, self)
-    }
-
-    fn accept_visitor(
-        &self,
-        matcher: &mut dyn ExpressionVisitor,
-        writer: &dyn SqlWriter,
-        context: &mut Context,
-        out: &mut AnyQuery,
-    ) -> bool {
-        matcher.visit_operand(writer, context, out, self)
-    }
-}
-
-impl Dataset for Operand<'_> {
-    fn qualified_columns(&self) -> bool {
-        false
-    }
-
-    fn write_table_name(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
-        self.write_query(writer, context, out);
-    }
-
-    fn table_ref(&self) -> TableRef {
-        TableRef::default()
     }
 }
 

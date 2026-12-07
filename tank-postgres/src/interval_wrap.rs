@@ -42,12 +42,13 @@ impl<'a> FromSql<'a> for IntervalWrap {
         if !matches!(*ty, Type::INTERVAL) {
             return Err(anyhow!("Cannot read Interval sql from type: {}", ty).into());
         }
-        let mut result = IntervalWrap(Default::default());
         let mut raw = Cursor::new(raw);
-        result.0.nanos = raw.read_i64::<NetworkEndian>()? * 1000;
-        result.0.days = raw.read_i32::<NetworkEndian>()?;
-        result.0.months = raw.read_i32::<NetworkEndian>()?;
-        Ok(result)
+        let micros = raw.read_i64::<NetworkEndian>()?;
+        let days = raw.read_i32::<NetworkEndian>()?;
+        let months = raw.read_i32::<NetworkEndian>()?;
+        let mut interval = Interval::from_micros(micros as i128);
+        interval += Interval::new(months, days, 0);
+        Ok(IntervalWrap(interval))
     }
 
     fn accepts(ty: &Type) -> bool {

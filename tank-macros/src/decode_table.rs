@@ -1,11 +1,12 @@
-use crate::decode_column;
-use crate::decode_column::ColumnMetadata;
+use crate::decode_column::{ColumnMetadata, decode_column};
 use convert_case::{Case, Casing};
 use proc_macro2::Span;
 use quote::ToTokens;
 use std::convert::identity;
-use syn::spanned::Spanned;
-use syn::{Error, Expr, ExprLit, ExprPath, ItemStruct, Lit, LitStr, Result, parse::ParseBuffer};
+use syn::{
+    Error, Expr, ExprLit, ExprPath, ItemStruct, Lit, LitStr, Result, parse::ParseBuffer,
+    spanned::Spanned,
+};
 use tank_core::{PrimaryKeyType, matches_path};
 
 pub(crate) struct TableMetadata {
@@ -101,7 +102,7 @@ pub fn decode_table(item: ItemStruct) -> TableMetadata {
             let Ok(list) = meta.require_list() else {
                 panic!("Error while parsing `tank`, use it like: `#[tank(attribute = value, ..)]`",);
             };
-            let _ = list.parse_nested_meta(|arg| {
+            if let Err(error) = list.parse_nested_meta(|arg| {
                 if arg.path.is_ident("name") {
                     let Ok(value) = arg.value().and_then(ParseBuffer::parse::<LitStr>) else {
                         panic!(
@@ -127,29 +128,35 @@ pub fn decode_table(item: ItemStruct) -> TableMetadata {
                             panic!("Error while parsing `primary_key`, use it like: `#[tank(primary_key = (\"k1\", \"k2\", ..))]` ({e})");
                         }
                     };
-                    if !primary_key.is_empty() {
-                        panic!("Primary key attribute can appear just once on a table");
-                    }
                     if let Some(column) = columns.iter().find(|c| c.primary_key != PrimaryKeyType::None) {
                         panic!(
                             "Column `{}` cannot be declared as a primary key while the table also specifies one",
                             column.name
                         )
                     }
+                    if !primary_key.is_empty() {
+                        panic!("Primary key attribute can appear just once on a table");
+                    }
                     primary_key = cols_ids
                 } else if arg.path.is_ident("unique") {
-                    let Ok(value) = arg
+                    let value = match arg
                         .value()
                         .and_then(ParseBuffer::parse::<Expr>)
-                        .and_then(|v| decode_set_columns(&item, v, columns.iter())) else {
-                        panic!("Error while parsing `unique`, use it like: `#[tank(unique = (\"k1\", \"k2\", ..))]`, you can specify more than one");
+                        .and_then(|v| decode_set_columns(&item, v, columns.iter()))
+                    {
+                        Ok(value) => value,
+                        Err(error) => {
+                            panic!("Error while parsing `unique`, use it like: `#[tank(unique = (\"k1\", \"k2\", ..))]`, you can specify more than one ({error})");
+                        }
                     };
                     unique.push(value);
                 } else {
                     panic!("Unknown attribute `{}` inside tank macro", arg.path.to_token_stream().to_string());
                 }
                 Ok(())
-            });
+            }) {
+                panic!("Error while parsing `tank` attribute: {error}");
+            }
         }
     }
     if !primary_key.is_empty() {

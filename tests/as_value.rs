@@ -992,9 +992,7 @@ mod tests {
         assert_eq!(back, 42);
 
         // Unsigned sources wider than isize::MAX must not silently wrap around.
-        // On 64-bit these only fit up to isize::MAX; on 32-bit even u32 values
-        // above i32::MAX are out of range, so this asserts the checked path is
-        // taken rather than an unchecked `as` cast.
+        // Asserts the checked path is taken rather than an unchecked `as` cast.
         let over_isize = (isize::MAX as u128 + 1) as u64;
         assert!(isize::decode_value(over_isize.as_value()).is_err());
         assert!(isize::decode_value(u64::MAX.as_value()).is_err());

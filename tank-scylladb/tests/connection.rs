@@ -4,7 +4,7 @@ mod init;
 mod tests {
     use crate::init::init_scylladb;
     use std::sync::Mutex;
-    use tank_core::{ConnectionPool, Driver, PoolConfig};
+    use tank::{ConnectionPool, Driver, PoolConfig};
     use tank_scylladb::ScyllaDBDriver;
     use tank_tests::{init_logs, silent_logs};
 

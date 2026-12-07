@@ -1,6 +1,6 @@
 use mongodb::{Client, bson::doc};
 use std::{borrow::Cow, env, future, path::PathBuf, process::Command, time::Duration};
-use tank_core::future::{BoxFuture, FutureExt};
+use tank::future::{BoxFuture, FutureExt};
 use tank_tests::generate_ssl_files;
 use testcontainers_modules::testcontainers::{
     ContainerAsync, Image, ImageExt, TestcontainersError,
@@ -12,6 +12,7 @@ use testcontainers_modules::testcontainers::{
 };
 
 struct TestcontainersLogConsumer;
+
 impl LogConsumer for TestcontainersLogConsumer {
     fn accept<'a>(&'a self, record: &'a LogFrame) -> BoxFuture<'a, ()> {
         let log = str::from_utf8(record.bytes())

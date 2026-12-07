@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 use indoc::indoc;
 use std::{env, future, path::PathBuf, process::Command, time::Duration};
-use tank_core::future::{BoxFuture, FutureExt};
+use tank::future::{BoxFuture, FutureExt};
 use tank_tests::generate_ssl_files;
 use testcontainers_modules::{
     mariadb::Mariadb,
@@ -16,6 +16,7 @@ use testcontainers_modules::{
 };
 
 struct TestcontainersLogConsumer;
+
 impl LogConsumer for TestcontainersLogConsumer {
     fn accept<'a>(&'a self, record: &'a LogFrame) -> BoxFuture<'a, ()> {
         let log = str::from_utf8(record.bytes())

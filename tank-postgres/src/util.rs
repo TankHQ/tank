@@ -18,13 +18,16 @@ pub(crate) fn row_to_tank_row(row: tokio_postgres::Row) -> tank_core::Result<Vec
         .map(|i| match row.try_get::<_, ValueWrap>(i) {
             Ok(v) => Ok(v.0.into_owned().into_owned()),
             Err(e) => {
-                let col = &row.columns()[i];
-                Err(e).context(format!(
-                    "Unknown type {} for column {} (index: {})",
-                    col.type_(),
-                    col.name(),
-                    i,
-                ))
+                if let Some(col) = row.columns().get(i) {
+                    Err(e).context(format!(
+                        "Unknown type {} for column {} (index: {})",
+                        col.type_(),
+                        col.name(),
+                        i,
+                    ))
+                } else {
+                    Err(e).context(format!("Unknown column at index {i}"))
+                }
             }
         })
         .collect()
@@ -40,12 +43,15 @@ pub(crate) fn simple_query_row_to_tank_row(
                 .map_err(|e| anyhow!("{e:#}")),
             Ok(None) => Ok(Value::Null),
             Err(..) => {
-                let col = &row.columns()[i];
-                Err(anyhow!(
-                    "Could not deserialize column {} `{}`",
-                    i,
-                    col.name(),
-                ))
+                if let Some(col) = row.columns().get(i) {
+                    Err(anyhow!(
+                        "Could not deserialize column {} `{}`",
+                        i,
+                        col.name(),
+                    ))
+                } else {
+                    Err(anyhow!("Could not deserialize column {i}"))
+                }
             }
         })
         .collect()
@@ -117,7 +123,7 @@ where
                             .collect::<tank_core::RowLabels>(),
                     );
                     if columns.is_empty() {
-                        log::warn!("The row description contains no columns, this can be expected but it can also be symthon of a wrong query")
+                        log::warn!("The row description contains no columns, this can be expected but it can also be a symptom of a wrong query")
                     }
                 }
                 _ => {}
@@ -205,7 +211,7 @@ pub(crate) fn extract_value<'a>(
                 )
             }
         }
-        _ => return Err(tank_core::anyhow!("Unexpected kind {kind:?}").into()),
+        _ => return Err(anyhow!("Unexpected kind {kind:?}").into()),
     })
 }
 
@@ -216,13 +222,17 @@ fn build_array<'a, 'b>(
     mut it: impl ExactSizeIterator<Item = &'b ArrayDimension> + Clone,
 ) -> Result<Value<'a>, Box<dyn Error + Sync + Send>> {
     let Some(dimension) = it.next() else {
-        return Err(tank_core::anyhow!("An array must have at least one dimension").into());
+        return Err(anyhow!("An array must have at least one dimension").into());
     };
-    let len = dimension.len as usize;
+    let len = usize::try_from(dimension.len)
+        .map_err(|_| anyhow!("Invalid negative array dimension {}", dimension.len))?;
     Ok(if it.len() == 0 {
+        let end = begin
+            .checked_add(len)
+            .ok_or_else(|| anyhow!("Array dimension overflow"))?;
         Value::Array(
             Some(
-                (begin..(begin + len))
+                (begin..end)
                     .map(|i| {
                         values.get_mut(i).map(mem::take).unwrap_or_else(|| {
                             log::error!(
@@ -239,10 +249,23 @@ fn build_array<'a, 'b>(
             }),
         )
     } else {
-        // `begin` is a flat offset; each element of this dimension spans the remaining dimensions.
-        let stride = it.clone().map(|v| v.len as usize).product::<usize>();
+        // `begin` is a flat offset. Each element of this dimension spans the remaining dimensions.
+        let mut stride = 1_usize;
+        for remaining in it.clone() {
+            let remaining_len = usize::try_from(remaining.len)
+                .map_err(|_| anyhow!("Invalid negative array dimension {}", remaining.len))?;
+            stride = stride
+                .checked_mul(remaining_len)
+                .ok_or_else(|| anyhow!("Array stride overflow"))?;
+        }
         let elements = (0..len)
-            .map(|i| build_array(begin + i * stride, values, element_ty, it.clone()))
+            .map(|i| {
+                let offset = i
+                    .checked_mul(stride)
+                    .and_then(|step| begin.checked_add(step))
+                    .ok_or_else(|| anyhow!("Array offset overflow"))?;
+                build_array(offset, values, element_ty, it.clone())
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let nested_ty = elements.first().map(Value::as_null).unwrap_or_else(|| {
             Value::Array(

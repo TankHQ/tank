@@ -365,7 +365,6 @@ mod tests {
                     },
                     rhs: TableRef {
                         name: Cow::Borrowed("bravo"),
-                        // alias: Cow::Borrowed(""),
                         ..
                     },
                     on: Some(BinaryOp {

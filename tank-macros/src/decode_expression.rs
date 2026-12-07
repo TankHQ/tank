@@ -1,8 +1,8 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{
-    BinOp, Block, Expr, ExprGroup, ExprLit, ExprMacro, ExprPath, LitStr, Macro, Member, Pat, Path,
-    ReturnType, Stmt, Type, TypePath, spanned::Spanned,
+    BinOp, Block, Expr, ExprGroup, ExprLit, ExprMacro, ExprPath, Lit, LitStr, Macro, Member, Pat,
+    Path, ReturnType, Stmt, Type, TypePath, UnOp, spanned::Spanned,
 };
 use tank_core::{decode_type, matches_path};
 
@@ -86,10 +86,11 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
                 BinOp::Shl(..) => quote! { ::tank::BinaryOpType::ShiftLeft },
                 BinOp::Shr(..) => quote! { ::tank::BinaryOpType::ShiftRight },
                 BinOp::Eq(..) | BinOp::Ne(..) => {
-                    let mut result = match op {
-                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Equal },
-                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::NotEqual },
-                        _ => unreachable!(),
+                    let is_eq = matches!(op, BinOp::Eq(..));
+                    let mut result = if is_eq {
+                        quote! { ::tank::BinaryOpType::Equal }
+                    } else {
+                        quote! { ::tank::BinaryOpType::NotEqual }
                     };
                     if let Expr::Cast(cast) = unwrap_group(expr_binary.right.as_ref()) {
                         if let Type::Path(TypePath {
@@ -104,39 +105,39 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
                                     .ident;
                                 if identifier == "IN" {
                                     rhs = &cast.expr;
-                                    result = match op {
-                                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::In },
-                                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::NotIn },
-                                        _ => unreachable!(),
-                                    }
+                                    result = if is_eq {
+                                        quote! { ::tank::BinaryOpType::In }
+                                    } else {
+                                        quote! { ::tank::BinaryOpType::NotIn }
+                                    };
                                 } else if identifier == "IS" {
                                     rhs = &cast.expr;
-                                    result = match op {
-                                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Is },
-                                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::IsNot },
-                                        _ => unreachable!(),
-                                    }
+                                    result = if is_eq {
+                                        quote! { ::tank::BinaryOpType::Is }
+                                    } else {
+                                        quote! { ::tank::BinaryOpType::IsNot }
+                                    };
                                 } else if identifier == "LIKE" {
                                     rhs = &cast.expr;
-                                    result = match op {
-                                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Like },
-                                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::NotLike },
-                                        _ => unreachable!(),
-                                    }
+                                    result = if is_eq {
+                                        quote! { ::tank::BinaryOpType::Like }
+                                    } else {
+                                        quote! { ::tank::BinaryOpType::NotLike }
+                                    };
                                 } else if identifier == "REGEXP" {
                                     rhs = &cast.expr;
-                                    result = match op {
-                                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Regexp },
-                                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::NotRegexp },
-                                        _ => unreachable!(),
-                                    }
+                                    result = if is_eq {
+                                        quote! { ::tank::BinaryOpType::Regexp }
+                                    } else {
+                                        quote! { ::tank::BinaryOpType::NotRegexp }
+                                    };
                                 } else if identifier == "GLOB" {
                                     rhs = &cast.expr;
-                                    result = match op {
-                                        BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Glob },
-                                        BinOp::Ne(..) => quote! { ::tank::BinaryOpType::NotGlob },
-                                        _ => unreachable!(),
-                                    }
+                                    result = if is_eq {
+                                        quote! { ::tank::BinaryOpType::Glob }
+                                    } else {
+                                        quote! { ::tank::BinaryOpType::NotGlob }
+                                    };
                                 }
                             }
                         }
@@ -146,10 +147,10 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
                     }) = expr_binary.right.as_ref()
                     {
                         if segments.iter().map(|v| &v.ident).eq(["NULL"].iter()) {
-                            result = match op {
-                                BinOp::Eq(..) => quote! { ::tank::BinaryOpType::Is },
-                                BinOp::Ne(..) => quote! { ::tank::BinaryOpType::IsNot },
-                                _ => unreachable!(),
+                            result = if is_eq {
+                                quote! { ::tank::BinaryOpType::Is }
+                            } else {
+                                quote! { ::tank::BinaryOpType::IsNot }
                             };
                         }
                     }
@@ -191,7 +192,7 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
                     path: path.clone(),
                 })),
                 _ => panic!(
-                    "Unexpected cast type, cast can only be a type or the special keyworkds: `IS`, `LIKE`, `REGEXP`, `GLOB`"
+                    "Unexpected cast type, cast can only be a type or the special keywords: `IS`, `LIKE`, `REGEXP`, `GLOB`"
                 ),
             };
             quote! {
@@ -204,8 +205,8 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
         }
         Expr::Unary(v) => {
             let op = match v.op {
-                syn::UnOp::Not(..) => quote! { ::tank::UnaryOpType::Not },
-                syn::UnOp::Neg(..) => quote! { ::tank::UnaryOpType::Negative },
+                UnOp::Not(..) => quote! { ::tank::UnaryOpType::Not },
+                UnOp::Neg(..) => quote! { ::tank::UnaryOpType::Negative },
                 _ => panic!("Unsupported operator `{}`", v.op.to_token_stream()),
             };
             let arg = decode_expression(v.expr.as_ref());
@@ -250,16 +251,16 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
         }
         Expr::Lit(ExprLit { lit: v, .. }) => {
             let v = match v {
-                syn::Lit::Bool(v) => quote! { ::tank::Operand::LitBool(#v) },
-                syn::Lit::Int(v) => {
+                Lit::Bool(v) => quote! { ::tank::Operand::LitBool(#v) },
+                Lit::Int(v) => {
                     let value = v.base10_parse::<i128>().unwrap_or_else(|e| {
                         panic!("Integer literal is out of range for i128: {e}")
                     });
                     quote! { ::tank::Operand::LitInt(#value) }
                 }
-                syn::Lit::Float(v) => quote! { ::tank::Operand::LitFloat(#v as _) },
-                syn::Lit::Str(v) => quote! { ::tank::Operand::LitStr(#v) },
-                syn::Lit::Char(v) => {
+                Lit::Float(v) => quote! { ::tank::Operand::LitFloat(#v as _) },
+                Lit::Str(v) => quote! { ::tank::Operand::LitStr(#v) },
+                Lit::Char(v) => {
                     let s = LitStr::new(&v.value().to_string(), v.span());
                     quote! { ::tank::Operand::LitStr(#s) }
                 }
@@ -376,7 +377,7 @@ pub fn decode_expression(expr: &Expr) -> TokenStream {
                     && inner.method == "__tank_json_text"
                 {
                     panic!(
-                        "Cannot access a JSON key after `->>` (which extracts text); use `->` for intermediate steps"
+                        "Cannot access a JSON key after `->>` (which extracts text). Use `->` for intermediate steps"
                     );
                 }
                 let op = if method == "__tank_json" {

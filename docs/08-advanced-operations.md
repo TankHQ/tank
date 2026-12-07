@@ -78,8 +78,8 @@ It accepts a subset of Rust syntax with additional sentinel tokens for SQL seman
 - `Operator::callsign == #signs as IN`, becomes: `callsign IN ('Alpha', 'Bravo-2')`. Use `!=` for `NOT IN`, `NOT LIKE`, `NOT REGEXP` and `NOT GLOB`.
 - `-(-PI) + 2 * (5 % (2 + 1)) == 7 && !(4 < 2)` combination of the previous
 - `CAST((2 > 1) as i32)` casting expression (mind the parentheses), the type names are automatically converted by the driver
-- `if RadioLog::signal_strength > -20 { "strong" } else { "weak" }` conditional: becomes `CASE WHEN signal_strength > -20 THEN 'strong' ELSE 'weak' END`, `else if`
-- `match Operator::service_rank { 1 => "recruit", 2 | 3 => "veteran", _ => "officer" }` conditional: becomes `CASE service_rank WHEN 1 THEN 'recruit' WHEN 2 THEN 'veteran' WHEN 3 THEN 'veteran' ELSE 'officer' END`.
+- `if RadioLog::signal_strength > -20 { "strong" } else { "weak" }` conditional: becomes `CASE WHEN rssi > -20 THEN 'strong' ELSE 'weak' END` (also supports `else if`)
+- `match Operator::service_rank { "Pvt" => "recruit", "Cpl" | "Sgt" => "veteran", _ => "officer" }` conditional: becomes `CASE rank WHEN 'Pvt' THEN 'recruit' WHEN 'Cpl' THEN 'veteran' WHEN 'Sgt' THEN 'veteran' ELSE 'officer' END`.
 - `|x, y| 2 * x + y` lambda expressions for higher-order functions such as `FILTER` and `TRANSFORM`.
 - `CURRENT_TIMESTAMP_MS()` milliseconds since epoch. Each driver renders it in its own dialect: `CAST(EXTRACT(EPOCH FROM NOW()) * 1000 AS BIGINT)`, `(unixepoch('subsec') * 1000)`, `epoch_ms(current_timestamp)`, ...
 
@@ -139,7 +139,7 @@ Only the functions below are accepted by the query builder. Names are matched ca
 
 Structured column types each have their own accessor syntax in `expr!`, `cols!`, and `join!`:
 - **Arrays and lists** (`[index]`): `Order::tags[0]`. Indexing is always 0-based across all drivers (translated to 1-based on PostgreSQL, DuckDB, and ClickHouse).
-- **Maps** (`["key"]`): `User::settings["theme"]` on dbs with map types (such as DuckDB, ClickHouse, MySQL, MariaDB, and MongoDB).
+- **Maps** (`["key"]`): `User::settings["theme"]` on databases with map types (such as DuckDB, ClickHouse, MySQL, MariaDB, and MongoDB).
 - **Structs and composites** (`.field`): `User::profile.age` on engines with struct or composite columns (emits `"profile"."age"` on DuckDB and `("profile")."age"` on PostgreSQL).
 - **JSON** (`->` and `->>`): `User::metadata -> "address" ->> "city"`. Use `->` to extract a JSON value (keeping JSON `null` distinct from missing keys, so `col -> "k" != NULL` tests key existence) and `->>` to extract unquoted scalar text (mapping both missing keys and JSON `null` to SQL `NULL`). Chain `->` through nested objects and 0-based array indices, and wrap `->>` in `CAST(... as i32)` or `CAST(... as bool)` for typed comparisons.
 
@@ -159,7 +159,7 @@ let affected = executor
     .execute(
         Sql()
             .update(RadioLog::table())
-            .set(cols!(RadioLog::rssi == -40))
+            .set(cols!(RadioLog::signal_strength == -40))
             .where_expr(expr!(RadioLog::unit_callsign == "Alpha-1"))
             .build(&executor.driver()),
     )
@@ -175,7 +175,7 @@ executor
             .insert_into(RadioLog::table())
             .select(RadioLog::columns())
             .from(RadioLog::table())
-            .where_expr(expr!(RadioLog::rssi > -60))
+            .where_expr(expr!(RadioLog::signal_strength > -60))
             .build(&executor.driver()),
     )
     .await?;

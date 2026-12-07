@@ -4,13 +4,67 @@ use libsqlite3_sys::*;
 use std::{borrow::Cow, ffi::c_int, hint, ops::Range, slice, str, sync::Arc};
 use tank_core::{Result, Row, RowLabels, RowOwned, Value};
 
+/// A stable row snapshot, independent of SQLite's transient column buffers.
 #[derive(Debug)]
-enum Cell {
-    Null,
-    Integer(i64),
-    Float(f64),
-    Text(Range<usize>),
-    Blob(Range<usize>),
+pub struct SQLiteRow(Arc<SQLiteRowData>);
+
+impl SQLiteRow {
+    pub(crate) fn new(labels: RowLabels) -> Self {
+        Self(Arc::new(SQLiteRowData::new(labels)))
+    }
+
+    #[inline(always)]
+    pub(crate) fn read(&mut self, db: &RawDb, statement: *mut sqlite3_stmt) -> Result<Self> {
+        match Arc::get_mut(&mut self.0) {
+            Some(data) => data.read(db, statement)?,
+            None => {
+                hint::cold_path();
+                // A retained row keeps its snapshot. Otherwise subsequent polls reuse both buffers.
+                let mut data = SQLiteRowData::new(self.0.labels.clone());
+                data.read(db, statement)?;
+                self.0 = Arc::new(data);
+            }
+        }
+        Ok(Self(self.0.clone()))
+    }
+}
+
+impl Row for SQLiteRow {
+    #[inline(always)]
+    fn labels(&self) -> &[String] {
+        &self.0.labels
+    }
+
+    #[inline(always)]
+    fn len(&self) -> usize {
+        self.0.cells.len()
+    }
+
+    #[inline(always)]
+    fn value(&self, index: usize) -> Option<Cow<'_, Value<'_>>> {
+        Some(Cow::Owned(match self.0.cells.get(index)? {
+            Cell::Null => Value::Null,
+            Cell::Integer(value) => Value::Int64(Some(*value)),
+            Cell::Float(value) => Value::Float64(Some(*value)),
+            Cell::Text(range) => {
+                // `SQLiteRowData::read` guarantees every `Cell::Text` range is valid UTF-8.
+                let bytes = self.0.bytes.get(range.clone())?;
+                Value::Varchar(Some(Cow::Borrowed(unsafe {
+                    str::from_utf8_unchecked(bytes)
+                })))
+            }
+            Cell::Blob(range) => Value::Blob(Some(Cow::Borrowed(self.0.bytes.get(range.clone())?))),
+        }))
+    }
+
+    fn into_owned(self) -> RowOwned {
+        RowOwned::new(
+            self.0.labels.clone(),
+            self.values()
+                .map(|value| value.into_owned().into_owned())
+                .collect(),
+        )
+    }
 }
 
 #[derive(Debug)]
@@ -48,7 +102,7 @@ impl SQLiteRowData {
                         let start = self.bytes.len();
                         if data.is_null() {
                             hint::cold_path();
-                            // Empty blobs can have a null pointer; text cannot, even when empty.
+                            // Empty blobs can have a null pointer. Text cannot, even when empty.
                             if kind == SQLITE_TEXT
                                 || len != 0
                                 || sqlite3_errcode(db.as_ptr()) == SQLITE_NOMEM
@@ -99,65 +153,11 @@ impl SQLiteRowData {
     }
 }
 
-/// A stable row snapshot, independent of SQLite's transient column buffers.
 #[derive(Debug)]
-pub struct SQLiteRow(Arc<SQLiteRowData>);
-
-impl SQLiteRow {
-    pub(crate) fn new(labels: RowLabels) -> Self {
-        Self(Arc::new(SQLiteRowData::new(labels)))
-    }
-
-    #[inline(always)]
-    pub(crate) fn read(&mut self, db: &RawDb, statement: *mut sqlite3_stmt) -> Result<Self> {
-        match Arc::get_mut(&mut self.0) {
-            Some(data) => data.read(db, statement)?,
-            None => {
-                hint::cold_path();
-                // A retained row keeps its snapshot. Otherwise subsequent polls reuse both buffers
-                let mut data = SQLiteRowData::new(self.0.labels.clone());
-                data.read(db, statement)?;
-                self.0 = Arc::new(data);
-            }
-        }
-        Ok(Self(self.0.clone()))
-    }
-}
-
-impl Row for SQLiteRow {
-    #[inline(always)]
-    fn labels(&self) -> &[String] {
-        &self.0.labels
-    }
-
-    #[inline(always)]
-    fn len(&self) -> usize {
-        self.0.cells.len()
-    }
-
-    #[inline(always)]
-    fn value(&self, index: usize) -> Option<Cow<'_, Value<'_>>> {
-        Some(Cow::Owned(match self.0.cells.get(index)? {
-            Cell::Null => Value::Null,
-            Cell::Integer(value) => Value::Int64(Some(*value)),
-            Cell::Float(value) => Value::Float64(Some(*value)),
-            Cell::Text(range) => {
-                // `SQLiteRowData::read` guarantees every `Cell::Text` range is valid UTF-8.
-                let bytes = self.0.bytes.get(range.clone())?;
-                Value::Varchar(Some(Cow::Borrowed(unsafe {
-                    str::from_utf8_unchecked(bytes)
-                })))
-            }
-            Cell::Blob(range) => Value::Blob(Some(Cow::Borrowed(self.0.bytes.get(range.clone())?))),
-        }))
-    }
-
-    fn into_owned(self) -> RowOwned {
-        RowOwned::new(
-            self.0.labels.clone(),
-            self.values()
-                .map(|value| value.into_owned().into_owned())
-                .collect(),
-        )
-    }
+enum Cell {
+    Null,
+    Integer(i64),
+    Float(f64),
+    Text(Range<usize>),
+    Blob(Range<usize>),
 }

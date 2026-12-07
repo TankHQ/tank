@@ -39,6 +39,9 @@ impl ChDBRow {
         field: Option<&Field>,
         row: usize,
     ) -> Option<Cow<'a, Value<'a>>> {
+        if row >= array.len() {
+            return None;
+        }
         let value = match array.data_type() {
             DataType::Boolean => {
                 let a = array.as_any().downcast_ref::<BooleanArray>()?;
@@ -131,13 +134,16 @@ impl ChDBRow {
                                 }),
                             ),
                             DataType::Map(entry, _) => match entry.data_type() {
-                                DataType::Struct(fields) if fields.len() == 2 => Value::Map(
-                                    None,
-                                    Box::new(MapType {
-                                        key: prototype(fields[0].data_type()),
-                                        value: prototype(fields[1].data_type()),
-                                    }),
-                                ),
+                                DataType::Struct(fields) => match fields.as_ref() {
+                                    [key_field, value_field] => Value::Map(
+                                        None,
+                                        Box::new(MapType {
+                                            key: prototype(key_field.data_type()),
+                                            value: prototype(value_field.data_type()),
+                                        }),
+                                    ),
+                                    _ => Value::Unknown(None),
+                                },
                                 _ => Value::Unknown(None),
                             },
                             _ => Value::Unknown(None),
@@ -219,9 +225,12 @@ impl ChDBRow {
                                 )));
                             }
                             let end = bytes.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
-                            match str::from_utf8(&bytes[..end]) {
-                                Ok(s) => Value::Varchar(Some(Cow::Borrowed(s))),
-                                Err(_) => Value::Blob(Some(Cow::Borrowed(bytes))),
+                            match bytes
+                                .get(..end)
+                                .and_then(|slice| str::from_utf8(slice).ok())
+                            {
+                                Some(s) => Value::Varchar(Some(Cow::Borrowed(s))),
+                                None => Value::Blob(Some(Cow::Borrowed(bytes))),
                             }
                         }
                         DataType::Date32 => {
@@ -259,7 +268,7 @@ impl ChDBRow {
                                 (days, secs, ns)
                             } else {
                                 let days = nanos.div_euclid(DAY_NANOS) as i32;
-                                let rem = (nanos - days as i64 * DAY_NANOS) as u64;
+                                let rem = nanos.rem_euclid(DAY_NANOS) as u64;
                                 let secs = (rem / 1_000_000_000) as u32;
                                 let ns = (rem - secs as u64 * 1_000_000_000) as u32;
                                 (days, secs, ns)
@@ -347,8 +356,8 @@ impl ChDBRow {
                         DataType::List(field) => {
                             let list = array.as_any().downcast_ref::<ListArray>()?;
                             let offsets = list.value_offsets();
-                            let start = offsets[row] as usize;
-                            let end = offsets[row + 1] as usize;
+                            let start = usize::try_from(*offsets.get(row)?).ok()?;
+                            let end = usize::try_from(*offsets.get(row.checked_add(1)?)?).ok()?;
                             let values_arr = list.values().as_ref();
                             let mut out = Vec::with_capacity(end.saturating_sub(start));
                             for i in start..end {
@@ -368,8 +377,8 @@ impl ChDBRow {
                         DataType::LargeList(field) => {
                             let list = array.as_any().downcast_ref::<LargeListArray>()?;
                             let offsets = list.value_offsets();
-                            let start = offsets[row] as usize;
-                            let end = offsets[row + 1] as usize;
+                            let start = usize::try_from(*offsets.get(row)?).ok()?;
+                            let end = usize::try_from(*offsets.get(row.checked_add(1)?)?).ok()?;
                             let values_arr = list.values().as_ref();
                             let mut out = Vec::with_capacity(end.saturating_sub(start));
                             for i in start..end {
@@ -389,14 +398,17 @@ impl ChDBRow {
                         DataType::Map(entry, _) => {
                             let map = array.as_any().downcast_ref::<MapArray>()?;
                             let offsets = map.value_offsets();
-                            let start = offsets[row] as usize;
-                            let end = offsets[row + 1] as usize;
+                            let start = usize::try_from(*offsets.get(row)?).ok()?;
+                            let end = usize::try_from(*offsets.get(row.checked_add(1)?)?).ok()?;
                             let keys = map.keys().as_ref();
                             let vals = map.values().as_ref();
                             let (key_field, val_field) = match entry.data_type() {
-                                DataType::Struct(fields) if fields.len() == 2 => {
-                                    (Some(fields[0].as_ref()), Some(fields[1].as_ref()))
-                                }
+                                DataType::Struct(fields) => match fields.as_ref() {
+                                    [key_field, value_field] => {
+                                        (Some(key_field.as_ref()), Some(value_field.as_ref()))
+                                    }
+                                    _ => (None, None),
+                                },
                                 _ => (None, None),
                             };
                             let mut out = HashMap::with_capacity(end.saturating_sub(start));

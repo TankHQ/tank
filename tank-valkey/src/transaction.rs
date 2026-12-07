@@ -1,3 +1,4 @@
+use crate::{ValkeyConnection, ValkeyDriver};
 use anyhow::anyhow;
 use redis::{Cmd, Pipeline};
 use std::future;
@@ -6,8 +7,6 @@ use tank_core::{
     future::Either,
     stream::{self, Stream},
 };
-
-use crate::{ValkeyConnection, ValkeyDriver};
 
 pub struct ValkeyTransaction<'c> {
     pub(crate) connection: &'c mut ValkeyConnection,

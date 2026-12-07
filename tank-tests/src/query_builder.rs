@@ -1,7 +1,6 @@
 use crate::{CREW, Crew, crew_queries, silent_logs};
 use std::sync::LazyLock;
 use tank::{BoxQueryBuilder, Entity, Executor, Result, stream::TryStreamExt};
-
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));

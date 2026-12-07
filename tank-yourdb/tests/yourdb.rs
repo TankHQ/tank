@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-    use tank_core::{Driver, PoolConfig};
+    use tank::{Driver, PoolConfig};
     use tank_tests::{execute_tests, init_logs};
     use tank_yourdb::YourDBDriver;
 

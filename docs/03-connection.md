@@ -114,7 +114,7 @@ use tank_mysql::MySQLDriver;
 async fn establish_mysql_connection(driver: &MySQLDriver) -> tank::Result<impl ConnectionPool<MySQLDriver>> {
     let pool = driver
         .connect_pool(
-            "mysql://tank-mysql-user@localhost:3306/operations_db?require_ssl=true&ssl_ca=/home/user/Git/tank/tank-mysql/tests/assets/ca.pem&ssl_cert=/home/user/Git/tank/tank-mysql/tests/assets/client-cert.pem&ssl_key=/home/user/Git/tank/tank-mysql/tests/assets/client-key.pem",
+            "mysql://tank-mysql-user@localhost:3306/operations_db?require_ssl=true&ssl_ca=ca.pem&ssl_cert=client-cert.pem&ssl_key=client-key.pem",
             PoolConfig::new(),
         )
         .await?;
@@ -194,9 +194,9 @@ The driver uses plaintext native TCP, not HTTP, and exposes no TLS configuration
 The only supported query parameter is `tcp_nodelay`: it defaults to `true` and accepts only `true` or `false`. Unknown parameters and invalid boolean values return errors. Supply credentials and the database in the URL authority and path, not query parameters.
 
 > [!NOTE]
-> **No transactions or multi-statement execution**: `begin()` returns an error and `commit`/`rollback` are unsupported; issue one statement at a time directly against the connection.
+> **No transactions or multi-statement execution**: `begin()` returns an error and `commit`/`rollback` are unsupported. Issue one statement at a time directly against the connection.
 >
-> On connect, Tank applies `allow_experimental_lightweight_delete=1`, `join_use_nulls=1`, and `final=1`. If any session setting fails, the connection attempt fails. See [ClickHouse/chDB capabilities](04-capabilities.md#clickhouse-and-chdb) for engine and deduplication semantics.
+> On connect, Tank applies `allow_experimental_lightweight_delete=1`, `join_use_nulls=1`, and `final=1`. If any session setting fails, the connection attempt fails. See [Capabilities](04-capabilities.md) for engine limits.
 
 ### chDB
 chDB is mobile artillery: long-range firepower embedded in your own line, no emplacement, no supply line.
@@ -220,13 +220,13 @@ async fn establish_chdb_connection(
 The first nonempty, case-insensitive `path` query parameter takes precedence. Otherwise, the driver uses the URL path with leading slashes stripped, so `chdb:///relative/database` selects a relative directory. Use `?path=` for absolute paths. The URL authority and other query parameters are ignored. Without a path, the database is in memory and lasts for the connection's lifetime.
 
 > [!NOTE]
-> **No transactions or multi-statement execution**: like its server-backed sibling, chDB does not support `begin()`, `commit` or `rollback`; issue one statement at a time.
+> **No transactions or multi-statement execution**: like its server-backed sibling, chDB does not support `begin()`, `commit` or `rollback`. Issue one statement at a time.
 >
-> On connect, Tank applies `allow_experimental_lightweight_delete=1`, `join_use_nulls=1`, `final=1`, and `output_format_json_quote_decimals=1`. If any session setting fails, the connection attempt fails.
+> On connect, Tank applies `allow_experimental_lightweight_delete=1`, `join_use_nulls=1`, and `final=1`. If any session setting fails, the connection attempt fails.
 >
-> **Blocking native work**: the async interface offloads connection opening and query initialization to blocking workers, but subsequent chunk fetches can block while polling the stream, and cancellation/cleanup can block when it is dropped.
+> **In-process native work**: connection opening, Arrow query batch fetches, bulk Arrow inserts, and stream cleanup run synchronously against the embedded chDB library.
 
-See [ClickHouse/chDB capabilities](04-capabilities.md#clickhouse-and-chdb), [type mappings](05-types.md#clickhouse-and-chdb), and [raw SQL preparation](09-raw-sql.md#clickhouse-and-chdb) for shared behavior and limitations.
+See [Capabilities](04-capabilities.md), [type mappings](05-types.md#clickhouse-and-chdb), and [raw SQL preparation](09-raw-sql.md#prepared-statements) for shared behavior and limitations.
 
 ### MongoDB
 MongoDB is your guerrilla special forces unit operating in the "fog of war", gathering intel in whatever format it arrives.
@@ -240,7 +240,7 @@ async fn establish_mongodb_connection(
 ) -> tank::Result<impl ConnectionPool<MongoDBDriver>> {
     let pool = driver
         .connect_pool(
-            "mongodb://tank-user:armored@127.0.0.1:27017/military?directConnection=true&authSource=admin&tls=true&tlsCAFile=/home/user/Git/tank/tank-mongodb/tests/assets/ca.pem&tlsCertificateKeyFile=/home/user/Git/tank/tank-mongodb/tests/assets/client.pem",
+            "mongodb://tank-user:armored@127.0.0.1:27017/military?directConnection=true&authSource=admin&tls=true&tlsCAFile=ca.pem&tlsCertificateKeyFile=client.pem",
             PoolConfig::new(),
         )
         .await?;
@@ -265,7 +265,7 @@ async fn establish_valkey_connection(
 ) -> tank::Result<impl ConnectionPool<ValkeyDriver>> {
     let pool = driver
         .connect_pool(
-            "valkeys://valkey-commander:supreme@127.0.0.1:32823/0?sslrootcert=/home/user/Git/tank/tank-valkey/tests/assets/ca.pem&sslcert=/home/user/Git/tank/tank-valkey/tests/assets/client-cert.pem&sslkey=/home/user/Git/tank/tank-valkey/tests/assets/client-key.pem",
+            "valkeys://valkey-commander:supreme@127.0.0.1:32823/0?sslrootcert=ca.pem&sslcert=client-cert.pem&sslkey=client-key.pem",
             PoolConfig::new(),
         )
         .await?;
@@ -300,7 +300,7 @@ async fn establish_scylla_connection(
 ) -> tank::Result<impl ConnectionPool<ScyllaDBDriver>> {
     let pool = driver
         .connect_pool(
-            "scylladb://localhost:9142/scylla_keyspace?ssl_ca=/home/user/Git/tank/tank-scylladb/tests/assets/ca.pem&ssl_cert=/home/user/Git/tank/tank-scylladb/tests/assets/client-cert.pem&ssl_key=/home/user/Git/tank/tank-scylladb/tests/assets/client-key.pem",
+            "scylladb://localhost:9142/scylla_keyspace?ssl_ca=ca.pem&ssl_cert=client-cert.pem&ssl_key=client-key.pem",
             PoolConfig::new(),
         )
         .await?;
@@ -352,7 +352,7 @@ The parameters are used to create an object of type [`SessionBuilder`](https://d
 
 `driver.connect_pool(...)` returns an opaque `impl ConnectionPool<Driver>` type. The compiler knows its concrete type, but you cannot name that return type directly in a struct field.
 
-Use [`into_box()`](https://docs.rs/tank/latest/tank/trait.ConnectionPool.html#tymethod.into_box) or [`into_arc()`](https://docs.rs/tank/latest/tank/trait.ConnectionPool.html#tymethod.into_arc) to type-erase the pool into a `Box<dyn ConnectionPool<D>>` or `Arc<dyn ConnectionPool<D>>` respectively. Both can be stored in struct fields. Use `Arc` for a clonable shared handle:
+Use [`into_box()`](https://docs.rs/tank/latest/tank/trait.ConnectionPool.html#tymethod.into_box) or [`into_arc()`](https://docs.rs/tank/latest/tank/trait.ConnectionPool.html#tymethod.into_arc) to type-erase the pool into a `Box<dyn ConnectionPool<D> + Send + Sync>` or `Arc<dyn ConnectionPool<D> + Send + Sync>` respectively. Both can be stored in struct fields. Use `Arc` for a clonable shared handle:
 
 ```rust
 use tank::{ConnectionPool, Driver, PoolConfig};
@@ -360,7 +360,7 @@ use tank_postgres::PostgresDriver;
 
 type DBType = PostgresDriver;
 struct AppState {
-    db_connection: Box<dyn ConnectionPool<DBType>>,
+    db_connection: Box<dyn ConnectionPool<DBType> + Send + Sync>,
 }
 
 impl AppState {

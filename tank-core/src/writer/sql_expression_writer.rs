@@ -24,8 +24,8 @@ pub trait SqlExpressionWriter: SqlValueWriter {
         params: &[&str],
         body: &dyn Expression,
     ) {
-        if params.len() == 1 {
-            self.write_identifier(context, out, params[0], false);
+        if let [param] = params {
+            self.write_identifier(context, out, param, false);
         } else {
             out.push('(');
             separated_by(

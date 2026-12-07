@@ -1089,17 +1089,6 @@ mod tests {
         );
         assert!(
             arr.clone()
-                .try_as(&Value::List(
-                    None,
-                    Box::new(CollectionType {
-                        element: Value::Int32(None),
-                        len: 0
-                    })
-                ))
-                .is_err()
-        );
-        assert!(
-            arr.clone()
                 .try_as(&Value::Map(
                     None,
                     Box::new(MapType {
@@ -1109,23 +1098,170 @@ mod tests {
                 ))
                 .is_err()
         );
+        assert!(
+            arr.clone()
+                .try_as(&Value::Array(
+                    None,
+                    Box::new(CollectionType {
+                        element: Value::Int32(None),
+                        len: 2
+                    })
+                ))
+                .is_err()
+        );
         let list = Value::List(
-            Some(vec![Value::Int32(Some(1))].into()),
+            Some(vec![Value::Int32(Some(1)), Value::Int32(Some(2))].into()),
             Box::new(CollectionType {
                 element: Value::Int32(None),
                 len: 0,
             }),
         );
         assert!(
-            list.clone()
-                .try_as(&Value::Array(
-                    None,
-                    Box::new(CollectionType {
-                        element: Value::Int32(None),
-                        len: 1
-                    })
-                ))
-                .is_err()
+            list.try_as(&Value::Array(
+                None,
+                Box::new(CollectionType {
+                    element: Value::Int32(None),
+                    len: 1
+                })
+            ))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn collection_try_as() {
+        // Array -> List with element coercion and null element preservation.
+        let array = Value::Array(
+            Some(vec![Value::UInt16(Some(7)), Value::UInt16(None)].into()),
+            Box::new(CollectionType {
+                element: Value::UInt16(None),
+                len: 2,
+            }),
+        );
+        let list_target = Value::List(
+            None,
+            Box::new(CollectionType {
+                element: Value::Int32(None),
+                len: 0,
+            }),
+        );
+        assert_eq!(
+            array.try_as(&list_target).unwrap(),
+            Value::List(
+                Some(vec![Value::Int32(Some(7)), Value::Int32(None)].into()),
+                Box::new(CollectionType {
+                    element: Value::Int32(None),
+                    len: 0,
+                }),
+            )
+        );
+
+        // List -> Array when length matches.
+        let list = Value::List(
+            Some(vec![Value::Int16(Some(3)), Value::Int16(Some(4))].into()),
+            Box::new(CollectionType {
+                element: Value::Int16(None),
+                len: 0,
+            }),
+        );
+        let array_target = Value::Array(
+            None,
+            Box::new(CollectionType {
+                element: Value::Int64(None),
+                len: 2,
+            }),
+        );
+        assert_eq!(
+            list.try_as(&array_target).unwrap(),
+            Value::Array(
+                Some(vec![Value::Int64(Some(3)), Value::Int64(Some(4))].into()),
+                Box::new(CollectionType {
+                    element: Value::Int64(None),
+                    len: 2,
+                }),
+            )
+        );
+
+        // Null array -> Null list.
+        let null_array = Value::Array(
+            None,
+            Box::new(CollectionType {
+                element: Value::UInt16(None),
+                len: 3,
+            }),
+        );
+        assert_eq!(null_array.try_as(&list_target).unwrap(), list_target);
+
+        // JSON array -> List and Array.
+        let json_arr = Value::Json(Some(serde_json::json!([1, null, 3])));
+        assert_eq!(
+            json_arr.clone().try_as(&list_target).unwrap(),
+            Value::List(
+                Some(
+                    vec![
+                        Value::Int32(Some(1)),
+                        Value::Int32(None),
+                        Value::Int32(Some(3))
+                    ]
+                    .into()
+                ),
+                Box::new(CollectionType {
+                    element: Value::Int32(None),
+                    len: 0,
+                }),
+            )
+        );
+
+        // Map key/value coercion and JSON object -> Map.
+        let map_target = Value::Map(
+            None,
+            Box::new(MapType {
+                key: Value::Varchar(None),
+                value: Value::Int64(None),
+            }),
+        );
+        let map = Value::Map(
+            Some(Box::new(
+                [(Value::Int32(Some(1)), Value::UInt16(Some(42)))]
+                    .into_iter()
+                    .collect(),
+            )),
+            Box::new(MapType {
+                key: Value::Int32(None),
+                value: Value::UInt16(None),
+            }),
+        );
+        assert_eq!(
+            map.try_as(&map_target).unwrap(),
+            Value::Map(
+                Some(Box::new(
+                    [(Value::Varchar(Some("1".into())), Value::Int64(Some(42)))]
+                        .into_iter()
+                        .collect(),
+                )),
+                Box::new(MapType {
+                    key: Value::Varchar(None),
+                    value: Value::Int64(None),
+                }),
+            )
+        );
+        let json_obj = Value::Json(Some(serde_json::json!({"a": 10, "b": null})));
+        assert_eq!(
+            json_obj.try_as(&map_target).unwrap(),
+            Value::Map(
+                Some(Box::new(
+                    [
+                        (Value::Varchar(Some("a".into())), Value::Int64(Some(10))),
+                        (Value::Varchar(Some("b".into())), Value::Int64(None)),
+                    ]
+                    .into_iter()
+                    .collect(),
+                )),
+                Box::new(MapType {
+                    key: Value::Varchar(None),
+                    value: Value::Int64(None),
+                }),
+            )
         );
     }
 

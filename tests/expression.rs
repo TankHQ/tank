@@ -932,7 +932,6 @@ mod tests {
         assert_eq!((&dyn_ref).precedence(&WRITER), 1_000_000);
     }
 
-    // Tests kept from the branch that were not present on master
     #[test]
     fn binary_op_tokens() {
         assert_eq!(
@@ -1324,7 +1323,10 @@ mod tests {
         );
 
         assert_eq!(render(&expr!(|x| |y| x + y)), "x -> y -> x + y");
-        assert_eq!(render(&expr!((|x| x > 0) as pred)), r#"(x -> x > 0) AS "pred""#);
+        assert_eq!(
+            render(&expr!((|x| x > 0) as pred)),
+            r#"(x -> x > 0) AS "pred""#
+        );
     }
 
     #[test]
@@ -1338,7 +1340,11 @@ mod tests {
 
         let render = |e: &dyn Expression| {
             let mut out = AnyQuery::default();
-            e.write_query(&WRITER, &mut Context::new(Fragment::SqlSelect, false), &mut out);
+            e.write_query(
+                &WRITER,
+                &mut Context::new(Fragment::SqlSelect, false),
+                &mut out,
+            );
             out.as_str().into_owned()
         };
 
@@ -1349,7 +1355,10 @@ mod tests {
                 op: BinaryOpType::Equal,
                 lhs: BinaryOp {
                     op: BinaryOpType::JsonAccessText,
-                    lhs: ColumnRef { name: Cow::Borrowed("data"), .. },
+                    lhs: ColumnRef {
+                        name: Cow::Borrowed("data"),
+                        ..
+                    },
                     rhs: Operand::LitStr("name"),
                 },
                 rhs: Operand::LitStr("tank"),
@@ -1364,8 +1373,14 @@ mod tests {
         assert_eq!(render(&tight), r#""data" -> 'a' ->> 0"#);
 
         let key = "field";
-        assert_eq!(render(&expr!(Doc::data ->> #key == ?)), r#""data" ->> 'field' = ?"#);
-        assert_eq!(render(&expr!(Doc::data ->> ? == "v")), r#""data" ->> ? = 'v'"#);
+        assert_eq!(
+            render(&expr!(Doc::data ->> #key == ?)),
+            r#""data" ->> 'field' = ?"#
+        );
+        assert_eq!(
+            render(&expr!(Doc::data ->> ? == "v")),
+            r#""data" ->> ? = 'v'"#
+        );
         assert_eq!(
             render(&expr!(CAST(Doc::data -> "nested" ->> "n" as i32) > 5)),
             r#"CAST("data" -> 'nested' ->> 'n' AS INTEGER) > 5"#
@@ -1408,7 +1423,11 @@ mod tests {
 
         let render = |e: &dyn Expression, qualify: bool| {
             let mut out = AnyQuery::default();
-            e.write_query(&WRITER, &mut Context::new(Fragment::SqlSelect, qualify), &mut out);
+            e.write_query(
+                &WRITER,
+                &mut Context::new(Fragment::SqlSelect, qualify),
+                &mut out,
+            );
             out.as_str().into_owned()
         };
 
@@ -1419,7 +1438,10 @@ mod tests {
                 op: BinaryOpType::GreaterEqual,
                 lhs: BinaryOp {
                     op: BinaryOpType::FieldAccess,
-                    lhs: ColumnRef { name: Cow::Borrowed("info"), .. },
+                    lhs: ColumnRef {
+                        name: Cow::Borrowed("info"),
+                        ..
+                    },
                     rhs: Operand::LitIdent("age"),
                 },
                 rhs: Operand::LitInt(30),

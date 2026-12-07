@@ -1,8 +1,8 @@
 use crate::silent_logs;
 use std::sync::LazyLock;
-use tank::{Entity, Executor, Result, Sql, cols, stream::TryStreamExt};
 #[cfg(not(feature = "disable-log10"))]
 use tank::expr;
+use tank::{Entity, Executor, Result, Sql, cols, stream::TryStreamExt};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));

@@ -58,28 +58,7 @@ impl Debug for ColumnMetadata {
 }
 
 #[derive(Debug)]
-struct Entry {
-    name: String,
-    value: TokenStream,
-}
-
-impl Parse for Entry {
-    fn parse(input: ParseStream) -> Result<Self> {
-        let ident: syn::Ident = input.parse()?;
-        let name = ident.to_string();
-        let value = if input.parse::<Eq>().is_ok() {
-            input
-                .parse::<TokenStream>()
-                .expect("There must be some value after `=`")
-        } else {
-            TokenStream::new()
-        };
-        Ok(Entry { name, value })
-    }
-}
-
-#[derive(Debug)]
-struct Entries(pub(crate) Vec<Entry>);
+struct Entries(Vec<Entry>);
 
 impl Parse for Entries {
     fn parse(input: ParseStream) -> Result<Self> {
@@ -89,9 +68,27 @@ impl Parse for Entries {
                 .into_iter()
                 .map(ToTokens::into_token_stream)
                 .map(parse2::<Entry>)
-                .flatten()
-                .collect(),
+                .collect::<Result<_>>()?,
         ))
+    }
+}
+
+#[derive(Debug)]
+struct Entry {
+    name: String,
+    value: TokenStream,
+}
+
+impl Parse for Entry {
+    fn parse(input: ParseStream) -> Result<Self> {
+        let ident: Ident = input.parse()?;
+        let name = ident.to_string();
+        let value = if input.parse::<Eq>().is_ok() {
+            input.parse::<TokenStream>()?
+        } else {
+            TokenStream::new()
+        };
+        Ok(Entry { name, value })
     }
 }
 
@@ -161,7 +158,9 @@ pub fn decode_column(field: &Field) -> ColumnMetadata {
             let Ok(list) = meta.require_list() else {
                 panic!("Cannot parse `tank`, example: `#[tank(attribute = value, ..)]`");
             };
-            let entries = parse2::<Entries>(list.tokens.clone()).expect("...").0;
+            let entries = parse2::<Entries>(list.tokens.clone())
+                .expect("Error while parsing `#[tank(...)]` entries")
+                .0;
             for entry in entries {
                 let (name, value) = (entry.name, entry.value);
                 if name == "ignore" {
@@ -251,7 +250,7 @@ pub fn decode_column(field: &Field) -> ColumnMetadata {
                 ..
             })) = meta.require_name_value().and_then(|v| Ok(&v.value))
             else {
-                panic!("Error while parsing the comment, use it like: `/// Column comment");
+                panic!("Error while parsing the comment, use it like: `/// Column comment`");
             };
             if !metadata.comment.is_empty() {
                 metadata.comment.push('\n');

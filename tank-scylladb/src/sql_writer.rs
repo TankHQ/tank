@@ -1,8 +1,7 @@
 use crate::IsChar;
 use anyhow::anyhow;
 use indoc::indoc;
-use std::fmt::Write;
-use std::{collections::BTreeMap, iter};
+use std::{collections::BTreeMap, fmt::Write, iter};
 use tank_core::{
     AnyQuery, ColumnDef, Context, Dataset, Expression, ExpressionVisitor, Fragment,
     GenericSqlWriter, InsertIntoQuery, Interval, IsTrue, Operand, PrimaryKeyType, Result,
@@ -210,7 +209,7 @@ impl SqlValueWriter for ScyllaDBSqlWriter {
                         Ok(is_char.value)
                     } else {
                         return Err(anyhow!(
-                            "Unexoected error: non char element in a array of char",
+                            "Unexpected error: non char element in an array of char",
                         ));
                     }
                 })
@@ -256,10 +255,14 @@ impl SqlExpressionWriter for ScyllaDBSqlWriter {
             s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => {
                 out.push_str("toUnixTimestamp(currentTimestamp())");
             }
-            s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
-                out.push_str("toUnixTimestamp(");
-                args[0].write_query(self, context, out);
-                out.push(')');
+            s if s.eq_ignore_ascii_case("unix_timestamp_ms") => {
+                if let [arg] = args {
+                    out.push_str("toUnixTimestamp(");
+                    arg.write_query(self, context, out);
+                    out.push(')');
+                } else {
+                    WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
+                }
             }
             _ => {
                 WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
@@ -410,8 +413,12 @@ impl SqlWriter for ScyllaDBSqlWriter {
             return;
         };
         let multiple = rows.peek().is_some();
-        out.buffer()
-            .reserve((rows.size_hint().0 + 1) * (64 + columns.len() * 32));
+        out.buffer().reserve(
+            rows.size_hint()
+                .0
+                .saturating_add(1)
+                .saturating_mul(64_usize.saturating_add(columns.len().saturating_mul(32))),
+        );
         if multiple {
             self.write_transaction_begin(out);
         }

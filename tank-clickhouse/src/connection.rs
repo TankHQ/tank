@@ -17,7 +17,7 @@ use tank_core::{
 
 /// ClickHouse connection wrapper.
 ///
-/// Holds the underlying `klickhouse::Client` and implements the tank_core::Connection`/`Executor` APIs
+/// Holds the underlying `klickhouse::Client` and implements the `tank_core::Connection`/`Executor` APIs.
 pub struct ClickHouseConnection {
     pub(crate) client: Client,
 }

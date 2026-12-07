@@ -173,5 +173,81 @@ pub async fn bindings(executor: &mut impl Executor) -> Result<()> {
         "Second time bounded values did not round-trip"
     );
 
+    #[cfg(all(
+        not(feature = "disable-arrays"),
+        not(feature = "disable-array-bindings")
+    ))]
+    {
+        #[derive(Entity, Debug, PartialEq, Clone)]
+        #[tank(schema = "testing", name = "bound_arrays")]
+        struct BoundArrays {
+            #[tank(primary_key)]
+            id: i32,
+            fixed: [i32; 3],
+            unsigned: [u16; 3],
+            matrix: [[u16; 2]; 2],
+            optional_fixed: Option<[i32; 2]>,
+            optional_u16: Option<u16>,
+        }
+
+        silent_logs! {
+            BoundArrays::drop_table(executor, true, false).await?;
+        }
+        BoundArrays::create_table(executor, true, true).await?;
+        let row = BoundArrays {
+            id: 1,
+            fixed: [10, 20, 30],
+            unsigned: [1, 2, 65_000],
+            matrix: [[1, 2], [3, 4]],
+            optional_fixed: Some([7, 8]),
+            optional_u16: Some(9),
+        };
+        BoundArrays::insert_one(executor, &row).await?;
+
+        let mut query = BoundArrays::prepare_find(
+            executor,
+            expr!(
+                BoundArrays::fixed == ?
+                    && BoundArrays::unsigned == ?
+                    && BoundArrays::matrix == ?
+                    && BoundArrays::optional_fixed == ?
+                    && BoundArrays::optional_u16 == ?
+            ),
+            None,
+        )
+        .await?;
+        query.bind([10_i32, 20, 30])?;
+        query.bind(vec![1_u16, 2, 65_000])?;
+        query.bind([[1_u16, 2], [3, 4]])?;
+        query.bind(Option::<[i32; 2]>::None)?;
+        query.bind(Option::<u16>::None)?;
+        let loaded: Vec<BoundArrays> = executor
+            .fetch(&mut query)
+            .map(|r| r.and_then(BoundArrays::from_row))
+            .try_collect()
+            .await?;
+        assert!(loaded.is_empty());
+
+        let mut query = BoundArrays::prepare_find(
+            executor,
+            expr!(
+                BoundArrays::fixed == ?
+                    && BoundArrays::unsigned == ?
+                    && BoundArrays::matrix == ?
+            ),
+            None,
+        )
+        .await?;
+        query.bind([10_i32, 20, 30])?;
+        query.bind(vec![1_u16, 2, 65_000])?;
+        query.bind([[1_u16, 2], [3, 4]])?;
+        let loaded: Vec<BoundArrays> = executor
+            .fetch(&mut query)
+            .map(|r| r.and_then(BoundArrays::from_row))
+            .try_collect()
+            .await?;
+        assert_eq!(loaded, vec![row]);
+    }
+
     Ok(())
 }

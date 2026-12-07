@@ -430,7 +430,9 @@ impl Column {
                         }
                         DUCKDB_TYPE_DUCKDB_TYPE_INTERVAL => {
                             let v: duckdb_interval = col.read(row);
-                            Value::Interval(Some(Interval::new(v.months, v.days, v.micros * 1_000)))
+                            let mut interval = Interval::from_micros(v.micros as i128);
+                            interval += Interval::new(v.months, v.days, 0);
+                            Value::Interval(Some(interval))
                         }
                         DUCKDB_TYPE_DUCKDB_TYPE_ENUM => unsafe {
                             let lt = CBox(duckdb_vector_get_column_type(col.vector));

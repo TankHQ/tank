@@ -23,14 +23,12 @@ uuid.workspace = true
 
 [dev-dependencies]
 tank = { path = "..", features = ["chrono"] }
-time.workspace = true
-tokio.workspace = true
 tank-tests = { path = "../tank-tests", features = [
     "disable-arrays",
-    "disable-infinity",
     "disable-glob",
-    "disable-large-integers",
+    "disable-infinity",
     "disable-large-dates",
+    "disable-large-integers",
     "disable-large-intervals",
     "disable-lists",
     "disable-maps",
@@ -39,3 +37,4 @@ tank-tests = { path = "../tank-tests", features = [
     "disable-references",
     "disable-transactions",
 ] }
+tokio.workspace = true

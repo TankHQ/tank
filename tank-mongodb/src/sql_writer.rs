@@ -13,7 +13,7 @@ use mongodb::{
         InsertManyOptions, InsertOneOptions, UpdateModifications, UpdateOptions,
     },
 };
-use std::{borrow::Cow, collections::HashMap, f64, mem, ops::Deref, sync::Arc};
+use std::{borrow::Cow, collections::HashMap, mem, ops::Deref, sync::Arc};
 use tank_core::{
     AnyQuery, AsValue, BinaryOp, BinaryOpType, Case, ColumnDef, ColumnRef, Context, Dataset,
     Expression, FindOrder, Fragment, InsertIntoQuery, Interval, IsAggregateFunction, IsAsterisk,
@@ -65,22 +65,26 @@ impl MongoDBSqlWriter {
         args: &[&dyn Expression],
         body_key: &str,
     ) -> Option<Bson> {
+        let [collection, body] = args else {
+            return None;
+        };
         let mut lambda = RenderLambda::default();
-        if !args[1].accept_visitor(&mut lambda, self, context, &mut AnyQuery::default())
+        if !body.accept_visitor(&mut lambda, self, context, &mut AnyQuery::default())
             || !lambda.matched
         {
             return None;
         }
-        let input = self.render_expr(context, args[0])?;
+        let input = self.render_expr(context, *collection)?;
         let mut spec = doc! { "input": input, "as": lambda.param };
         spec.insert(body_key, lambda.body);
         Some(spec.into())
     }
 
     fn render_trim(&self, context: &mut Context, args: &[&dyn Expression]) -> Option<Bson> {
-        let mut spec = doc! { "input": self.render_expr(context, args[0])? };
-        if args.len() == 2 {
-            spec.insert("chars", self.render_expr(context, args[1])?);
+        let first = *args.first()?;
+        let mut spec = doc! { "input": self.render_expr(context, first)? };
+        if let Some(chars) = args.get(1) {
+            spec.insert("chars", self.render_expr(context, *chars)?);
         }
         Some(spec.into())
     }
@@ -634,7 +638,7 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
             return;
         };
         *target = Bson::String(format!("$$param_{}", context.counter));
-        context.counter += 1;
+        context.counter = context.counter.saturating_add(1);
     }
 
     fn write_unary_op(
@@ -762,9 +766,7 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
                 };
                 return;
             }
-            BinaryOpType::Indexing
-            | BinaryOpType::JsonAccess
-            | BinaryOpType::JsonAccessText => {
+            BinaryOpType::Indexing | BinaryOpType::JsonAccess | BinaryOpType::JsonAccessText => {
                 let Some(lhs) = self.render_expr(context, value.lhs) else {
                     log::error!(
                         "Failed to render lhs of {:?} in MongoDBSqlWriter::write_binary_op",
@@ -779,7 +781,9 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
                     );
                     return;
                 };
-                let rhs_is_const = value.rhs.accept_visitor(&mut IsConstant, self, context, out);
+                let rhs_is_const = value
+                    .rhs
+                    .accept_visitor(&mut IsConstant, self, context, out);
                 let Some(target) = out
                     .as_prepared::<MongoDBDriver>()
                     .and_then(MongoDBPrepared::current_bson)
@@ -955,10 +959,12 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
             s if s.eq_ignore_ascii_case("atan2") => ("$atan2", None),
             s if s.eq_ignore_ascii_case("avg") => ("$avg", None),
             s if s.eq_ignore_ascii_case("ceil") => ("$ceil", None),
-            s if s.eq_ignore_ascii_case("coalesce") && args.len() == 1 => {
-                return args[0].write_query(self, context, out);
+            s if s.eq_ignore_ascii_case("coalesce") => {
+                if let [arg] = args {
+                    return arg.write_query(self, context, out);
+                }
+                ("$ifNull", None)
             }
-            s if s.eq_ignore_ascii_case("coalesce") => ("$ifNull", None),
             s if s.eq_ignore_ascii_case("concat") => {
                 always_array = true;
                 ("$concat", None)
@@ -1011,10 +1017,14 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
             s if s.eq_ignore_ascii_case("min") => ("$min", None),
             s if s.eq_ignore_ascii_case("minute") && args.len() == 1 => ("$minute", None),
             s if s.eq_ignore_ascii_case("month") && args.len() == 1 => ("$month", None),
-            s if s.eq_ignore_ascii_case("nullif") && args.len() == 2 => {
+            s if s.eq_ignore_ascii_case("nullif") => {
+                let [lhs, rhs] = args else {
+                    log::error!("Failed to render arguments of NULLIF in MongoDBSqlWriter");
+                    return;
+                };
                 let (Some(lhs), Some(rhs)) = (
-                    self.render_expr(context, args[0]),
-                    self.render_expr(context, args[1]),
+                    self.render_expr(context, *lhs),
+                    self.render_expr(context, *rhs),
                 ) else {
                     log::error!("Failed to render arguments of NULLIF in MongoDBSqlWriter");
                     return;
@@ -1029,11 +1039,15 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
                 )
             }
             s if s.eq_ignore_ascii_case("pow") => ("$pow", None),
-            s if s.eq_ignore_ascii_case("replace") && args.len() == 3 => {
+            s if s.eq_ignore_ascii_case("replace") => {
+                let [input, find, replacement] = args else {
+                    log::error!("Failed to render arguments of REPLACE in MongoDBSqlWriter");
+                    return;
+                };
                 let (Some(input), Some(find), Some(replacement)) = (
-                    self.render_expr(context, args[0]),
-                    self.render_expr(context, args[1]),
-                    self.render_expr(context, args[2]),
+                    self.render_expr(context, *input),
+                    self.render_expr(context, *find),
+                    self.render_expr(context, *replacement),
                 ) else {
                     log::error!("Failed to render arguments of REPLACE in MongoDBSqlWriter");
                     return;
@@ -1093,8 +1107,8 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
             Some(arg) => arg,
             None => {
                 let mut query = Self::make_prepared();
-                if args.len() == 1 && !always_array {
-                    args[0].write_query(self, context, &mut query);
+                if let ([arg], false) = (args, always_array) {
+                    arg.write_query(self, context, &mut query);
                 } else {
                     self.write_list(
                         context,
@@ -1599,8 +1613,10 @@ impl SqlWriter for MongoDBSqlWriter {
                 }
             });
             let mut upserts = upserts.map(Payload::from).collect::<Vec<_>>();
-            if upserts.len() == 1 {
-                upserts.remove(0)
+            if upserts.len() == 1
+                && let Some(upsert) = upserts.pop()
+            {
+                upsert
             } else {
                 BatchPayload {
                     batch: upserts,
@@ -1608,10 +1624,12 @@ impl SqlWriter for MongoDBSqlWriter {
                 }
                 .into()
             }
-        } else if rows.len() == 1 {
+        } else if rows.len() == 1
+            && let Some(row) = rows.pop()
+        {
             InsertOnePayload {
                 table: table.clone(),
-                row: rows.remove(0),
+                row,
                 options: InsertOneOptions::builder()
                     .comment(Bson::String(format!("Tank: insert one row in {name}")))
                     .build(),

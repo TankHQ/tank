@@ -4,22 +4,22 @@ mod init;
 mod tests {
     use crate::init::init_clickhouse;
     use std::{pin::pin, sync::Mutex};
-    use tank_clickhouse::{ClickHouseConnection, ClickHouseDriver};
-    use tank_core::{
+    use tank::{
         AsValue, Connection, ConnectionPool, Driver, Entity, Executor, PoolConfig, QueryResult,
-        Row,
+        Row, expr,
         stream::{StreamExt, TryStreamExt},
     };
+    use tank_clickhouse::{ClickHouseConnection, ClickHouseDriver};
     use tank_tests::{init_logs, silent_logs};
 
     static MUTEX: Mutex<()> = Mutex::new(());
 
     #[tokio::test]
-    async fn prepared_null_and_reuse() {
+    async fn prepared_null_reuse() {
         init_logs();
         let _guard = MUTEX.lock().unwrap();
 
-        #[derive(tank::Entity, Debug, PartialEq, Clone)]
+        #[derive(Entity, Debug, PartialEq, Clone)]
         #[tank(schema = "testing", name = "prepared_nullable")]
         struct PreparedNullable {
             #[tank(primary_key)]
@@ -54,7 +54,7 @@ mod tests {
         // Binding NULL is a real NULL parameter: `value = NULL` matches no row.
         let mut query = PreparedNullable::prepare_find(
             &mut connection,
-            tank::expr!(PreparedNullable::value == ?),
+            expr!(PreparedNullable::value == ?),
             None,
         )
         .await
@@ -151,7 +151,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn statement_results_classify_reads_and_writes() {
+    async fn statement_results() {
         let _guard = MUTEX.lock().unwrap();
         let (url, container) = init_clickhouse().await;
         let _container = container.expect("Could not launch the ClickHouse container");

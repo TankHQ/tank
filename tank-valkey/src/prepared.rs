@@ -1,8 +1,9 @@
 use anyhow::anyhow;
 use redis::{Cmd, Pipeline};
 use std::{
+    any::Any,
     borrow::Cow,
-    fmt::{self, Debug, Display},
+    fmt::{self, Display},
 };
 use tank_core::{AsValue, ColumnDef, Error, Prepared, Result};
 
@@ -37,7 +38,7 @@ impl ValkeyPrepared {
 }
 
 impl Prepared for ValkeyPrepared {
-    fn as_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
         self
     }
 
@@ -57,7 +58,7 @@ impl Prepared for ValkeyPrepared {
         ))
     }
 
-    fn bind_index(&mut self, _value: impl tank_core::AsValue, _index: u64) -> Result<&mut Self>
+    fn bind_index(&mut self, _value: impl AsValue, _index: u64) -> Result<&mut Self>
     where
         Self: Sized,
     {

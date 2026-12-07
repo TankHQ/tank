@@ -4,7 +4,11 @@ use crate::{
 };
 use proc_macro2::TokenStream;
 use quote::{ToTokens, TokenStreamExt, quote};
-use std::{borrow::Cow, collections::BTreeMap, hash::Hash};
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    hash::{Hash, Hasher},
+};
 
 /// Trait exposing column definition and reference.
 pub trait ColumnTrait {
@@ -186,36 +190,11 @@ impl ColumnDef {
     }
 }
 
-/// The column name.
-impl AsRef<str> for ColumnRef {
-    fn as_ref(&self) -> &str {
-        &self.name
-    }
-}
-
-/// The column name.
-impl AsRef<str> for ColumnDef {
-    fn as_ref(&self) -> &str {
-        self.name()
-    }
-}
-
-impl<'a> From<&'a ColumnDef> for &'a ColumnRef {
-    fn from(value: &'a ColumnDef) -> Self {
-        &value.column_ref
-    }
-}
-
-impl OpPrecedence for ColumnRef {
-    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
-        1_000_000
-    }
-}
-
 impl Expression for ColumnRef {
     fn write_query(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
         writer.write_column_ref(context, out, self);
     }
+
     fn accept_visitor(
         &self,
         matcher: &mut dyn ExpressionVisitor,
@@ -227,9 +206,16 @@ impl Expression for ColumnRef {
     }
 }
 
-impl OpPrecedence for ColumnDef {
+impl OpPrecedence for ColumnRef {
     fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
         1_000_000
+    }
+}
+
+/// The column name.
+impl AsRef<str> for ColumnRef {
+    fn as_ref(&self) -> &str {
+        &self.name
     }
 }
 
@@ -249,6 +235,12 @@ impl Expression for ColumnDef {
     }
 }
 
+impl OpPrecedence for ColumnDef {
+    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
+        1_000_000
+    }
+}
+
 impl PartialEq for ColumnDef {
     fn eq(&self, other: &Self) -> bool {
         self.column_ref == other.column_ref
@@ -258,7 +250,20 @@ impl PartialEq for ColumnDef {
 impl Eq for ColumnDef {}
 
 impl Hash for ColumnDef {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+    fn hash<H: Hasher>(&self, state: &mut H) {
         self.column_ref.hash(state)
+    }
+}
+
+/// The column name.
+impl AsRef<str> for ColumnDef {
+    fn as_ref(&self) -> &str {
+        self.name()
+    }
+}
+
+impl<'a> From<&'a ColumnDef> for &'a ColumnRef {
+    fn from(value: &'a ColumnDef) -> Self {
+        &value.column_ref
     }
 }

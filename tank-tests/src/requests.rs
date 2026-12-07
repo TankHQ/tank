@@ -128,7 +128,7 @@ impl Request {
 }
 
 pub async fn requests(executor: &mut impl Executor) -> Result<()> {
-    let _lock = MUTEX.lock();
+    let _lock = MUTEX.lock().await;
 
     // Setup
     silent_logs! {
@@ -273,7 +273,7 @@ pub async fn requests(executor: &mut impl Executor) -> Result<()> {
         d1.save(executor).await?;
 
         violated_limits.bind(d2.target.clone())?;
-        assert_eq!(executor.fetch(&mut violated_limits).count().await, 1); // Violates [4] // Problem here
+        assert_eq!(executor.fetch(&mut violated_limits).count().await, 1); // Violates [4]
 
         d1.end();
         d1.save(executor).await?;
