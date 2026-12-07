@@ -12,7 +12,7 @@ Keep this file updated. Add invariants and constraints that were expensive to ob
 
 ## Validation & Docs
 
-- Toolchain: `rustup run nightly-2026-10-12`.
+- Toolchain: stable Rust 1.95+.
 - Always run `./test.sh` after changes. It runs `cargo check`, then `cargo test -p <crate> --all-targets` independently per workspace member, preserving each driver's `tank-tests` feature combination. Partial runs or `cargo test --workspace` do not replace `./test.sh`.
 - Whenever a feature flag is added to `tank-tests/Cargo.toml`, document it in `tank-tests/README.md`.
 - Prefer named-region source includes (`<<< @/../tank-tests/src/...#region`) for tested documentation snippets. Keep remaining copies synchronized with `tank-tests/src/` and duplicated README content aligned with `docs/01-introduction.md` and `docs/02-getting-started.md`.
