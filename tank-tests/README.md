@@ -67,7 +67,7 @@ tank-tests = { version = "1", features = ["disable-arrays", "disable-lists", "di
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-    use tank_core::{ConnectionPool, Driver, PoolConfig};
+    use tank::{ConnectionPool, Driver, PoolConfig};
     use tank_mydb::MyDBDriver;
     use tank_tests::{execute_tests, init_logs};
     static MUTEX: Mutex<()> = Mutex::new(());
