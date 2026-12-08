@@ -30,6 +30,9 @@ pub use update::*;
 pub struct Sql();
 
 impl Sql {
+    /// Create a SELECT query builder. Finalize it by calling either: `.build(&driver)`, `.write_into(&driver.sql_writer(), &mut out)` or `.boxed()`.
+    ///
+    /// Eg: `Sql().select(cols!(User::city, COUNT(*) as population), ...)`.
     pub fn select<Select: ExpressionCollection>(
         self,
         select: Select,
@@ -49,6 +52,9 @@ impl Sql {
         }
     }
 
+    /// Create a INSERT INTO query builder. Finalize it by calling either: `.build(&driver)`, `.write_into(&driver.sql_writer(), &mut out)` or `.boxed()`.
+    ///
+    /// Eg: `Sql().insert_into("table")`, `Sql().insert_into(("schema", "table"))` or `Sql().insert_into(Entity::table())`.
     pub fn insert_into(self, table: impl Into<TableRef>) -> InsertIntoQueryBuilder<NA, NA> {
         InsertIntoQueryBuilder {
             table: table.into(),
@@ -59,6 +65,11 @@ impl Sql {
         }
     }
 
+    /// Create a UPDATE query builder. Finalize it by calling either: `.build(&driver)`, `.write_into(&driver.sql_writer(), &mut out)` or `.boxed()`.
+    ///
+    /// Eg: `Sql().update(MyEntity::table())`, `Sql().update(("schema", "table"))`,
+    ///
+    /// `Sql().update(join!(Book JOIN Author ON Book::author == Author::id))`.
     pub fn update<From: Dataset>(self, from: From) -> UpdateQueryBuilder<From> {
         UpdateQueryBuilder {
             from,

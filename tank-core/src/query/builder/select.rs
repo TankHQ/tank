@@ -6,7 +6,7 @@ use std::{iter, marker::PhantomData};
 
 /// SELECT [DISTINCT] columns [FROM dataset] [WHERE condition] [GROUP BY columns] [HAVING condition] [ORDER BY columns] [LIMIT n] [OFFSET n]
 ///
-/// Use `Sql().select(columns).from(dataset)` to start.
+/// Create `Sql().select(cols!(User::city, COUNT(*) as population), ...)`.
 pub trait SelectQuery<From>
 where
     From: Dataset,
