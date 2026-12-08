@@ -738,9 +738,9 @@ mod tests {
     #[test]
     fn op_precedence() {
         assert!(().precedence(&WRITER) > 1000);
-        assert_eq!(true.precedence(&WRITER), 0);
-        assert_eq!("hello".precedence(&WRITER), 0);
-        assert_eq!(Value::Int32(Some(1)).precedence(&WRITER), 0);
+        assert!(true.precedence(&WRITER) > 1000);
+        assert!("hello".precedence(&WRITER) > 1000);
+        assert!(Value::Int32(Some(1)).precedence(&WRITER) > 1000);
         assert!((&Operand::Asterisk).precedence(&WRITER) > 1000);
         assert!(
             BinaryOpType::Multiplication.precedence(&WRITER)
@@ -762,6 +762,16 @@ mod tests {
             Operand::Lambda(&["x"], &Operand::LitInt(1)).precedence(&WRITER)
                 < BinaryOpType::Or.precedence(&WRITER)
         );
+
+        let mut out = AnyQuery::default();
+        let mut ctx = Context::new(Fragment::SqlSelectWhere, false);
+        (BinaryOp {
+            op: BinaryOpType::Equal,
+            lhs: ColumnRef::new("name"),
+            rhs: "batch_size_fail_threshold_in_kb",
+        })
+        .write_query(&WRITER, &mut ctx, &mut out);
+        assert_eq!(out.as_str(), "\"name\" = 'batch_size_fail_threshold_in_kb'");
     }
 
     #[test]
@@ -842,7 +852,7 @@ mod tests {
         let mut ctx = Context::new(Fragment::SqlSelect, false);
         dvt.write_query(&WRITER, &mut ctx, &mut out);
         assert_eq!(out.as_str(), "");
-        assert_eq!(dvt.precedence(&WRITER), 0);
+        assert_eq!(dvt.precedence(&WRITER), ().precedence(&WRITER));
 
         // From Value
         let dvt: DefaultValueType = Value::Int64(Some(10)).into();
@@ -850,7 +860,10 @@ mod tests {
         let mut out = AnyQuery::default();
         dvt.write_query(&WRITER, &mut ctx, &mut out);
         assert_eq!(out.as_str(), "10");
-        assert_eq!(dvt.precedence(&WRITER), 0);
+        assert_eq!(
+            dvt.precedence(&WRITER),
+            Value::Int64(Some(10)).precedence(&WRITER)
+        );
 
         // From bool
         let dvt: DefaultValueType = true.into();
@@ -886,7 +899,19 @@ mod tests {
             arg: true,
         })
         .write_query(&WRITER, &mut ctx, &mut out);
-        assert_eq!(out.as_str(), "NOT (true)");
+        assert_eq!(out.as_str(), "NOT true");
+
+        let mut out = AnyQuery::default();
+        (UnaryOp {
+            op: UnaryOpType::Not,
+            arg: BinaryOp {
+                op: BinaryOpType::Or,
+                lhs: true,
+                rhs: false,
+            },
+        })
+        .write_query(&WRITER, &mut ctx, &mut out);
+        assert_eq!(out.as_str(), "NOT (true OR false)");
     }
 
     #[test]
@@ -1071,17 +1096,31 @@ mod tests {
 
     #[test]
     fn wrapper_expression_precedence() {
-        assert_eq!(String::from("x").precedence(&WRITER), 0);
+        assert_eq!(String::from("x").precedence(&WRITER), 1_000_000);
         let cow: Cow<'static, str> = Cow::Borrowed("x");
-        assert_eq!(cow.precedence(&WRITER), 0);
+        assert_eq!(cow.precedence(&WRITER), 1_000_000);
         let blob: Box<[u8]> = vec![1].into();
-        assert_eq!(blob.precedence(&WRITER), 0);
-        assert_eq!(serde_json::json!({"a": 1}).precedence(&WRITER), 0);
+        assert_eq!(blob.precedence(&WRITER), 1_000_000);
+        assert_eq!(serde_json::json!({"a": 1}).precedence(&WRITER), 1_000_000);
         let fd: FixedDecimal<10, 2> = Decimal::new(1, 0).into();
-        assert_eq!(fd.precedence(&WRITER), 0);
-        assert_eq!(Arc::new(1_i32).precedence(&WRITER), 0);
-        assert_eq!(Box::new(1_i32).precedence(&WRITER), 0);
-        assert_eq!(Some(1_i32).precedence(&WRITER), 0);
+        assert_eq!(fd.precedence(&WRITER), 1_000_000);
+        assert_eq!(Arc::new(1_i32).precedence(&WRITER), 1_000_000);
+        assert_eq!(Box::new(1_i32).precedence(&WRITER), 1_000_000);
+        let sum = BinaryOp {
+            op: BinaryOpType::Addition,
+            lhs: 1_i32,
+            rhs: 2_i32,
+        };
+        assert_eq!(
+            Box::new(&sum).precedence(&WRITER),
+            BinaryOpType::Addition.precedence(&WRITER)
+        );
+        assert_eq!(
+            Arc::new(&sum).precedence(&WRITER),
+            BinaryOpType::Addition.precedence(&WRITER)
+        );
+        assert_eq!(Some(1_i32).precedence(&WRITER), 1_000_000);
+        assert_eq!(Option::<i32>::None.precedence(&WRITER), 1_000_000);
         let op = Operand::LitInt(1);
         assert_eq!((&&op).precedence(&WRITER), op.precedence(&WRITER));
         let dyn_ref: &dyn Expression = &op;
@@ -1224,7 +1263,7 @@ mod tests {
         let mut ctx = Context::new(Fragment::SqlSelect, false);
         utc.write_query(&WRITER, &mut ctx, &mut out);
         assert!(out.as_str().contains("2025-06-15"));
-        assert_eq!(utc.precedence(&WRITER), 0);
+        assert_eq!(utc.precedence(&WRITER), 1_000_000);
     }
 
     #[test]

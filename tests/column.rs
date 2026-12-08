@@ -92,7 +92,7 @@ mod tests {
         let writer = GenericSqlWriter::new();
         let default_value = DefaultValueType::None;
         assert!(!default_value.is_set());
-        assert_eq!(default_value.precedence(&writer), 0);
+        assert!(default_value.precedence(&writer) > 1000);
         assert_eq!(format!("{default_value:?}"), "None");
 
         let value = DefaultValueType::Value(Value::Int64(Some(7)));
@@ -105,7 +105,7 @@ mod tests {
         let expression = DefaultValueType::Expression(Arc::new(Value::Boolean(Some(true))));
         assert!(expression.is_set());
         assert_eq!(format!("{expression:?}"), "Expression(\"..\")");
-        assert_eq!(expression.precedence(&writer), 0);
+        assert!(expression.precedence(&writer) > 1000);
         let mut out = AnyQuery::default();
         expression.write_query(&writer, &mut Context::empty(), &mut out);
         assert_eq!(out.as_str(), "true");

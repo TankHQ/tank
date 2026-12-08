@@ -90,6 +90,8 @@ pub async fn init_scylladb(ssl: bool) -> (String, Option<ContainerAsync<ScyllaDB
             "127.0.0.1",
             "--native-shard-aware-transport-port",
             "0",
+            "--critical-disk-utilization-level",
+            "1.0",
         ]);
     if ssl {
         generate_ssl_files(&path).expect("Could not create the certificate files for SSL session");

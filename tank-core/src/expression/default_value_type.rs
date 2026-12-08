@@ -47,8 +47,8 @@ impl Expression for DefaultValueType {
 impl OpPrecedence for DefaultValueType {
     fn precedence(&self, writer: &dyn SqlWriter) -> i32 {
         match self {
-            DefaultValueType::None => 0,
-            DefaultValueType::Value(..) => 0,
+            DefaultValueType::None => ().precedence(writer),
+            DefaultValueType::Value(v) => v.precedence(writer),
             DefaultValueType::Expression(v) => v.as_ref().precedence(writer),
         }
     }

@@ -291,7 +291,7 @@ impl<T: Expression> Expression for Arc<T> {
 macro_rules! impl_expression {
     ($($T:ty),* $(,)?) => {$(
         impl OpPrecedence for $T {
-            fn precedence(&self, _: &dyn SqlWriter) -> i32 { 0 }
+            fn precedence(&self, _: &dyn SqlWriter) -> i32 { 1_000_000 }
         }
         impl Expression for $T {
             fn write_query(
