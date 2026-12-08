@@ -6,7 +6,7 @@ use proc_macro2::TokenStream;
 use quote::{ToTokens, TokenStreamExt, quote};
 use std::mem;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct BinaryOp<L: Expression, R: Expression> {
     pub op: BinaryOpType,
     pub lhs: L,

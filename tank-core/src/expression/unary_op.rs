@@ -3,7 +3,7 @@ use crate::{
     writer::{Context, SqlWriter},
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct UnaryOp<V: Expression> {
     pub op: UnaryOpType,
     pub arg: V,

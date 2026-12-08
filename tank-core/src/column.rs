@@ -151,6 +151,11 @@ impl ColumnDef {
         self.primary_key = PrimaryKeyType::PrimaryKey;
         self
     }
+    /// Marks the column as a clustering key for ScyllaDB/Cassandra.
+    pub const fn clustering_key(mut self) -> Self {
+        self.clustering_key = true;
+        self
+    }
     /// Marks the column as unique.
     pub const fn unique(mut self) -> Self {
         self.unique = true;
@@ -161,9 +166,14 @@ impl ColumnDef {
         self.default = default.into();
         self
     }
+    /// Sets a SQL expression as the column default.
+    pub fn default_expr(mut self, default: impl Expression + Send + Sync + 'static) -> Self {
+        self.default = DefaultValueType::from_expr(default);
+        self
+    }
     /// Sets the foreign key target.
-    pub fn references(mut self, references: ColumnRef) -> Self {
-        self.references = Some(references);
+    pub fn references(mut self, references: impl Into<ColumnRef>) -> Self {
+        self.references = Some(references.into());
         self
     }
     /// Sets the action performed when the referenced row is deleted.
@@ -174,6 +184,16 @@ impl ColumnDef {
     /// Sets the action performed when the referenced row is updated.
     pub const fn on_update(mut self, action: Action) -> Self {
         self.on_update = Some(action);
+        self
+    }
+    /// Overrides the SQL column type for a specific driver (e.g. `"postgres"`, `"mysql"`, ...).
+    pub fn type_override(mut self, driver: &'static str, sql_type: &'static str) -> Self {
+        self.type_override.insert(driver, sql_type);
+        self
+    }
+    /// Sets the column comment.
+    pub const fn comment(mut self, comment: &'static str) -> Self {
+        self.comment = comment;
         self
     }
     /// Column name.
@@ -265,5 +285,90 @@ impl AsRef<str> for ColumnDef {
 impl<'a> From<&'a ColumnDef> for &'a ColumnRef {
     fn from(value: &'a ColumnDef) -> Self {
         &value.column_ref
+    }
+}
+
+impl From<&ColumnDef> for ColumnRef {
+    fn from(value: &ColumnDef) -> Self {
+        value.column_ref.clone()
+    }
+}
+
+/// `(table, column)` pair.
+impl<T, C> From<(T, C)> for ColumnRef
+where
+    T: Into<Cow<'static, str>>,
+    C: Into<Cow<'static, str>>,
+{
+    fn from((table, name): (T, C)) -> Self {
+        Self {
+            name: name.into(),
+            table: table.into(),
+            schema: Cow::Borrowed(""),
+        }
+    }
+}
+
+/// `(schema, table, column)` triple`.
+impl<S, T, C> From<(S, T, C)> for ColumnRef
+where
+    S: Into<Cow<'static, str>>,
+    T: Into<Cow<'static, str>>,
+    C: Into<Cow<'static, str>>,
+{
+    fn from((schema, table, name): (S, T, C)) -> Self {
+        Self {
+            name: name.into(),
+            table: table.into(),
+            schema: schema.into(),
+        }
+    }
+}
+
+impl From<&'static str> for ColumnDef {
+    fn from(name: &'static str) -> Self {
+        Self::new(name)
+    }
+}
+
+impl From<String> for ColumnDef {
+    fn from(name: String) -> Self {
+        Self::new(name)
+    }
+}
+
+impl From<&String> for ColumnDef {
+    fn from(name: &String) -> Self {
+        Self::new(name.clone())
+    }
+}
+
+impl From<Cow<'static, str>> for ColumnDef {
+    fn from(name: Cow<'static, str>) -> Self {
+        Self::new(name)
+    }
+}
+
+impl From<ColumnRef> for ColumnDef {
+    fn from(column_ref: ColumnRef) -> Self {
+        Self {
+            column_ref,
+            ..Default::default()
+        }
+    }
+}
+
+impl From<&ColumnRef> for ColumnDef {
+    fn from(column_ref: &ColumnRef) -> Self {
+        Self {
+            column_ref: column_ref.clone(),
+            ..Default::default()
+        }
+    }
+}
+
+impl From<&ColumnDef> for ColumnDef {
+    fn from(column: &ColumnDef) -> Self {
+        column.clone()
     }
 }

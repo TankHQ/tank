@@ -1,7 +1,11 @@
 use crate::{
-    AnyQuery, ColumnDef, Context, Dataset, Expression, InsertIntoQuery, SelectQuery, SqlCoreWriter,
-    SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, UpdateQuery,
-    query::builder::view::{InsertView, SelectView, UpdateView},
+    AnyQuery, ColumnDef, Context, CreateSchemaQuery, CreateTableQuery, Dataset, DeleteQuery,
+    DropSchemaQuery, DropTableQuery, InsertIntoQuery, SelectQuery, SqlCoreWriter,
+    SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, UpdateQuery,
+    query::builder::view::{
+        CreateSchemaView, CreateTableView, DeleteView, DropSchemaView, DropTableView, InsertView,
+        SelectView, UpdateView,
+    },
 };
 
 /// Writer of a [`BoxQueryBuilder`](crate::BoxQueryBuilder).
@@ -29,24 +33,28 @@ impl SqlWriter for AnyWriter {
         self.writer.write_transaction_rollback(out);
     }
 
-    fn write_create_schema(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool) {
-        self.writer.write_create_schema(out, table, if_not_exists);
+    fn write_create_schema(&self, out: &mut AnyQuery, query: impl CreateSchemaQuery) {
+        self.writer
+            .write_create_schema(out, CreateSchemaView::new(&query));
     }
 
-    fn write_drop_schema(&self, out: &mut AnyQuery, table: &TableRef, if_exists: bool) {
-        self.writer.write_drop_schema(out, table, if_exists);
+    fn write_drop_schema(&self, out: &mut AnyQuery, query: impl DropSchemaQuery) {
+        self.writer
+            .write_drop_schema(out, DropSchemaView::new(&query));
     }
 
-    fn write_create_table(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool) {
-        self.writer.write_create_table(out, table, if_not_exists);
+    fn write_create_table(&self, out: &mut AnyQuery, query: impl CreateTableQuery) {
+        self.writer
+            .write_create_table(out, CreateTableView::new(&query));
     }
 
     fn write_column_comment(&self, context: &mut Context, out: &mut AnyQuery, column: &ColumnDef) {
         self.writer.write_column_comment(context, out, column);
     }
 
-    fn write_drop_table(&self, out: &mut AnyQuery, table: &TableRef, if_exists: bool) {
-        self.writer.write_drop_table(out, table, if_exists);
+    fn write_drop_table(&self, out: &mut AnyQuery, query: impl DropTableQuery) {
+        self.writer
+            .write_drop_table(out, DropTableView::new(&query));
     }
 
     fn write_select<'a, Data>(&self, out: &mut AnyQuery, query: impl SelectQuery<Data>)
@@ -67,8 +75,11 @@ impl SqlWriter for AnyWriter {
         UpdateView::with(&query, |query| self.writer.write_update(out, query));
     }
 
-    fn write_delete(&self, out: &mut AnyQuery, from: &dyn Dataset, condition: impl Expression) {
-        self.writer.write_delete(out, from, &condition);
+    fn write_delete<Data>(&self, out: &mut AnyQuery, query: impl DeleteQuery<Data>)
+    where
+        Data: Dataset,
+    {
+        DeleteView::with(&query, |query| self.writer.write_delete(out, query));
     }
 }
 
@@ -89,15 +100,15 @@ pub(crate) trait DynWriter: Send {
     fn write_transaction_begin(&self, out: &mut AnyQuery);
     fn write_transaction_commit(&self, out: &mut AnyQuery);
     fn write_transaction_rollback(&self, out: &mut AnyQuery);
-    fn write_create_schema(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool);
-    fn write_drop_schema(&self, out: &mut AnyQuery, table: &TableRef, if_exists: bool);
-    fn write_create_table(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool);
+    fn write_create_schema(&self, out: &mut AnyQuery, query: CreateSchemaView<'_>);
+    fn write_drop_schema(&self, out: &mut AnyQuery, query: DropSchemaView<'_>);
+    fn write_create_table(&self, out: &mut AnyQuery, query: CreateTableView<'_>);
     fn write_column_comment(&self, context: &mut Context, out: &mut AnyQuery, column: &ColumnDef);
-    fn write_drop_table(&self, out: &mut AnyQuery, table: &TableRef, if_exists: bool);
+    fn write_drop_table(&self, out: &mut AnyQuery, query: DropTableView<'_>);
     fn write_select(&self, out: &mut AnyQuery, query: SelectView<'_>);
     fn write_insert(&self, out: &mut AnyQuery, query: InsertView<'_>);
     fn write_update(&self, out: &mut AnyQuery, query: UpdateView<'_>);
-    fn write_delete(&self, out: &mut AnyQuery, from: &dyn Dataset, condition: &dyn Expression);
+    fn write_delete(&self, out: &mut AnyQuery, query: DeleteView<'_>);
 }
 
 impl<W: SqlWriter> DynWriter for W {
@@ -113,24 +124,24 @@ impl<W: SqlWriter> DynWriter for W {
         SqlWriter::write_transaction_rollback(self, out);
     }
 
-    fn write_create_schema(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool) {
-        SqlWriter::write_create_schema(self, out, table, if_not_exists);
+    fn write_create_schema(&self, out: &mut AnyQuery, query: CreateSchemaView<'_>) {
+        SqlWriter::write_create_schema(self, out, query);
     }
 
-    fn write_drop_schema(&self, out: &mut AnyQuery, table: &TableRef, if_exists: bool) {
-        SqlWriter::write_drop_schema(self, out, table, if_exists);
+    fn write_drop_schema(&self, out: &mut AnyQuery, query: DropSchemaView<'_>) {
+        SqlWriter::write_drop_schema(self, out, query);
     }
 
-    fn write_create_table(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool) {
-        SqlWriter::write_create_table(self, out, table, if_not_exists);
+    fn write_create_table(&self, out: &mut AnyQuery, query: CreateTableView<'_>) {
+        SqlWriter::write_create_table(self, out, query);
     }
 
     fn write_column_comment(&self, context: &mut Context, out: &mut AnyQuery, column: &ColumnDef) {
         SqlWriter::write_column_comment(self, context, out, column);
     }
 
-    fn write_drop_table(&self, out: &mut AnyQuery, table: &TableRef, if_exists: bool) {
-        SqlWriter::write_drop_table(self, out, table, if_exists);
+    fn write_drop_table(&self, out: &mut AnyQuery, query: DropTableView<'_>) {
+        SqlWriter::write_drop_table(self, out, query);
     }
 
     fn write_select(&self, out: &mut AnyQuery, query: SelectView<'_>) {
@@ -145,7 +156,7 @@ impl<W: SqlWriter> DynWriter for W {
         SqlWriter::write_update(self, out, query);
     }
 
-    fn write_delete(&self, out: &mut AnyQuery, from: &dyn Dataset, condition: &dyn Expression) {
-        SqlWriter::write_delete(self, out, from, condition);
+    fn write_delete(&self, out: &mut AnyQuery, query: DeleteView<'_>) {
+        SqlWriter::write_delete(self, out, query);
     }
 }

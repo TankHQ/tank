@@ -258,7 +258,7 @@ impl<T: AsValue + Expression> Expression for Option<T> {
     }
 }
 
-impl<T: Expression> Expression for Box<T> {
+impl<T: Expression + ?Sized> Expression for Box<T> {
     fn write_query(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
         (**self).write_query(writer, context, out);
     }
@@ -273,7 +273,7 @@ impl<T: Expression> Expression for Box<T> {
     }
 }
 
-impl<T: Expression> Expression for Arc<T> {
+impl<T: Expression + ?Sized> Expression for Arc<T> {
     fn write_query(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
         (**self).write_query(writer, context, out);
     }

@@ -51,7 +51,7 @@ On connect, Tank applies `allow_experimental_lightweight_delete=1`, `join_use_nu
 ## Limitations
 - Transactions and multi-statement execution are unsupported. `begin()` returns an error.
 - `append()` uses SQL `INSERT`, not a specialized ingestion API. Affected-row counts are unknown (`None`), and generated IDs are not returned.
-- Preparation is emulated, not a server-side prepared statement or wire-level parameter binding. See [raw SQL and parameters](https://tankhq.github.io/tank/09-raw-sql.html#prepared-statements).
+- Preparation is emulated, not a server-side prepared statement or wire-level parameter binding. See [raw SQL and parameters](https://tankhq.github.io/tank/10-raw-sql.html#prepared-statements).
 - Generated tables use `ReplacingMergeTree()`. `save()` emits an `INSERT`, not an atomic UPSERT. Deduplication is an engine/read behavior, not enforced uniqueness. Entity primary keys select the `ORDER BY` key. Without a primary key, eligible non-nullable scalar columns form the sorting key, or `tuple()` if there are none.
 - Generated DDL omits unique and foreign-key constraints, defaults, and comments. A Tank schema is a ClickHouse database. Column type overrides use the `clickhouse` key.
 

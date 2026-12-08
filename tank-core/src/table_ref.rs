@@ -122,18 +122,26 @@ macro_rules! impl_from_for_table_ref {
 impl_from_for_table_ref!(&'static str, String, Cow<'static, str>);
 
 /// `(schema, name)` pair, as in `("analytics", "events")`.
-impl From<(&'static str, &'static str)> for TableRef {
-    fn from((schema, name): (&'static str, &'static str)) -> Self {
+impl<S, N> From<(S, N)> for TableRef
+where
+    S: Into<Cow<'static, str>>,
+    N: Into<Cow<'static, str>>,
+{
+    fn from((schema, name): (S, N)) -> Self {
         TableRef {
-            schema: Cow::Borrowed(schema),
-            ..TableRef::new(Cow::Borrowed(name))
+            schema: schema.into(),
+            ..TableRef::new(name.into())
         }
     }
 }
 
-impl From<&(&'static str, &'static str)> for TableRef {
-    fn from(value: &(&'static str, &'static str)) -> Self {
-        (*value).into()
+impl<S, N> From<&(S, N)> for TableRef
+where
+    S: Clone + Into<Cow<'static, str>>,
+    N: Clone + Into<Cow<'static, str>>,
+{
+    fn from(value: &(S, N)) -> Self {
+        value.clone().into()
     }
 }
 

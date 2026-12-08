@@ -3,7 +3,8 @@ use anyhow::anyhow;
 use redis::Cmd;
 use std::{borrow::Cow, fmt::Write, hint, mem};
 use tank_core::{
-    AnyQuery, AsValue, Case, ColumnDef, Context, Dataset, Expression, Fragment, InsertIntoQuery,
+    AnyQuery, AsValue, Case, ColumnDef, Context, CreateSchemaQuery, CreateTableQuery, Dataset,
+    DeleteQuery, DropSchemaQuery, DropTableQuery, Expression, Fragment, InsertIntoQuery,
     IsAsterisk, LiteralValue, Result, SelectQuery, SqlCoreWriter, SqlExpressionWriter,
     SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value, future::Either,
 };
@@ -138,21 +139,21 @@ impl SqlExpressionWriter for ValkeySqlWriter {
 impl SqlFragmentWriter for ValkeySqlWriter {}
 
 impl SqlWriter for ValkeySqlWriter {
-    fn write_create_schema(&self, out: &mut AnyQuery, _table: &TableRef, _if_not_exists: bool)
+    fn write_create_schema(&self, out: &mut AnyQuery, _query: impl CreateSchemaQuery)
     where
         Self: Sized,
     {
         Self::prepare_query(out);
     }
 
-    fn write_drop_schema(&self, out: &mut AnyQuery, _table: &TableRef, _if_exists: bool)
+    fn write_drop_schema(&self, out: &mut AnyQuery, _query: impl DropSchemaQuery)
     where
         Self: Sized,
     {
         Self::prepare_query(out);
     }
 
-    fn write_create_table(&self, out: &mut AnyQuery, _table: &TableRef, _if_not_exists: bool)
+    fn write_create_table(&self, out: &mut AnyQuery, _query: impl CreateTableQuery)
     where
         Self: Sized,
     {
@@ -167,7 +168,7 @@ impl SqlWriter for ValkeySqlWriter {
     ) {
     }
 
-    fn write_drop_table(&self, out: &mut AnyQuery, _table: &TableRef, _if_exists: bool)
+    fn write_drop_table(&self, out: &mut AnyQuery, _query: impl DropTableQuery)
     where
         Self: Sized,
     {
@@ -434,13 +435,22 @@ impl SqlWriter for ValkeySqlWriter {
         }
     }
 
-    fn write_delete(&self, out: &mut AnyQuery, from: &dyn Dataset, condition: impl Expression)
+    fn write_delete<Data>(&self, out: &mut AnyQuery, query: impl DeleteQuery<Data>)
     where
         Self: Sized,
+        Data: Dataset,
     {
-        let table = from.table_ref();
+        let table = query.get_from().table_ref();
         let mut context = Self::make_context(Fragment::SqlDeleteFrom);
         let Some(prepared) = Self::prepare_query(out) else {
+            return;
+        };
+        let Some(condition) = query.get_where() else {
+            let error = anyhow!(
+                "Valkey/Redis can only delete using the primary key conditions, found no WHERE clause"
+            );
+            log::error!("{error:#}");
+            prepared.error = Some(error);
             return;
         };
         let mut is_pk_condition = IsPKCondition::new(

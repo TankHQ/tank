@@ -1,4 +1,4 @@
-use std::{iter, sync::LazyLock};
+use std::sync::LazyLock;
 use tank::{BoxQueryBuilder, Entity, Sql, expr};
 
 #[derive(Entity, Debug, Clone, PartialEq)]
@@ -38,7 +38,7 @@ pub fn crew_queries() -> [BoxQueryBuilder; 7] {
         Sql()
             .update(Crew::table())
             // Stored builders must own their expressions, `cols!` borrows temporaries
-            .set(iter::once_with(|| expr!(Crew::rank == 10)))
+            .set([expr!(Crew::rank == 10)])
             .where_expr(expr!(Crew::id == 2))
             .boxed(),
         Sql().insert_into(Crew::table()).values(&CREW[3..]).boxed(),

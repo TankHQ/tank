@@ -111,11 +111,17 @@ pub async fn arrays1(executor: &mut impl Executor) -> Result<()> {
         let driver = executor.driver();
         let writer = driver.sql_writer();
         silent_logs! {
-            writer.write_drop_table(&mut query, Arrays1::table(), true);
-            writer.write_drop_table(&mut query, Arrays2::table(), true);
+            writer.write_drop_table(&mut query, Sql().drop_table(Arrays1::table()).if_exists());
+            writer.write_drop_table(&mut query, Sql().drop_table(Arrays2::table()).if_exists());
         }
-        writer.write_create_table(&mut query, Arrays1::table(), true);
-        writer.write_create_table(&mut query, Arrays2::table(), true);
+        writer.write_create_table(
+            &mut query,
+            Sql().create_table(Arrays1::table()).if_not_exists(),
+        );
+        writer.write_create_table(
+            &mut query,
+            Sql().create_table(Arrays2::table()).if_not_exists(),
+        );
         let value = Arrays1 {
             #[cfg(not(feature = "disable-intervals"))]
             aa: [

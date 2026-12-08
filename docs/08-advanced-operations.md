@@ -53,7 +53,7 @@ Objective: strongest certified transmissions excluding routine radio checks.
 
 <<< @/../tank-tests/src/operations.rs#operations-select-order
 
-The select builder also supports `distinct()`, `group_by(expressions)`, `having(expression)` and `offset(n)`. An offset works with or without a limit: drivers whose syntax requires one add their own unbounded placeholder (SQLite, MySQL), and drivers that cannot express the clause ignore it.
+The select builder also supports `distinct()`, `group_by(expressions)`, `having(expression)` and `offset(n)`. An offset works with or without a limit: drivers whose syntax requires one add their own unbounded placeholder (SQLite, MySQL), and drivers that cannot express the clause ignore it. See [Field Manual Section 9 - Fire Control](09-query-builder.md) for the complete query builder reference.
 
 ## Expr
 [`expr!()`](https://docs.rs/tank/latest/tank/macro.expr.html) parses a Rust-like expression into a typed AST that drivers translate into backend-specific queries. Use it for query conditions and, through [`cols!`](#cols), for projections.
@@ -150,47 +150,8 @@ Drivers translate JSON access to their native syntax (`->` / `->>` on PostgreSQL
 > [!WARNING]
 > **JSON access** (`->` and `->>`) is not supported by ScyllaDB / Cassandra or Valkey / Redis.
 
-## Update Queries
-`Sql().update(dataset)` builds an `UPDATE`. Each item of `set` is an assignment, written with `==` and rendered as `=`:
-```rust
-use tank::{Entity, Sql, cols, expr};
-
-let affected = executor
-    .execute(
-        Sql()
-            .update(RadioLog::table())
-            .set(cols!(RadioLog::signal_strength == -40))
-            .where_expr(expr!(RadioLog::unit_callsign == "Alpha-1"))
-            .build(&executor.driver()),
-    )
-    .await?;
-```
-The value can be a literal, a parameter or an expression where the engine supports it (CQL accepts column arithmetic only for counters). Without `where_expr`, every row is updated, which engines that require a key in the condition (CQL) reject. Targets render unqualified, as SQL requires. MongoDB and Valkey have no plain `UPDATE`. Use `save()` (or `insert_into(...).update()`) there.
-
-`Sql().insert_into(table).select(columns)` copies rows with `INSERT ... SELECT` and continues like any select, so `where_expr`, `group_by`, `having`, `order_by`, `limit`, `offset` and `distinct` all apply. The selected columns match the table columns by position:
-```rust
-executor
-    .execute(
-        Sql()
-            .insert_into(RadioLog::table())
-            .select(RadioLog::columns())
-            .from(RadioLog::table())
-            .where_expr(expr!(RadioLog::signal_strength > -60))
-            .build(&executor.driver()),
-    )
-    .await?;
-```
-
-Rows can also be written explicitly, without an entity. `columns` names them and `values` takes rows of expressions, such as the placeholders of a prepared statement:
-```rust
-let query = Sql()
-    .insert_into("radio_log")
-    .columns(["id", "message"])
-    .values([cols!(?, ?), cols!(?, ?)])
-    .build(&executor.driver());
-```
-
-Calling `.update()` on an insert turns it into an upsert on the table primary key, which is what `Entity::save` builds.
+## Full Query Builder
+For the complete `Sql()` query builder (`SELECT`, `INSERT` with slices, iterators, explicit columns, upserts, and `INSERT ... SELECT`, `UPDATE`, `DELETE`, standalone `CREATE TABLE` / `DROP TABLE` / `CREATE SCHEMA` / `DROP SCHEMA`, and driver-agnostic `BoxQueryBuilder`), continue to [*Field Manual Section 9 - Fire Control*](09-query-builder.md).
 
 ## Performance Notes
 - Request only the necessary columns.

@@ -15,7 +15,8 @@ use mongodb::{
 };
 use std::{borrow::Cow, collections::HashMap, mem, ops::Deref, sync::Arc};
 use tank_core::{
-    AnyQuery, AsValue, BinaryOp, BinaryOpType, Case, ColumnDef, ColumnRef, Context, Dataset,
+    AnyQuery, AsValue, BinaryOp, BinaryOpType, Case, ColumnDef, ColumnRef, Context,
+    CreateSchemaQuery, CreateTableQuery, Dataset, DeleteQuery, DropSchemaQuery, DropTableQuery,
     Expression, FindOrder, Fragment, InsertIntoQuery, Interval, IsAggregateFunction, IsAsterisk,
     IsConstant, LiteralValue, Operand, Order, Result, Row, RowLabels, RowOwned, SelectQuery,
     SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef,
@@ -1148,7 +1149,7 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
 impl SqlFragmentWriter for MongoDBSqlWriter {}
 
 impl SqlWriter for MongoDBSqlWriter {
-    fn write_create_schema(&self, out: &mut AnyQuery, table: &TableRef, _if_not_exists: bool)
+    fn write_create_schema(&self, out: &mut AnyQuery, query: impl CreateSchemaQuery)
     where
         Self: Sized,
     {
@@ -1156,13 +1157,13 @@ impl SqlWriter for MongoDBSqlWriter {
             out,
             &mut Context::empty(),
             CreateDatabasePayload {
-                table: table.clone(),
+                table: query.get_table().clone(),
             }
             .into(),
         );
     }
 
-    fn write_drop_schema(&self, out: &mut AnyQuery, table: &TableRef, _if_exists: bool)
+    fn write_drop_schema(&self, out: &mut AnyQuery, query: impl DropSchemaQuery)
     where
         Self: Sized,
     {
@@ -1170,17 +1171,17 @@ impl SqlWriter for MongoDBSqlWriter {
             out,
             &mut Context::empty(),
             DropDatabasePayload {
-                table: table.clone(),
+                table: query.get_table().clone(),
             }
             .into(),
         );
     }
 
-    fn write_create_table(&self, out: &mut AnyQuery, table: &TableRef, _if_not_exists: bool)
+    fn write_create_table(&self, out: &mut AnyQuery, query: impl CreateTableQuery)
     where
         Self: Sized,
     {
-        let table = table.clone();
+        let table = query.get_table().clone();
         let name = table.full_name(self.separator());
         Self::prepare_query(
             out,
@@ -1203,7 +1204,7 @@ impl SqlWriter for MongoDBSqlWriter {
     ) {
     }
 
-    fn write_drop_table(&self, out: &mut AnyQuery, table: &TableRef, _if_exists: bool)
+    fn write_drop_table(&self, out: &mut AnyQuery, query: impl DropTableQuery)
     where
         Self: Sized,
     {
@@ -1211,7 +1212,7 @@ impl SqlWriter for MongoDBSqlWriter {
             out,
             &mut Context::empty(),
             DropCollectionPayload {
-                table: table.clone(),
+                table: query.get_table().clone(),
             }
             .into(),
         );
@@ -1648,11 +1649,12 @@ impl SqlWriter for MongoDBSqlWriter {
         Self::prepare_query(out, &mut context, payload);
     }
 
-    fn write_delete(&self, out: &mut AnyQuery, from: &dyn Dataset, condition: impl Expression)
+    fn write_delete<Data>(&self, out: &mut AnyQuery, query: impl DeleteQuery<Data>)
     where
         Self: Sized,
+        Data: Dataset,
     {
-        let table = from.table_ref();
+        let table = query.get_from().table_ref();
         let name = table.full_name(self.separator());
         let mut context = Context::fragment(Fragment::SqlDeleteFromWhere);
         context.quote_identifiers = false;
@@ -1669,7 +1671,14 @@ impl SqlWriter for MongoDBSqlWriter {
             }
             .into(),
         );
-        condition.accept_visitor(&mut WriteMatchExpression::new(), self, &mut context, out);
+        match query.get_where() {
+            Some(condition) => {
+                condition.accept_visitor(&mut WriteMatchExpression::new(), self, &mut context, out);
+            }
+            None => {
+                true.accept_visitor(&mut WriteMatchExpression::new(), self, &mut context, out);
+            }
+        }
         let Some(prepared) = out.as_prepared::<MongoDBDriver>() else {
             return;
         };

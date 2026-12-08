@@ -1,5 +1,5 @@
 # Raw SQL
-###### *Field Manual Section 9* - Precision Fire
+###### *Field Manual Section 10* - Precision Fire
 
 Sometimes you need to drop the abstractions and put steel directly on target. Tank lets you fire raw SQL or multi-statement batches (where supported) while still decoding rows into typed entities. This section covers building raw statements, executing mixed result streams, and converting rows back into your structs.
 
@@ -38,9 +38,9 @@ struct Three {
 
 let writer = executor.driver().sql_writer();
 let mut query = AnyQuery::default();
-writer.write_create_table(&mut query, One::table(), true);
-writer.write_create_table(&mut query, Two::table(), true);
-writer.write_create_table(&mut query, Three::table(), true);
+writer.write_create_table(&mut query, Sql().create_table(One::table()).if_not_exists());
+writer.write_create_table(&mut query, Sql().create_table(Two::table()).if_not_exists());
+writer.write_create_table(&mut query, Sql().create_table(Three::table()).if_not_exists());
 writer.write_insert(
     &mut query,
     Sql().insert_into(Two::table()).values(&[
@@ -111,35 +111,8 @@ let rows = results
     .collect::<Vec<_>>();
 ```
 
-## Tables Without an Entity
-The create table query builder can be used stand alone. Tables that have no Rust struct can still be created and dropped. `ColumnDef::from_type::<T>("name")` takes the column type from `T`, then the builder methods add the constraints:
-
-```rust
-use tank::{Action, ColumnDef, ColumnRef, Sql};
-use uuid::Uuid;
-
-let query = Sql()
-    .create_table(("operations", "radio_gear"))
-    .if_not_exists()
-    .columns([
-        ColumnDef::from_type::<Uuid>("id").primary_key(),
-        ColumnDef::from_type::<String>("callsign").nullable(true),
-        ColumnDef::from_type::<i32>("priority").default_value(3_i64),
-        ColumnDef::from_type::<Uuid>("operator_id")
-            .references(ColumnRef {
-                name: "id".into(),
-                table: "radio_operator".into(),
-                schema: "operations".into(),
-            })
-            .on_delete(Action::Cascade),
-    ])
-    .unique(["callsign"])
-    .build(&executor.driver());
-
-executor.execute(query).await?;
-```
-
-`columns(...)` collects the primary key from the marked columns. Call `primary_key([...])` to name it explicitly, in key order, which also replaces the marked keys. `unique([...])` adds one unique constraint per call, and `ColumnDef` also offers `default_value`, `references`, `on_delete` and `on_update`. `Sql().drop_table(("operations", "radio_gear")).if_exists()` drops the same table.
+> [!TIP]
+> To create or drop tables and schemas without an entity struct, see the standalone DDL builders in [Section 9 - Query Builder](09-query-builder.md#create-table).
 
 ## Decoding Rows Into Entities
 `QueryResult::Row` carries labeled columns. Any type with `#[derive(Entity)]` can be reconstructed using `Entity::from_row(row)` provided by the derive. Labels must match the field mapping (custom column names via `#[tank(name = "...")]` are respected). Missing columns retain the entity's `Default` values when it implements that trait. Otherwise an error is returned.
@@ -208,7 +181,7 @@ let messages: Vec<_> = executor
 Prepared statements reuse backend preparation state when available. Parameter conversion failures may surface during binding or execution, depending on the driver.
 
 ### Notes & Driver Support
-- `SqlWriter::write_create_table(&mut sql, T::table(), if_not_exists)` emits only table DDL. Use `write_create_schema` separately, or `Entity::create_table` to coordinate schema and table creation.
+- `SqlWriter::write_create_table(&mut sql, Sql().create_table(T::table()).if_not_exists())` emits only table DDL. Use `write_create_schema` separately, or `Entity::create_table` to coordinate schema and table creation.
 - Streams returned by `executor.run(...)` are ordered by statement execution. Interleave `Affected` and `Row` accordingly.
 - `executor.fetch(...)` is convenient for row-only workloads, but it discards `Affected` results from mixed batches. Use `run(...)` when you need both result types.
 - When selecting a subset of columns, ensure the labels match the entity fields present. Missing labels require `Default` on the entity, not just on the omitted field types.

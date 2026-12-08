@@ -5,7 +5,7 @@ use crate::{
 use proc_macro2::TokenStream;
 use quote::{ToTokens, TokenStreamExt, quote};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Ordered<E: Expression> {
     pub expression: E,
     pub order: Order,
