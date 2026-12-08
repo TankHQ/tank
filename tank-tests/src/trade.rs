@@ -331,6 +331,7 @@ pub async fn trade_multiple(executor: &mut impl Executor) -> Result<()> {
         let mut query = AnyQuery::default();
         Sql()
             .delete_from(Trade::table())
+            .where_expr(true)
             .write_into(&driver.sql_writer(), &mut query);
         Sql()
             .insert_into(Trade::table())

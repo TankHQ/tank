@@ -458,27 +458,31 @@ pub async fn query_builder(executor: &mut impl Executor<Driver: 'static>) -> Res
     #[cfg(not(feature = "disable-ordering"))]
     {
         // #region select-dynamic
+        macro_rules! and {
+            ($lhs:expr, $($rhs:tt)+) => {{
+                let rhs = expr!($($rhs)+);
+                Some(match $lhs {
+                    Some(lhs) => Box::new(BinaryOp {
+                        op: BinaryOpType::And,
+                        lhs,
+                        rhs,
+                    }) as Box<dyn Expression>,
+                    None => Box::new(rhs),
+                })
+            }};
+        }
+
         let required_unit = Some("Alpha-1");
         let min_strength = Some(-50_i8);
         let page_size = Some(2_u32);
         let page_offset = Some(1_u32);
 
-        let mut filter: Option<Box<dyn Expression>> = None;
-        let mut and = |next: Box<dyn Expression>| {
-            filter = Some(match filter.take() {
-                Some(prev) => Box::new(BinaryOp {
-                    op: BinaryOpType::And,
-                    lhs: prev,
-                    rhs: next,
-                }),
-                None => next,
-            });
-        };
+        let mut filter = None;
         if let Some(unit) = required_unit {
-            and(Box::new(expr!(RadioLog::unit_callsign == #unit)));
+            filter = and!(filter, RadioLog::unit_callsign == #unit);
         }
         if let Some(floor) = min_strength {
-            and(Box::new(expr!(RadioLog::signal_strength >= #floor)));
+            filter = and!(filter, RadioLog::signal_strength >= #floor);
         }
         let filter = filter.unwrap_or_else(|| Box::new(true));
 

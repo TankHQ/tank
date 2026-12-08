@@ -589,6 +589,7 @@ mod tests {
         let sql = Sql()
             .update(Item::table())
             .set(cols!(Item::price == 0.0, Item::note == "none"))
+            .where_expr(true)
             .build(&DRIVER);
         assert_eq!(
             sql.as_str(),

@@ -42,7 +42,7 @@ impl JoinParsed {
                 let parsed = decode_expression(&parse2::<Expr>(flagged)?)?;
                 (quote! { Some(#parsed) }, quote! { _ }, chained_join)
             } else {
-                (quote! { None }, quote! { () }, chained_join)
+                (quote! { None }, quote! { ::tank::NA }, chained_join)
             };
             (rhs, expr, expr_type, chained_join)
         };

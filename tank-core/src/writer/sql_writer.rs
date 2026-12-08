@@ -401,15 +401,24 @@ pub trait SqlWriter:
                 ",\n",
             );
         }
-        if let Some(condition) = query.get_where()
-            && !condition.accept_visitor(&mut IsTrue, self, &mut context, out)
-        {
-            out.push_str("\nWHERE ");
-            condition.write_query(
-                self,
-                &mut context.switch_fragment(Fragment::SqlUpdateWhere).current,
-                out,
-            );
+        match query.get_where() {
+            Some(condition) if condition.accept_visitor(&mut IsTrue, self, &mut context, out) => {}
+            Some(condition) => {
+                out.push_str("\nWHERE ");
+                condition.write_query(
+                    self,
+                    &mut context.switch_fragment(Fragment::SqlUpdateWhere).current,
+                    out,
+                );
+            }
+            None => {
+                out.push_str("\nWHERE ");
+                false.write_query(
+                    self,
+                    &mut context.switch_fragment(Fragment::SqlUpdateWhere).current,
+                    out,
+                );
+            }
         }
         out.push(';');
     }
@@ -432,7 +441,7 @@ pub trait SqlWriter:
         let mut where_context = context.switch_fragment(Fragment::SqlDeleteFromWhere);
         match query.get_where() {
             Some(condition) => condition.write_query(self, &mut where_context.current, out),
-            None => true.write_query(self, &mut where_context.current, out),
+            None => false.write_query(self, &mut where_context.current, out),
         }
         out.push(';');
     }

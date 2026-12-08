@@ -8,12 +8,6 @@ pub trait OpPrecedence {
     fn precedence(&self, writer: &dyn SqlWriter) -> i32;
 }
 
-impl OpPrecedence for () {
-    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
-        1_000_000_000
-    }
-}
-
 impl<T: OpPrecedence> OpPrecedence for &T {
     fn precedence(&self, writer: &dyn SqlWriter) -> i32 {
         (*self).precedence(writer)

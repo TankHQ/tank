@@ -1676,7 +1676,7 @@ impl SqlWriter for MongoDBSqlWriter {
                 condition.accept_visitor(&mut WriteMatchExpression::new(), self, &mut context, out);
             }
             None => {
-                true.accept_visitor(&mut WriteMatchExpression::new(), self, &mut context, out);
+                false.accept_visitor(&mut WriteMatchExpression::new(), self, &mut context, out);
             }
         }
         let Some(prepared) = out.as_prepared::<MongoDBDriver>() else {

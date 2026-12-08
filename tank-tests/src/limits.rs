@@ -225,6 +225,7 @@ pub async fn limits(executor: &mut impl Executor) -> Result<()> {
         let mut query = AnyQuery::default();
         Sql()
             .delete_from(Limits::table())
+            .where_expr(true)
             .write_into(&writer, &mut query);
         Sql()
             .insert_into(Limits::table())
