@@ -467,7 +467,7 @@ mod tests {
                 .as_str(),
             "DELETE FROM \"logs\"\nWHERE level = 'debug';"
         );
-        let delete = Sql().delete_from(ExecutorItem::table());
+        let delete = Sql().delete_from(ExecutorItem::table()).where_expr(true);
         assert!(
             delete
                 .build(&TestDriver)

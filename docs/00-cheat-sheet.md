@@ -127,7 +127,7 @@ Use `.columns([...]).values([cols!(?, ?)])` for explicit rows and `.select(...)`
 
 <<< @/../tank-tests/src/cheat_sheet.rs#cheat-sheet-builder-update [Rust]
 
-Each `cols!` item written with `==` becomes a `SET` assignment. `entity.primary_key_expr()` targets the row. Without `where_expr`, every row is updated. MongoDB and Valkey do not support plain `UPDATE`. Use `save()` there.
+Each `cols!` item written with `==` becomes a `SET` assignment. `entity.primary_key_expr()` targets the row. `where_expr` is required before finalizing (pass `true` to update every row). MongoDB and Valkey do not support plain `UPDATE`. Use `save()` there.
 
 ### Delete
 

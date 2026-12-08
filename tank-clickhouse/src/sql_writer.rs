@@ -667,16 +667,18 @@ impl SqlWriter for ClickHouseSqlWriter {
             );
         }
         out.push_str("\nWHERE ");
-        if let Some(condition) = query.get_where()
-            && !condition.accept_visitor(&mut IsTrue, self, &mut context, out)
-        {
-            condition.write_query(
-                self,
-                &mut context.switch_fragment(Fragment::SqlUpdateWhere).current,
-                out,
-            );
-        } else {
-            out.push('1');
+        match query.get_where() {
+            Some(condition) if condition.accept_visitor(&mut IsTrue, self, &mut context, out) => {
+                out.push('1');
+            }
+            Some(condition) => {
+                condition.write_query(
+                    self,
+                    &mut context.switch_fragment(Fragment::SqlUpdateWhere).current,
+                    out,
+                );
+            }
+            None => out.push('0'),
         }
         out.push_str("\nSETTINGS mutations_sync = 1;");
     }

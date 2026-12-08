@@ -462,10 +462,16 @@ impl SqlWriter for ScyllaDBSqlWriter {
         let table = query.get_from().table_ref();
         out.buffer().reserve(128);
         let mut context = Context::new(Fragment::SqlDeleteFrom, false);
-        let is_true = match query.get_where() {
-            Some(condition) => condition.accept_visitor(&mut IsTrue, self, &mut context, out),
-            None => true,
+        let Some(condition) = query.get_where() else {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str("DELETE FROM ");
+            self.write_table_ref(&mut context, out, &table);
+            out.push_str("\nWHERE false;");
+            return;
         };
+        let is_true = condition.accept_visitor(&mut IsTrue, self, &mut context, out);
         if is_true {
             out.push_str("TRUNCATE ");
         } else {
@@ -477,9 +483,7 @@ impl SqlWriter for ScyllaDBSqlWriter {
             out.push_str("DELETE FROM ");
         }
         self.write_table_ref(&mut context, out, &table);
-        if let Some(condition) = query.get_where()
-            && !is_true
-        {
+        if !is_true {
             out.push_str("\nWHERE ");
             condition.write_query(
                 self,

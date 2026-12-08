@@ -1,8 +1,9 @@
-use crate::{AnyQuery, BoxQueryBuilder, Dataset, Driver, Expression, NA, Query, SqlWriter};
+use crate::{AnyQuery, BoxQueryBuilder, Dataset, Driver, Expression, Query, SqlWriter};
 
-/// DELETE FROM table [WHERE condition]
+/// DELETE FROM table WHERE condition
 ///
-/// Use `Sql().delete_from(dataset)` to start, deleting every row without `where_expr`.
+/// Use `Sql().delete_from(dataset).where_expr(condition)` to build.
+/// Pass `true` to `where_expr` to delete every row.
 pub trait DeleteQuery<From: Dataset> {
     /// Get the dataset rows are deleted from.
     fn get_from(&self) -> &From;
@@ -25,16 +26,12 @@ where
     }
 }
 
-pub struct DeleteQueryBuilder<From, Where> {
+pub struct DeleteQueryBuilder<From, Where = ()> {
     pub(crate) from: From,
     pub(crate) where_expr: Option<Where>,
 }
 
-impl<F, W> DeleteQueryBuilder<F, W>
-where
-    F: Dataset,
-    W: Expression,
-{
+impl<F, W> DeleteQueryBuilder<F, W> {
     pub const fn get_from(&self) -> &F {
         &self.from
     }
@@ -42,7 +39,13 @@ where
     pub const fn get_where(&self) -> &Option<W> {
         &self.where_expr
     }
+}
 
+impl<F, W> DeleteQueryBuilder<F, W>
+where
+    F: Dataset,
+    W: Expression,
+{
     /// Builds the query for `driver`.
     pub fn build<D: Driver>(&self, driver: &D) -> Query<D> {
         let mut query = AnyQuery::default();
@@ -64,7 +67,8 @@ where
     }
 }
 
-impl<F: Dataset> DeleteQueryBuilder<F, NA> {
+impl<F: Dataset> DeleteQueryBuilder<F, ()> {
+    /// Sets the `WHERE` condition. Required before finalizing: pass `true` to delete every row.
     pub fn where_expr<Where: Expression>(self, condition: Where) -> DeleteQueryBuilder<F, Where> {
         DeleteQueryBuilder {
             from: self.from,

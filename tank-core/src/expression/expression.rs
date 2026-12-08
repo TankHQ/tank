@@ -35,10 +35,6 @@ pub trait Expression: OpPrecedence {
     }
 }
 
-impl Expression for () {
-    fn write_query(&self, _writer: &dyn SqlWriter, _context: &mut Context, _out: &mut AnyQuery) {}
-}
-
 impl<T: Expression> Expression for &T {
     fn write_query(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
         (*self).write_query(writer, context, out);

@@ -1,5 +1,5 @@
 use crate::{
-    AnyQuery, Dataset, Expression, TableRef,
+    AnyQuery, Dataset, Expression, NA, TableRef,
     writer::{Context, SqlWriter},
 };
 use proc_macro2::{TokenStream, TokenTree};
@@ -13,7 +13,7 @@ use syn::{
 ///
 /// Represents an intermediate node in a join tree.
 #[derive(Debug)]
-pub struct Join<L: Dataset, R: Dataset, E: Expression> {
+pub struct Join<L: Dataset, R: Dataset, E: Expression = NA> {
     /// Join type (INNER, LEFT, etc.).
     pub join: JoinType,
     /// Left-hand dataset.

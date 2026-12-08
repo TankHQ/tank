@@ -59,18 +59,18 @@ impl Sql {
         }
     }
 
-    pub fn update<From: Dataset>(self, from: From) -> UpdateQueryBuilder<From, (), NA> {
+    pub fn update<From: Dataset>(self, from: From) -> UpdateQueryBuilder<From> {
         UpdateQueryBuilder {
             from,
             set: (),
-            where_expr: Default::default(),
+            where_expr: None,
         }
     }
 
-    pub fn delete_from<From: Dataset>(self, from: From) -> DeleteQueryBuilder<From, NA> {
+    pub fn delete_from<From: Dataset>(self, from: From) -> DeleteQueryBuilder<From> {
         DeleteQueryBuilder {
             from,
-            where_expr: Default::default(),
+            where_expr: None,
         }
     }
 

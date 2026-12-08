@@ -737,7 +737,6 @@ mod tests {
 
     #[test]
     fn op_precedence() {
-        assert!(().precedence(&WRITER) > 1000);
         assert!(true.precedence(&WRITER) > 1000);
         assert!("hello".precedence(&WRITER) > 1000);
         assert!(Value::Int32(Some(1)).precedence(&WRITER) > 1000);
@@ -811,9 +810,6 @@ mod tests {
     fn scalar_expression_impls() {
         let mut ctx = Context::new(Fragment::SqlSelect, false);
         let mut out = AnyQuery::default();
-        ().write_query(&WRITER, &mut ctx, &mut out);
-        assert_eq!(out.as_str(), "");
-        let mut out = AnyQuery::default();
         true.write_query(&WRITER, &mut ctx, &mut out);
         assert_eq!(out.as_str(), "true");
         let mut out = AnyQuery::default();
@@ -852,7 +848,7 @@ mod tests {
         let mut ctx = Context::new(Fragment::SqlSelect, false);
         dvt.write_query(&WRITER, &mut ctx, &mut out);
         assert_eq!(out.as_str(), "");
-        assert_eq!(dvt.precedence(&WRITER), ().precedence(&WRITER));
+        assert!(dvt.precedence(&WRITER) > 1000);
 
         // From Value
         let dvt: DefaultValueType = Value::Int64(Some(10)).into();

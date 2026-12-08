@@ -11,8 +11,8 @@ Every statement starts from `Sql()` and advances through a typed builder that en
 | ---------------------------- | --------------------------------------------- |
 | `Sql().select(columns)`      | `SELECT [DISTINCT] ...`                       |
 | `Sql().insert_into(table)`   | `INSERT INTO ... VALUES / SELECT` and upserts |
-| `Sql().update(dataset)`      | `UPDATE ... SET ... [WHERE ...]`              |
-| `Sql().delete_from(dataset)` | `DELETE FROM ... [WHERE ...]`                 |
+| `Sql().update(dataset)`      | `UPDATE ... SET ... WHERE ...`                |
+| `Sql().delete_from(dataset)` | `DELETE FROM ... WHERE ...`                   |
 | `Sql().create_table(table)`  | `CREATE TABLE [IF NOT EXISTS] ...`            |
 | `Sql().drop_table(table)`    | `DROP TABLE [IF EXISTS] ...`                  |
 | `Sql().create_schema(name)`  | `CREATE SCHEMA [IF NOT EXISTS] ...`           |
@@ -71,7 +71,7 @@ Every clause after `select` is optional, may be skipped, and can be called at mo
 
 ### Dynamic Filters and Ordering
 
-When filter parameters or sort directions are only known at runtime, combine optional `Box<dyn Expression>` clauses with `BinaryOp` and pass [`Ordered`](https://docs.rs/tank/latest/tank/struct.Ordered.html) values directly to `order_by`. Falling back to `Box::new(true)` when no filter is active omits the `WHERE` clause cleanly across SQL and NoSQL backends, while `limit(Option<u32>)` and `offset(Option<u32>)` take optional page parameters natively:
+When filter parameters or sort directions are only known at runtime, a small local macro can build a `BinaryOp` tree of `Box<dyn Expression>` clauses cleanly, and [`Ordered`](https://docs.rs/tank/latest/tank/struct.Ordered.html) values can be passed directly to `order_by`. Falling back to `Box::new(true)` when no filter is active omits the `WHERE` clause cleanly across SQL and NoSQL backends, while `limit(Option<u32>)` and `offset(Option<u32>)` take optional page parameters natively:
 
 <<< @/../tank-tests/src/query_builder.rs#select-dynamic [Rust]
 
@@ -154,16 +154,16 @@ When re-inserting decoded or forwarded [`Row`](https://docs.rs/tank/latest/tank/
 
 ## Update
 
-`Sql().update(dataset)` builds an `UPDATE` statement. Calling `.set(...)` is enforced by the type system before `.build()` becomes available.
+`Sql().update(dataset)` builds an `UPDATE` statement. Both `.set(...)` and `.where_expr(...)` are enforced by the type system before `.build()`, `.write_into()`, or `.boxed()` becomes available, preventing accidental full-table updates.
 
 Each assignment in `.set(...)` is written with `==` and rendered as `=`. Targets render unqualified as SQL requires. Values can be literals, `#variable` captures, `?` placeholders, or column expressions:
 
 <<< @/../tank-tests/src/query_builder.rs#update [Rust]
 
-For a single entity, target its row with `.where_expr(entity.primary_key_expr())`. When boxing an update or assembling assignments dynamically, pass owned expressions such as `.set([expr!(RadioLog::signal_strength == -40)])` or a `&Vec<Box<dyn Expression>>`.
+For a single entity, target its row with `.where_expr(entity.primary_key_expr())`. To intentionally update every row, call `.where_expr(true)`. When boxing an update or assembling assignments dynamically, pass owned expressions such as `.set([expr!(RadioLog::signal_strength == -40)])` or a `&Vec<Box<dyn Expression>>`.
 
 > [!WARNING]
-> Omitting `.where_expr(...)` (or passing `true`) updates **every row** in the table. Engines that require a primary key predicate (ScyllaDB/Cassandra) reject unkeyed updates.
+> Passing `.where_expr(true)` updates **every row** in the table. Engines that require a primary key predicate (ScyllaDB/Cassandra) reject unkeyed updates.
 >
 > Driver limits:
 > - **ClickHouse / chDB** render `ALTER TABLE ... UPDATE ... WHERE ...`.
@@ -172,12 +172,12 @@ For a single entity, target its row with `.where_expr(entity.primary_key_expr())
 
 ## Delete
 
-`Sql().delete_from(dataset)` builds a `DELETE FROM` statement. Chain `.where_expr(...)` with an `expr!` predicate, `?` placeholders, or `entity.primary_key_expr()`:
+`Sql().delete_from(dataset)` builds a `DELETE FROM` statement. Calling `.where_expr(...)` is enforced at compile time before finalizing the query. Pass an `expr!` predicate, `?` placeholders, `entity.primary_key_expr()`, or `.where_expr(true)` to delete every row:
 
 <<< @/../tank-tests/src/query_builder.rs#delete [Rust]
 
 > [!WARNING]
-> Calling `.build(...)` directly on `Sql().delete_from(table)` without `.where_expr(...)` deletes **every row** in the table (`WHERE true`).
+> Passing `.where_expr(true)` deletes **every row** in the table.
 
 ## Create Table
 

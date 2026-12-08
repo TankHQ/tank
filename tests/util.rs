@@ -18,11 +18,12 @@ mod tests {
     use tank::{
         AnyQuery, CollectionType, Connection, Context, Dataset, Driver, EitherIterator, Entity,
         Expression, FixedDecimal, Fragment, GenericSqlWriter, Interval, Join, JoinType, MapType,
-        Operand, QueryResult, References, Row, RowLabels, RowOwned, RowsAffected, SelectQuery, Sql,
-        SqlExpressionWriter, SqlValueWriter, SqlWriter, StructType, TRUNCATE_LONG_LIMIT, TableRef,
-        Value, as_c_string, column_def, consume_while, decimal_from_scaled, error_message_from_ptr,
-        extract_number, matches_path, month_to_number, number_to_month, quote_btree_map, quote_cow,
-        quote_option, separated_by, truncate_bound, truncate_long, write_escaped,
+        NA, Operand, QueryResult, References, Row, RowLabels, RowOwned, RowsAffected, SelectQuery,
+        Sql, SqlExpressionWriter, SqlValueWriter, SqlWriter, StructType, TRUNCATE_LONG_LIMIT,
+        TableRef, Value, as_c_string, column_def, consume_while, decimal_from_scaled,
+        error_message_from_ptr, extract_number, matches_path, month_to_number, number_to_month,
+        quote_btree_map, quote_cow, quote_option, separated_by, truncate_bound, truncate_long,
+        write_escaped,
     };
     use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
     use uuid::Uuid;
@@ -744,6 +745,7 @@ mod tests {
         let mut q = AnyQuery::new("-- c".into());
         Sql()
             .delete_from(AppendTable::table())
+            .where_expr(true)
             .write_into(&DRIVER.sql_writer(), &mut q);
         assert!(q.as_str().starts_with("-- c\nDELETE FROM"));
         let mut q = AnyQuery::new("-- c".into());
@@ -933,11 +935,11 @@ mod tests {
         struct Tbl2 {
             _y: i32,
         }
-        let join = Join::<_, _, ()> {
+        let join = Join {
             join: JoinType::Inner,
             lhs: Tbl1::table().clone(),
             rhs: Tbl2::table().clone(),
-            on: None,
+            on: Option::<NA>::None,
         };
 
         let tr = join.table_ref();
@@ -956,11 +958,11 @@ mod tests {
         struct Right1 {
             _b: i32,
         }
-        let join = Join::<_, _, ()> {
+        let join = Join {
             join: JoinType::Left,
             lhs: Left1::table().clone(),
             rhs: Right1::table().clone(),
-            on: None,
+            on: Option::<NA>::None,
         };
         let tr = join.table_ref();
 

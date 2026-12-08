@@ -175,7 +175,10 @@ mod tests {
             "#}
             .trim()
         );
-        let query = Sql().delete_from(Customer::table()).build(&DRIVER);
+        let query = Sql()
+            .delete_from(Customer::table())
+            .where_expr(true)
+            .build(&DRIVER);
         assert_eq!(
             query.as_str(),
             indoc! {r#"

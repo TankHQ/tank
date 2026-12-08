@@ -1,11 +1,11 @@
 use crate::{
-    AnyQuery, BoxQueryBuilder, Dataset, Driver, Expression, ExpressionCollection, NA, Query,
-    SqlWriter,
+    AnyQuery, BoxQueryBuilder, Dataset, Driver, Expression, ExpressionCollection, Query, SqlWriter,
 };
 
-/// UPDATE table SET column = value, ... [WHERE condition]
+/// UPDATE table SET column = value, ... WHERE condition
 ///
-/// Use `Sql().update(dataset).set(assignments)` to start.
+/// Use `Sql().update(dataset).set(assignments).where_expr(condition)` to build.
+/// Pass `true` to `where_expr` to update every row.
 pub trait UpdateQuery<From: Dataset> {
     /// Get the dataset holding the updated rows.
     fn get_from(&self) -> &From;
@@ -35,10 +35,29 @@ where
     }
 }
 
-pub struct UpdateQueryBuilder<From, Set, Where> {
+pub struct UpdateQueryBuilder<From, Set = (), Where = ()> {
     pub(crate) from: From,
     pub(crate) set: Set,
     pub(crate) where_expr: Option<Where>,
+}
+
+impl<F, S, W> UpdateQueryBuilder<F, S, W> {
+    pub const fn get_from(&self) -> &F {
+        &self.from
+    }
+
+    pub const fn get_where(&self) -> &Option<W> {
+        &self.where_expr
+    }
+}
+
+impl<F, S, W> UpdateQueryBuilder<F, S, W>
+where
+    S: ExpressionCollection,
+{
+    pub fn get_set(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        self.set.expr_iter()
+    }
 }
 
 impl<F, S, W> UpdateQueryBuilder<F, S, W>
@@ -47,18 +66,6 @@ where
     S: ExpressionCollection,
     W: Expression,
 {
-    pub const fn get_from(&self) -> &F {
-        &self.from
-    }
-
-    pub fn get_set(&self) -> impl Iterator<Item = impl Expression> + Clone {
-        self.set.expr_iter()
-    }
-
-    pub const fn get_where(&self) -> &Option<W> {
-        &self.where_expr
-    }
-
     /// Builds the query for `driver`.
     pub fn build<D: Driver>(&self, driver: &D) -> Query<D> {
         let mut query = AnyQuery::default();
@@ -80,11 +87,12 @@ where
     }
 }
 
-impl<F, S> UpdateQueryBuilder<F, S, NA>
+impl<F, S> UpdateQueryBuilder<F, S, ()>
 where
     F: Dataset,
     S: ExpressionCollection,
 {
+    /// Sets the `WHERE` condition. Required before finalizing: pass `true` to update every row.
     pub fn where_expr<Where: Expression>(
         self,
         condition: Where,
@@ -97,11 +105,11 @@ where
     }
 }
 
-impl<F: Dataset> UpdateQueryBuilder<F, (), NA> {
+impl<F: Dataset> UpdateQueryBuilder<F, (), ()> {
     /// Assigns the SET clause, each assignment written as an `=` expression.
     ///
     /// Targets render unqualified, as SQL requires: `SET "price" = "price" * 2`.
-    pub fn set<Set: ExpressionCollection>(self, set: Set) -> UpdateQueryBuilder<F, Set, NA> {
+    pub fn set<Set: ExpressionCollection>(self, set: Set) -> UpdateQueryBuilder<F, Set, ()> {
         UpdateQueryBuilder {
             from: self.from,
             set,
