@@ -3,10 +3,10 @@ use anyhow::anyhow;
 use indoc::indoc;
 use std::{collections::BTreeMap, fmt::Write, iter};
 use tank_core::{
-    AnyQuery, ColumnDef, Context, Dataset, Expression, ExpressionVisitor, Fragment,
-    GenericSqlWriter, InsertIntoQuery, Interval, IsTrue, Operand, PrimaryKeyType, Result,
-    SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef,
-    Value, WriteCall, future::Either, separated_by,
+    AnyQuery, ColumnDef, Context, CreateSchemaQuery, Dataset, DeleteQuery, DropSchemaQuery,
+    Expression, ExpressionVisitor, Fragment, GenericSqlWriter, InsertIntoQuery, Interval, IsTrue,
+    Operand, PrimaryKeyType, Result, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter,
+    SqlValueWriter, SqlWriter, Value, WriteCall, future::Either, separated_by,
 };
 use uuid::Uuid;
 
@@ -351,17 +351,18 @@ impl SqlWriter for ScyllaDBSqlWriter {
 
     fn write_transaction_rollback(&self, _out: &mut AnyQuery) {}
 
-    fn write_create_schema(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool)
+    fn write_create_schema(&self, out: &mut AnyQuery, query: impl CreateSchemaQuery)
     where
         Self: Sized,
     {
+        let table = query.get_table();
         out.buffer().reserve(128 + table.schema.len());
         if !out.is_empty() {
             out.push('\n');
         }
         out.push_str("CREATE KEYSPACE ");
         let mut context = Context::new(Fragment::SqlCreateSchema, table.qualified_columns());
-        if if_not_exists {
+        if query.get_not_exists() {
             out.push_str("IF NOT EXISTS ");
         }
         self.write_identifier(&mut context, out, &table.schema, true);
@@ -374,17 +375,18 @@ impl SqlWriter for ScyllaDBSqlWriter {
         "#});
     }
 
-    fn write_drop_schema(&self, out: &mut AnyQuery, table: &TableRef, if_exists: bool)
+    fn write_drop_schema(&self, out: &mut AnyQuery, query: impl DropSchemaQuery)
     where
         Self: Sized,
     {
+        let table = query.get_table();
         let mut context = Context::new(Fragment::SqlDropSchema, table.qualified_columns());
         out.buffer().reserve(32 + table.schema.len());
         if !out.is_empty() {
             out.push('\n');
         }
         out.push_str("DROP KEYSPACE ");
-        if if_exists {
+        if query.get_exists() {
             out.push_str("IF EXISTS ");
         }
         self.write_identifier(&mut context, out, &table.schema, true);
@@ -452,14 +454,18 @@ impl SqlWriter for ScyllaDBSqlWriter {
         }
     }
 
-    fn write_delete(&self, out: &mut AnyQuery, from: &dyn Dataset, condition: impl Expression)
+    fn write_delete<Data>(&self, out: &mut AnyQuery, query: impl DeleteQuery<Data>)
     where
         Self: Sized,
+        Data: Dataset,
     {
-        let table = &from.table_ref();
+        let table = query.get_from().table_ref();
         out.buffer().reserve(128);
         let mut context = Context::new(Fragment::SqlDeleteFrom, false);
-        let is_true = condition.accept_visitor(&mut IsTrue, self, &mut context, out);
+        let is_true = match query.get_where() {
+            Some(condition) => condition.accept_visitor(&mut IsTrue, self, &mut context, out),
+            None => true,
+        };
         if is_true {
             out.push_str("TRUNCATE ");
         } else {
@@ -470,8 +476,10 @@ impl SqlWriter for ScyllaDBSqlWriter {
             }
             out.push_str("DELETE FROM ");
         }
-        self.write_table_ref(&mut context, out, table);
-        if !is_true {
+        self.write_table_ref(&mut context, out, &table);
+        if let Some(condition) = query.get_where()
+            && !is_true
+        {
             out.push_str("\nWHERE ");
             condition.write_query(
                 self,

@@ -103,7 +103,7 @@ Both transactions and connections can serve as executors in methods such as `Ent
 
 ## Query Builder
 
-Call `tank::Sql()` to start a typed builder for the operations that go beyond the entity helpers.
+Call `tank::Sql()` to start a typed builder for the operations that go beyond the entity helpers. See [Query Builder](09-query-builder.md) for the full guide, including `create_schema`, `drop_schema`, iterator inserts, constraints, and dynamic expressions.
 
 Finish a builder with `.build(&driver)`, which returns a query for that driver ready for `run`, `fetch` or `execute` on the executor.
 
@@ -115,7 +115,7 @@ To append a statement to an existing [`AnyQuery`](https://docs.rs/tank/latest/ta
 
 <<< @/../tank-tests/src/cheat_sheet.rs#cheat-sheet-query-builder [Rust]
 
-Also available: `.distinct()`, `.group_by(...)`, `.having(...)` and `.offset(...)`. See [Advanced operations](08-advanced-operations.md#selecting-ordering).
+Also available: `.distinct()`, `.group_by(...)`, `.having(...)` and `.offset(...)`. See [Query Builder: Select](09-query-builder.md#select).
 
 ### Insert
 

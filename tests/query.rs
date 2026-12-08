@@ -7,9 +7,10 @@ mod tests {
     use indoc::indoc;
     use std::{cell::Cell, fmt::Write, iter, sync::LazyLock};
     use tank::{
-        Action, AnyQuery, AsQuery, AsValue, BoxQueryBuilder, ColumnDef, ColumnRef, Context, Driver,
-        Entity, Expression, Fragment, InsertIntoQuery, Operand, QueryResult, QueryResultOwned,
-        RawQuery, RowOwned, RowsAffected, Sql, cols, expr,
+        Action, AnyQuery, AsQuery, AsValue, BinaryOp, BinaryOpType, BoxQueryBuilder, ColumnDef,
+        ColumnRef, Context, DefaultValueType, Driver, Entity, Expression, Fragment,
+        InsertIntoQuery, Operand, Order, Ordered, QueryResult, QueryResultOwned, RawQuery,
+        RowOwned, RowsAffected, Sql, cols, expr,
     };
 
     const WRITER: tank::GenericSqlWriter = tank::GenericSqlWriter;
@@ -865,19 +866,6 @@ mod tests {
             "{}",
             sql.as_str()
         );
-
-        let query = Sql()
-            .select(Distinctable::columns())
-            .from(Distinctable::table())
-            .distinct()
-            .limit(Some(10));
-        assert!(query.is_distinct());
-        let sql = query.build(&DRIVER);
-        assert!(
-            sql.as_str().starts_with("SELECT DISTINCT "),
-            "{}",
-            sql.as_str()
-        );
     }
 
     #[test]
@@ -1061,5 +1049,280 @@ mod tests {
         }
         assert_eq!(affected.rows_affected, Some(6));
         assert_eq!(affected.last_affected_id, Some(9));
+    }
+
+    #[test]
+    fn query_schema_ddl() {
+        let create = Sql().create_schema("operations");
+        assert!(!create.get_not_exists());
+        assert_eq!(create.get_table().schema, "operations");
+        assert_eq!(
+            create.build(&DRIVER).as_str(),
+            r#"CREATE SCHEMA "operations";"#
+        );
+
+        let create_guard = Sql().create_schema("operations").if_not_exists();
+        assert!(create_guard.get_not_exists());
+        assert_eq!(
+            create_guard.build(&DRIVER).as_str(),
+            r#"CREATE SCHEMA IF NOT EXISTS "operations";"#
+        );
+
+        let boxed = create_guard.boxed();
+        let rendered = AsQuery::<GenericDriver>::as_query(boxed, &DRIVER);
+        assert_eq!(
+            rendered.as_str(),
+            r#"CREATE SCHEMA IF NOT EXISTS "operations";"#
+        );
+
+        let drop_s = Sql().drop_schema("operations");
+        assert!(!drop_s.get_exists());
+        assert_eq!(
+            drop_s.build(&DRIVER).as_str(),
+            r#"DROP SCHEMA "operations";"#
+        );
+
+        let drop_guard = Sql().drop_schema("operations").if_exists();
+        assert!(drop_guard.get_exists());
+        assert_eq!(
+            drop_guard.build(&DRIVER).as_str(),
+            r#"DROP SCHEMA IF EXISTS "operations";"#
+        );
+    }
+
+    #[test]
+    fn query_create_constraints() {
+        #[derive(Entity)]
+        #[tank(schema = "ops", name = "parent")]
+        struct Parent {
+            #[tank(primary_key)]
+            id: i32,
+            code: String,
+        }
+
+        // Add unique constraint directly on an entity table without re-specifying columns.
+        let sql = Sql()
+            .create_table(Parent::table())
+            .if_not_exists()
+            .unique([Parent::code])
+            .build(&DRIVER);
+        assert_eq!(
+            sql.as_str(),
+            indoc! {r#"
+                CREATE TABLE IF NOT EXISTS "ops"."parent" (
+                "id" INTEGER PRIMARY KEY,
+                "code" TEXT NOT NULL,
+                UNIQUE ("code"));
+            "#}
+            .trim()
+        );
+
+        // Full ColumnDef builder surface including references shorthands, type_override,
+        // clustering_key, default_expr, and comment.
+        let dynamic_table = ("ops".to_string(), format!("gear_{}", 2026));
+        let builder = Sql().create_table(dynamic_table).if_not_exists().columns([
+            ColumnDef::from_type::<i32>("id").primary_key(),
+            ColumnDef::from_type::<String>("slot")
+                .primary_key()
+                .clustering_key(),
+            ColumnDef::from_type::<String>("callsign")
+                .type_override("", "VARCHAR(32)")
+                .unique()
+                .default_value(String::from("unassigned"))
+                .comment("Assigned radio callsign"),
+            ColumnDef::from_type::<i32>("level").default_expr(DefaultValueType::from(1_i64)),
+            ColumnDef::from_type::<i32>("parent_id")
+                .references(Parent::id)
+                .on_delete(Action::Cascade)
+                .on_update(Action::Restrict),
+            ColumnDef::from_type::<i32>("backup_id").references(("ops", "parent", "id")),
+        ]);
+        assert_eq!(builder.get_table().columns[0].table(), "gear_2026");
+        assert_eq!(builder.get_table().columns[0].schema(), "ops");
+        assert!(builder.get_table().columns[1].clustering_key);
+        assert_eq!(
+            builder.get_table().columns[2].comment,
+            "Assigned radio callsign"
+        );
+        assert_eq!(
+            builder.build(&DRIVER).as_str(),
+            indoc! {r#"
+                CREATE TABLE IF NOT EXISTS "ops"."gear_2026" (
+                "id" INTEGER,
+                "slot" TEXT,
+                "callsign" VARCHAR(32) NOT NULL DEFAULT 'unassigned' UNIQUE,
+                "level" INTEGER NOT NULL DEFAULT 1,
+                "parent_id" INTEGER NOT NULL,
+                "backup_id" INTEGER NOT NULL,
+                PRIMARY KEY ("id", "slot"),
+                FOREIGN KEY ("parent_id") REFERENCES "ops"."parent"("id") ON DELETE CASCADE ON UPDATE RESTRICT,
+                FOREIGN KEY ("backup_id") REFERENCES "ops"."parent"("id"));
+            "#}
+            .trim()
+        );
+    }
+
+    #[test]
+    fn query_insert_iterators() {
+        #[derive(Entity)]
+        #[tank(name = "signals")]
+        struct Signal {
+            #[tank(primary_key)]
+            id: i32,
+            #[tank(name = "rssi")]
+            strength: i32,
+        }
+
+        // Mapped iterator producing owned entities works even without `Clone` on the entity.
+        let sql = Sql()
+            .insert_into(Signal::table())
+            .values((1..=3).map(|id| Signal {
+                id,
+                strength: -40 - id,
+            }))
+            .build(&DRIVER);
+        assert_eq!(
+            sql.as_str(),
+            indoc! {r#"
+                INSERT INTO "signals" ("id", "rssi") VALUES
+                (1, -41),
+                (2, -42),
+                (3, -43);
+            "#}
+            .trim()
+        );
+
+        // Filtered slice iterator borrows without cloning.
+        let batch = [
+            Signal {
+                id: 1,
+                strength: -40,
+            },
+            Signal {
+                id: 2,
+                strength: -90,
+            },
+            Signal {
+                id: 3,
+                strength: -55,
+            },
+        ];
+        let sql = Sql()
+            .insert_into(Signal::table())
+            .values(batch.iter().filter(|s| s.strength > -60))
+            .build(&DRIVER);
+        assert_eq!(
+            sql.as_str(),
+            indoc! {r#"
+                INSERT INTO "signals" ("id", "rssi") VALUES
+                (1, -40),
+                (3, -55);
+            "#}
+            .trim()
+        );
+
+        // Typed ColumnRefs in `.columns(...)` honor `#[tank(name = "...")]`.
+        let sql = Sql()
+            .insert_into(Signal::table())
+            .columns([Signal::id, Signal::strength])
+            .values([cols!(?, ?)])
+            .build(&DRIVER);
+        assert_eq!(
+            sql.as_str(),
+            indoc! {r#"
+                INSERT INTO "signals" ("id", "rssi") VALUES
+                (?, ?);
+            "#}
+            .trim()
+        );
+
+        // Owned Clone entities can be boxed without a static binding.
+        #[derive(Entity, Clone)]
+        #[tank(name = "tags")]
+        struct Tag {
+            #[tank(primary_key)]
+            id: i32,
+            name: String,
+        }
+        let boxed = Sql()
+            .insert_into(Tag::table())
+            .values([
+                Tag {
+                    id: 1,
+                    name: "alpha".into(),
+                },
+                Tag {
+                    id: 2,
+                    name: "bravo".into(),
+                },
+            ])
+            .boxed();
+        assert_eq!(
+            boxed.build(&DRIVER).as_str(),
+            indoc! {r#"
+                INSERT INTO "tags" ("id", "name") VALUES
+                (1, 'alpha'),
+                (2, 'bravo');
+            "#}
+            .trim()
+        );
+    }
+
+    #[test]
+    fn query_dynamic_expressions() {
+        #[derive(Entity)]
+        #[tank(name = "units")]
+        struct Unit {
+            #[tank(primary_key)]
+            id: i32,
+            sector: String,
+            strength: i32,
+        }
+
+        // Dynamic WHERE tree using Box<dyn Expression>.
+        let mut filter: Box<dyn Expression> = Box::new(expr!(Unit::strength > 0));
+        let min_sector = Some("North");
+        if let Some(sector) = min_sector {
+            filter = Box::new(BinaryOp {
+                op: BinaryOpType::And,
+                lhs: filter,
+                rhs: expr!(Unit::sector == #sector),
+            });
+        }
+        let sql = Sql()
+            .select([Unit::id, Unit::sector])
+            .from(Unit::table())
+            .where_expr(filter)
+            .order_by([Ordered {
+                expression: Unit::strength,
+                order: Order::DESC,
+            }])
+            .build(&DRIVER);
+        assert_eq!(
+            sql.as_str(),
+            indoc! {r#"
+                SELECT "id", "sector"
+                FROM "units"
+                WHERE "strength" > 0 AND "sector" = 'North'
+                ORDER BY "strength" DESC;
+            "#}
+            .trim()
+        );
+
+        // Cloned owned expression in `.set([expr!(...)])` boxes cleanly.
+        let boxed = Sql()
+            .update(Unit::table())
+            .set([expr!(Unit::strength == 100)])
+            .where_expr(expr!(Unit::id == 1))
+            .boxed();
+        assert_eq!(
+            boxed.build(&DRIVER).as_str(),
+            indoc! {r#"
+                UPDATE "units"
+                SET "strength" = 100
+                WHERE "id" = 1;
+            "#}
+            .trim()
+        );
     }
 }

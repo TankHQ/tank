@@ -432,26 +432,27 @@ mod tests {
             id: i32,
         }
         let writer = GenericSqlWriter::new();
+        let schema = SchemaEntity::table().schema.clone();
         let mut q = AnyQuery::default();
-        writer.write_create_schema(&mut q, SchemaEntity::table(), true);
+        writer.write_create_schema(&mut q, Sql().create_schema(schema.clone()).if_not_exists());
         assert_eq!(
             q.as_str().as_ref(),
             "CREATE SCHEMA IF NOT EXISTS \"analytics\";"
         );
 
         let mut q2 = AnyQuery::default();
-        writer.write_create_schema(&mut q2, SchemaEntity::table(), false);
+        writer.write_create_schema(&mut q2, Sql().create_schema(schema.clone()));
         assert_eq!(q2.as_str().as_ref(), "CREATE SCHEMA \"analytics\";");
 
         let mut q3 = AnyQuery::default();
-        writer.write_drop_schema(&mut q3, SchemaEntity::table(), true);
+        writer.write_drop_schema(&mut q3, Sql().drop_schema(schema.clone()).if_exists());
         assert_eq!(q3.as_str().as_ref(), "DROP SCHEMA IF EXISTS \"analytics\";");
         let mut q4 = AnyQuery::default();
-        writer.write_drop_schema(&mut q4, SchemaEntity::table(), false);
+        writer.write_drop_schema(&mut q4, Sql().drop_schema(schema.clone()));
         assert_eq!(q4.as_str().as_ref(), "DROP SCHEMA \"analytics\";");
 
         let mut q5 = AnyQuery::new("-- c".into());
-        writer.write_create_schema(&mut q5, SchemaEntity::table(), false);
+        writer.write_create_schema(&mut q5, Sql().create_schema(schema));
         assert!(q5.as_str().starts_with("-- c\nCREATE SCHEMA"));
 
         let mut out = AnyQuery::default();

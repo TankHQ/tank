@@ -95,13 +95,13 @@ impl<T: AsValue + Expression> OpPrecedence for Option<T> {
     }
 }
 
-impl<T: Expression> OpPrecedence for Box<T> {
+impl<T: Expression + ?Sized> OpPrecedence for Box<T> {
     fn precedence(&self, writer: &dyn SqlWriter) -> i32 {
         (**self).precedence(writer)
     }
 }
 
-impl<T: Expression> OpPrecedence for Arc<T> {
+impl<T: Expression + ?Sized> OpPrecedence for Arc<T> {
     fn precedence(&self, writer: &dyn SqlWriter) -> i32 {
         (**self).precedence(writer)
     }

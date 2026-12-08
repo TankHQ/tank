@@ -53,7 +53,13 @@ impl<D: Driver> AsQuery<D> for &str {
     }
 }
 
-/// A driver agnostic builder, rendered by the executor's driver.
+impl<D: Driver + 'static> AsQuery<D> for BoxQueryBuilder {
+    type Output = Query<D>;
+    fn as_query(self, driver: &D) -> Self::Output {
+        self.build(driver)
+    }
+}
+
 impl<D: Driver + 'static> AsQuery<D> for &BoxQueryBuilder {
     type Output = Query<D>;
     fn as_query(self, driver: &D) -> Self::Output {

@@ -1,6 +1,7 @@
 use crate::{
-    AnyQuery, ColumnDef, Dataset, Expression, Fragment, InsertIntoQuery, IsTrue, SelectQuery,
-    TableRef, UpdateQuery,
+    AnyQuery, ColumnDef, CreateSchemaQuery, CreateTableQuery, Dataset, DeleteQuery,
+    DropSchemaQuery, DropTableQuery, Expression, Fragment, InsertIntoQuery, IsTrue, SelectQuery,
+    UpdateQuery,
     future::Either,
     separated_by,
     writer::{Context, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter},
@@ -42,17 +43,18 @@ pub trait SqlWriter:
     }
 
     /// Emit CREATE SCHEMA.
-    fn write_create_schema(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool)
+    fn write_create_schema(&self, out: &mut AnyQuery, query: impl CreateSchemaQuery)
     where
         Self: Sized,
     {
+        let table = query.get_table();
         out.buffer().reserve(32 + table.schema.len());
         if !out.is_empty() {
             out.push('\n');
         }
         out.push_str("CREATE SCHEMA ");
         let mut context = Context::new(Fragment::SqlCreateSchema, table.qualified_columns());
-        if if_not_exists {
+        if query.get_not_exists() {
             out.push_str("IF NOT EXISTS ");
         }
         self.write_identifier(&mut context, out, &table.schema, true);
@@ -60,17 +62,18 @@ pub trait SqlWriter:
     }
 
     /// Emit DROP SCHEMA.
-    fn write_drop_schema(&self, out: &mut AnyQuery, table: &TableRef, if_exists: bool)
+    fn write_drop_schema(&self, out: &mut AnyQuery, query: impl DropSchemaQuery)
     where
         Self: Sized,
     {
+        let table = query.get_table();
         let mut context = Context::new(Fragment::SqlDropSchema, table.qualified_columns());
         out.buffer().reserve(32 + table.schema.len());
         if !out.is_empty() {
             out.push('\n');
         }
         out.push_str("DROP SCHEMA ");
-        if if_exists {
+        if query.get_exists() {
             out.push_str("IF EXISTS ");
         }
         self.write_identifier(&mut context, out, &table.schema, true);
@@ -78,10 +81,11 @@ pub trait SqlWriter:
     }
 
     /// Emit CREATE TABLE with columns and constraints.
-    fn write_create_table(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool)
+    fn write_create_table(&self, out: &mut AnyQuery, query: impl CreateTableQuery)
     where
         Self: Sized,
     {
+        let table = query.get_table();
         let mut context = Context::new(Fragment::SqlCreateTable, table.qualified_columns());
         let estimated = 128 + table.columns.len() * 64 + table.primary_key.len() * 24;
         out.buffer().reserve(estimated);
@@ -89,7 +93,7 @@ pub trait SqlWriter:
             out.push('\n');
         }
         out.push_str("CREATE TABLE ");
-        if if_not_exists {
+        if query.get_not_exists() {
             out.push_str("IF NOT EXISTS ");
         }
         self.write_table_ref(&mut context, out, table);
@@ -182,10 +186,11 @@ pub trait SqlWriter:
     }
 
     /// Write DROP TABLE statement.
-    fn write_drop_table(&self, out: &mut AnyQuery, table: &TableRef, if_exists: bool)
+    fn write_drop_table(&self, out: &mut AnyQuery, query: impl DropTableQuery)
     where
         Self: Sized,
     {
+        let table = query.get_table();
         out.buffer()
             .reserve(32 + table.schema.len() + table.name.len());
         if !out.is_empty() {
@@ -193,7 +198,7 @@ pub trait SqlWriter:
         }
         out.push_str("DROP TABLE ");
         let mut context = Context::new(Fragment::SqlDropTable, table.qualified_columns());
-        if if_exists {
+        if query.get_exists() {
             out.push_str("IF EXISTS ");
         }
         self.write_table_ref(&mut context, out, table);
@@ -410,10 +415,12 @@ pub trait SqlWriter:
     }
 
     /// Write DELETE statement.
-    fn write_delete(&self, out: &mut AnyQuery, from: &dyn Dataset, condition: impl Expression)
+    fn write_delete<Data>(&self, out: &mut AnyQuery, query: impl DeleteQuery<Data>)
     where
         Self: Sized,
+        Data: Dataset,
     {
+        let from = query.get_from();
         out.buffer().reserve(128);
         if !out.is_empty() {
             out.push('\n');
@@ -422,13 +429,11 @@ pub trait SqlWriter:
         let mut context = Context::new(Fragment::SqlDeleteFrom, from.qualified_columns());
         from.write_table_name(self, &mut context, out);
         out.push_str("\nWHERE ");
-        condition.write_query(
-            self,
-            &mut context
-                .switch_fragment(Fragment::SqlDeleteFromWhere)
-                .current,
-            out,
-        );
+        let mut where_context = context.switch_fragment(Fragment::SqlDeleteFromWhere);
+        match query.get_where() {
+            Some(condition) => condition.write_query(self, &mut where_context.current, out),
+            None => true.write_query(self, &mut where_context.current, out),
+        }
         out.push(';');
     }
 }

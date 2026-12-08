@@ -3,79 +3,74 @@ use crate::{
 };
 use std::{borrow::Cow, marker::PhantomData};
 
-pub struct CreateTableQueryBuilder<Exists, Columns = NA, PrimaryKey = NA> {
+/// CREATE TABLE [IF NOT EXISTS] table (columns, [PRIMARY KEY (columns)], [UNIQUE (columns)], ...)
+///
+/// Use `Sql().create_table(Entity::table())` to start, the table metadata carries the columns and constraints.
+pub trait CreateTableQuery {
+    /// Get the table metadata.
+    fn get_table(&self) -> &TableRef;
+
+    /// SQL Fragment `IF NOT EXISTS` is present.
+    fn get_not_exists(&self) -> bool;
+}
+
+impl<T: CreateTableQuery> CreateTableQuery for &T {
+    fn get_table(&self) -> &TableRef {
+        (**self).get_table()
+    }
+
+    fn get_not_exists(&self) -> bool {
+        (**self).get_not_exists()
+    }
+}
+
+pub struct CreateTableQueryBuilder<Exists = NA, Columns = NA, PrimaryKey = NA, Unique = NA> {
     pub(crate) table: TableRef,
     pub(crate) if_not_exists: bool,
-    pub(crate) _e: PhantomData<(Exists, Columns, PrimaryKey)>,
+    pub(crate) _state: PhantomData<(Exists, Columns, PrimaryKey, Unique)>,
 }
 
-impl<C, P> CreateTableQueryBuilder<NA, C, P> {
-    pub fn if_not_exists(self) -> CreateTableQueryBuilder<bool, C, P> {
-        CreateTableQueryBuilder {
-            table: self.table,
-            if_not_exists: true,
-            _e: PhantomData,
-        }
-    }
-}
-
-impl<E> CreateTableQueryBuilder<E, NA, NA> {
-    /// Specify the columns of the table by providing a list of `ColumnDef` objects
-    pub fn columns(
-        mut self,
-        columns: impl IntoIterator<Item = ColumnDef>,
-    ) -> CreateTableQueryBuilder<E, bool, NA> {
-        self.table.columns = Cow::Owned(columns.into_iter().collect());
-        self.table.unique = Cow::Borrowed(&[]);
-        let marked = self
-            .table
-            .columns
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| c.primary_key != PrimaryKeyType::None)
-            .map(|(i, _)| i)
-            .collect();
-        self.update_primary_key(marked);
-        CreateTableQueryBuilder {
-            table: self.table,
-            if_not_exists: self.if_not_exists,
-            _e: PhantomData,
-        }
-    }
-}
-
-impl<E> CreateTableQueryBuilder<E, bool, NA> {
-    /// Set the primary key, in key order, from column names (replaces the columns marked as key).
-    pub fn primary_key<Name: AsRef<str>>(
+impl<E, C, P, U> CreateTableQueryBuilder<E, C, P, U> {
+    /// Add a unique constraint from column names.
+    pub fn unique<Name: AsRef<str>>(
         mut self,
         names: impl IntoIterator<Item = Name>,
-    ) -> CreateTableQueryBuilder<E, bool, bool> {
+    ) -> CreateTableQueryBuilder<E, bool, P, bool> {
         let indices = self.indices(names);
-        self.update_primary_key(indices);
+        self.table.unique.to_mut().push(indices.into());
         CreateTableQueryBuilder {
             table: self.table,
             if_not_exists: self.if_not_exists,
-            _e: PhantomData,
+            _state: PhantomData,
         }
     }
-}
 
-impl<E, P> CreateTableQueryBuilder<E, bool, P> {
-    /// Add a unique constraint from column names.
-    pub fn unique<Name: AsRef<str>>(mut self, names: impl IntoIterator<Item = Name>) -> Self {
-        let indices = self.indices(names);
-        self.table.unique.to_mut().push(indices.into());
-        self
-    }
-}
-
-impl<E, C, P> CreateTableQueryBuilder<E, C, P> {
     pub const fn get_table(&self) -> &TableRef {
         &self.table
     }
 
     pub const fn get_not_exists(&self) -> bool {
         self.if_not_exists
+    }
+
+    /// Builds the query for `driver`.
+    pub fn build<D: Driver>(&self, driver: &D) -> Query<D> {
+        let mut query = AnyQuery::default();
+        self.write_into(&driver.sql_writer(), &mut query);
+        query.into()
+    }
+
+    /// Writes the statement into an existing query.
+    pub fn write_into(&self, writer: &impl SqlWriter, out: &mut AnyQuery) {
+        writer.write_create_table(out, self);
+    }
+
+    /// Erases the builder into a [`BoxQueryBuilder`], to store it and run it later on any executor.
+    pub fn boxed(self) -> BoxQueryBuilder
+    where
+        Self: 'static,
+    {
+        BoxQueryBuilder::new(move |writer, out| self.write_into(writer, out))
     }
 
     /// Set the key indices and give the PK columns the matching role.
@@ -110,44 +105,78 @@ impl<E, C, P> CreateTableQueryBuilder<E, C, P> {
     }
 }
 
-/// CREATE TABLE [IF NOT EXISTS] table (columns, [PRIMARY KEY (columns)], [UNIQUE (columns)], ...)
-///
-/// Use `Sql().create_table(Entity::table())` to start, the table metadata carries the columns and constraints.
-pub trait CreateTableQuery {
-    /// Get the table metadata.
-    fn get_table(&self) -> &TableRef;
-    /// SQL Fragment `IF NOT EXISTS` is present.
-    fn get_not_exists(&self) -> bool;
+impl<E, C> CreateTableQueryBuilder<E, C, NA, NA> {
+    /// Set the primary key, in key order, from column names (replaces the columns marked as key).
+    pub fn primary_key<Name: AsRef<str>>(
+        mut self,
+        names: impl IntoIterator<Item = Name>,
+    ) -> CreateTableQueryBuilder<E, bool, bool, NA> {
+        let indices = self.indices(names);
+        self.update_primary_key(indices);
+        CreateTableQueryBuilder {
+            table: self.table,
+            if_not_exists: self.if_not_exists,
+            _state: PhantomData,
+        }
+    }
 }
 
-impl<E, C, P> CreateTableQuery for CreateTableQueryBuilder<E, C, P> {
+impl<E> CreateTableQueryBuilder<E, NA, NA, NA> {
+    /// Specify the columns of the table by providing a list of `ColumnDef` objects.
+    pub fn columns(
+        mut self,
+        columns: impl IntoIterator<Item = ColumnDef>,
+    ) -> CreateTableQueryBuilder<E, bool, NA, NA> {
+        let table_name = self.table.name.clone();
+        let schema_name = self.table.schema.clone();
+        self.table.columns = Cow::Owned(
+            columns
+                .into_iter()
+                .map(|mut column| {
+                    if column.column_ref.table.is_empty() {
+                        column.column_ref.table = table_name.clone();
+                    }
+                    if column.column_ref.schema.is_empty() {
+                        column.column_ref.schema = schema_name.clone();
+                    }
+                    column
+                })
+                .collect(),
+        );
+        self.table.unique = Cow::Borrowed(&[]);
+        let marked = self
+            .table
+            .columns
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.primary_key != PrimaryKeyType::None)
+            .map(|(i, _)| i)
+            .collect();
+        self.update_primary_key(marked);
+        CreateTableQueryBuilder {
+            table: self.table,
+            if_not_exists: self.if_not_exists,
+            _state: PhantomData,
+        }
+    }
+}
+
+impl CreateTableQueryBuilder<NA, NA, NA, NA> {
+    pub fn if_not_exists(self) -> CreateTableQueryBuilder<bool, NA, NA, NA> {
+        CreateTableQueryBuilder {
+            table: self.table,
+            if_not_exists: true,
+            _state: PhantomData,
+        }
+    }
+}
+
+impl<E, C, P, U> CreateTableQuery for CreateTableQueryBuilder<E, C, P, U> {
     fn get_table(&self) -> &TableRef {
         self.get_table()
     }
 
     fn get_not_exists(&self) -> bool {
         self.get_not_exists()
-    }
-}
-
-impl<E, C, P> CreateTableQueryBuilder<E, C, P> {
-    /// Builds the query for `driver`.
-    pub fn build<D: Driver>(&self, driver: &D) -> Query<D> {
-        let mut query = AnyQuery::default();
-        self.write_into(&driver.sql_writer(), &mut query);
-        query.into()
-    }
-
-    /// Writes the statement into an existing query.
-    pub fn write_into(&self, writer: &impl SqlWriter, out: &mut AnyQuery) {
-        writer.write_create_table(out, &self.table, self.if_not_exists);
-    }
-
-    /// Erases the builder into a [`BoxQueryBuilder`], to store it and run it later on any executor.
-    pub fn boxed(self) -> BoxQueryBuilder
-    where
-        Self: 'static,
-    {
-        BoxQueryBuilder::new(move |writer, out| self.write_into(writer, out))
     }
 }

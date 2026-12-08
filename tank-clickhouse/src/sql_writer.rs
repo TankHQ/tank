@@ -5,11 +5,11 @@ use std::{
     fmt::Write,
 };
 use tank_core::{
-    AnyQuery, BinaryOp, BinaryOpType, Case, ColumnDef, Context, Dataset, Expression,
-    ExpressionVisitor, Fragment, GenericSqlWriter, Interval, IsLambda, IsTrue, Operand,
-    PrimaryKeyType, Result, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter,
-    SqlWriter, TableRef, UpdateQuery, Value, WriteBinaryOp, WriteCall, WriteOneBasedIndexing,
-    separated_by, write_escaped,
+    AnyQuery, BinaryOp, BinaryOpType, Case, ColumnDef, Context, CreateSchemaQuery,
+    CreateTableQuery, Dataset, DropSchemaQuery, Expression, ExpressionVisitor, Fragment,
+    GenericSqlWriter, Interval, IsLambda, IsTrue, Operand, PrimaryKeyType, Result, SqlCoreWriter,
+    SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, UpdateQuery, Value,
+    WriteBinaryOp, WriteCall, WriteOneBasedIndexing, separated_by, write_escaped,
 };
 use time::{OffsetDateTime, PrimitiveDateTime};
 
@@ -533,10 +533,11 @@ impl SqlWriter for ClickHouseSqlWriter {
     ) {
     }
 
-    fn write_create_table(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool)
+    fn write_create_table(&self, out: &mut AnyQuery, query: impl CreateTableQuery)
     where
         Self: Sized,
     {
+        let table = query.get_table();
         let mut context = Context::new(Fragment::SqlCreateTable, table.qualified_columns());
         let pk: Vec<&ColumnDef> = table.primary_key().collect();
         let estimated = 128 + table.columns.len() * 64 + pk.len() * 24;
@@ -545,7 +546,7 @@ impl SqlWriter for ClickHouseSqlWriter {
             out.push('\n');
         }
         out.push_str("CREATE TABLE ");
-        if if_not_exists {
+        if query.get_not_exists() {
             out.push_str("IF NOT EXISTS ");
         }
         self.write_table_ref(&mut context, out, table);
@@ -594,10 +595,11 @@ impl SqlWriter for ClickHouseSqlWriter {
         out.push(';');
     }
 
-    fn write_create_schema(&self, out: &mut AnyQuery, table: &TableRef, if_not_exists: bool)
+    fn write_create_schema(&self, out: &mut AnyQuery, query: impl CreateSchemaQuery)
     where
         Self: Sized,
     {
+        let table = query.get_table();
         if table.schema.is_empty() {
             return;
         }
@@ -607,17 +609,18 @@ impl SqlWriter for ClickHouseSqlWriter {
             out.push('\n');
         }
         out.push_str("CREATE DATABASE ");
-        if if_not_exists {
+        if query.get_not_exists() {
             out.push_str("IF NOT EXISTS ");
         }
         self.write_identifier(&mut context, out, &table.schema, true);
         out.push(';');
     }
 
-    fn write_drop_schema(&self, out: &mut AnyQuery, table: &TableRef, if_exists: bool)
+    fn write_drop_schema(&self, out: &mut AnyQuery, query: impl DropSchemaQuery)
     where
         Self: Sized,
     {
+        let table = query.get_table();
         if table.schema.is_empty() {
             return;
         }
@@ -627,7 +630,7 @@ impl SqlWriter for ClickHouseSqlWriter {
             out.push('\n');
         }
         out.push_str("DROP DATABASE ");
-        if if_exists {
+        if query.get_exists() {
             out.push_str("IF EXISTS ");
         }
         self.write_identifier(&mut context, out, &table.schema, true);

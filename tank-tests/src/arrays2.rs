@@ -100,9 +100,12 @@ pub async fn arrays2(executor: &mut impl Executor) -> Result<()> {
         let driver = executor.driver();
         let writer = driver.sql_writer();
         silent_logs! {
-            writer.write_drop_table(&mut query, Container::table(), true);
+            writer.write_drop_table(&mut query, Sql().drop_table(Container::table()).if_exists());
         }
-        writer.write_create_table(&mut query, Container::table(), true);
+        writer.write_create_table(
+            &mut query,
+            Sql().create_table(Container::table()).if_not_exists(),
+        );
         let value = Container {
             #[cfg(not(feature = "disable-intervals"))]
             first,

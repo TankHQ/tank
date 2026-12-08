@@ -782,7 +782,10 @@ impl ExpressionVisitor for NegateNumber {
         match value {
             Operand::LitInt(v) => {
                 if let Some(negated) = v.checked_neg() {
-                    self.value = negated.as_value();
+                    self.value = match i64::try_from(negated) {
+                        Ok(narrowed) => narrowed.as_value(),
+                        Err(_) => negated.as_value(),
+                    };
                     return true;
                 }
             }

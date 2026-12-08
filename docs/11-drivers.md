@@ -4,7 +4,7 @@ keywords: create a driver
 ---
 
 # Driver Creation
-###### *Field Manual Section 10* - Armored Engineering
+###### *Field Manual Section 11* - Armored Engineering
 
 Opening a new battlefront means forging a custom **Driver** - the armored bridge between Tank's high-level abstractions and a database engine's trenches (type mapping, prepared semantics, transaction doctrine). This section boots a driver crate from cold steel to live fire, then certifies it on the shooting range (`tank-tests`).
 
@@ -41,11 +41,11 @@ Create `tank-yourdb` in your favorite source repository.
 ### 2. Connection + Executor
 Responsibilities:
 - Validate and parse URL (enforce `yourdb://` prefix) (`Self::sanitize_url`).
-- Open backend session(s) (pool if applicable)
-- Implement `do_prepare` for raw SQL preparation, if supported, and `run` to stream `QueryResult::{Row,Affected}`
+- Open backend session
+- Implement `do_prepare` for raw SQL preparation, if supported, and `run` to stream `QueryResult::{Row, Affected}`
 - Return `false` from `accepts_multiple_statements` on executors that cannot accept statement batches.
 - Override `batch_size` when the server limits a request below `MAX_BATCH_SIZE` (15 MiB). MySQL uses `max_allowed_packet`, ScyllaDB its batch threshold.
-- Optionally implement fast-path bulk `append` (DuckDB style)
+- Optionally implement fast-path bulk `append`
 
 Skeleton:
 

@@ -521,7 +521,12 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
         let writer = connection.driver().sql_writer();
         let mut query = tank::AnyQuery::default();
 
-        writer.write_create_table(&mut query, EntityExample::table(), true);
+        writer.write_create_table(
+            &mut query,
+            tank::Sql()
+                .create_table(EntityExample::table())
+                .if_not_exists(),
+        );
         writer.write_insert(
             &mut query,
             tank::Sql()

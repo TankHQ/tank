@@ -34,8 +34,9 @@ export default defineConfig({
                     { text: 'Entity definition', link: '/06-entity-definition' },
                     { text: 'Simple operations', link: '/07-simple-operations' },
                     { text: 'Advanced operations', link: '/08-advanced-operations' },
-                    { text: 'Raw SQL', link: '/09-raw-sql' },
-                    { text: 'Drivers', link: '/10-drivers' },
+                    { text: 'Query builder', link: '/09-query-builder' },
+                    { text: 'Raw SQL', link: '/10-raw-sql' },
+                    { text: 'Drivers', link: '/11-drivers' },
                 ],
             },
 

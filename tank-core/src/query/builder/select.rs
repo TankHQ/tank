@@ -4,7 +4,95 @@ use crate::{
 };
 use std::{iter, marker::PhantomData};
 
-pub struct SelectQueryBuilder<Select, From, Where, GroupBy, Having, OrderBy, Limit, Insert = NA> {
+/// SELECT [DISTINCT] columns [FROM dataset] [WHERE condition] [GROUP BY columns] [HAVING condition] [ORDER BY columns] [LIMIT n] [OFFSET n]
+///
+/// Use `Sql().select(columns).from(dataset)` to start.
+pub trait SelectQuery<From>
+where
+    From: Dataset,
+{
+    /// Get SELECT expressions.
+    fn get_select(&self) -> impl Iterator<Item = impl Expression> + Clone;
+
+    /// Get FROM clause dataset.
+    fn get_from<'s>(&'s self) -> &'s Option<From>;
+
+    /// Get WHERE clause expression.
+    fn get_where<'s>(&'s self) -> &'s Option<impl Expression>;
+
+    /// Get GROUP BY expressions.
+    fn get_group_by(&self) -> impl Iterator<Item = impl Expression> + Clone;
+
+    /// Get HAVING clause expression.
+    fn get_having(&self) -> &Option<impl Expression>;
+
+    /// Get ORDER BY expressions.
+    fn get_order_by(&self) -> impl Iterator<Item = impl Expression> + Clone;
+
+    /// Get LIMIT value.
+    fn get_limit(&self) -> Option<u32>;
+
+    /// Get OFFSET value.
+    fn get_offset(&self) -> Option<u32>;
+
+    /// Whether the query selects distinct rows.
+    fn is_distinct(&self) -> bool;
+}
+
+impl<'t, From, T> SelectQuery<From> for &'t T
+where
+    From: Dataset + 't,
+    T: SelectQuery<From>,
+{
+    fn get_select(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        (**self).get_select()
+    }
+
+    fn get_from(&self) -> &Option<From> {
+        (**self).get_from()
+    }
+
+    fn get_where(&self) -> &Option<impl Expression> {
+        (**self).get_where()
+    }
+
+    fn get_group_by(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        (**self).get_group_by()
+    }
+
+    fn get_having(&self) -> &Option<impl Expression> {
+        (**self).get_having()
+    }
+
+    fn get_order_by(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        (**self).get_order_by()
+    }
+
+    fn get_limit(&self) -> Option<u32> {
+        (**self).get_limit()
+    }
+
+    fn get_offset(&self) -> Option<u32> {
+        (**self).get_offset()
+    }
+
+    fn is_distinct(&self) -> bool {
+        (**self).is_distinct()
+    }
+}
+
+pub struct SelectQueryBuilder<
+    Select,
+    Distinct = NA,
+    From = NA,
+    Where = NA,
+    GroupBy = NA,
+    Having = NA,
+    OrderBy = NA,
+    Limit = NA,
+    Offset = NA,
+    Insert = NA,
+> {
     pub(crate) select: Select,
     pub(crate) from: Option<From>,
     pub(crate) where_expr: Option<Where>,
@@ -14,157 +102,11 @@ pub struct SelectQueryBuilder<Select, From, Where, GroupBy, Having, OrderBy, Lim
     pub(crate) limit: Option<u32>,
     pub(crate) offset: Option<u32>,
     pub(crate) distinct: bool,
-    pub(crate) _l: PhantomData<Limit>,
+    pub(crate) _state: PhantomData<(Distinct, Limit, Offset)>,
     pub(crate) insert: Insert,
 }
 
-impl<S, F, W, G, H, O, L, I> SelectQueryBuilder<S, F, W, G, H, O, L, I> {
-    /// Selects distinct rows, `SELECT DISTINCT`.
-    pub const fn distinct(mut self) -> Self {
-        self.distinct = true;
-        self
-    }
-
-    /// Skips the first `offset` rows.
-    pub const fn offset(mut self, offset: Option<u32>) -> Self {
-        self.offset = offset;
-        self
-    }
-}
-
-impl<S, I> SelectQueryBuilder<S, NA, NA, NA, NA, NA, NA, I> {
-    pub fn from<From: Dataset>(
-        self,
-        from: From,
-    ) -> SelectQueryBuilder<S, From, NA, NA, NA, NA, NA, I> {
-        SelectQueryBuilder {
-            select: self.select,
-            from: Some(from),
-            where_expr: Default::default(),
-            group_by: Default::default(),
-            having: Default::default(),
-            order_by: Default::default(),
-            limit: Default::default(),
-            offset: self.offset,
-            distinct: self.distinct,
-            _l: Default::default(),
-            insert: self.insert,
-        }
-    }
-}
-
-impl<S, F, I> SelectQueryBuilder<S, F, NA, NA, NA, NA, NA, I> {
-    pub fn where_expr<Where>(
-        self,
-        condition: Where,
-    ) -> SelectQueryBuilder<S, F, Where, NA, NA, NA, NA, I>
-    where
-        Where: Expression,
-    {
-        SelectQueryBuilder {
-            select: self.select,
-            from: self.from,
-            where_expr: Some(condition),
-            group_by: Default::default(),
-            having: Default::default(),
-            order_by: Default::default(),
-            limit: Default::default(),
-            offset: self.offset,
-            distinct: self.distinct,
-            _l: Default::default(),
-            insert: self.insert,
-        }
-    }
-}
-
-impl<S, F, W, I> SelectQueryBuilder<S, F, W, NA, NA, NA, NA, I> {
-    pub fn group_by<GroupBy>(
-        self,
-        group_by: GroupBy,
-    ) -> SelectQueryBuilder<S, F, W, GroupBy, NA, NA, NA, I>
-    where
-        GroupBy: ExpressionCollection,
-    {
-        SelectQueryBuilder {
-            select: self.select,
-            from: self.from,
-            where_expr: self.where_expr,
-            group_by: Some(group_by),
-            having: Default::default(),
-            order_by: Default::default(),
-            limit: Default::default(),
-            offset: self.offset,
-            distinct: self.distinct,
-            _l: Default::default(),
-            insert: self.insert,
-        }
-    }
-}
-
-impl<S, F, W, G, I> SelectQueryBuilder<S, F, W, G, NA, NA, NA, I> {
-    pub fn having<Having: Expression>(
-        self,
-        having: Having,
-    ) -> SelectQueryBuilder<S, F, W, G, Having, NA, NA, I> {
-        SelectQueryBuilder {
-            select: self.select,
-            from: self.from,
-            where_expr: self.where_expr,
-            group_by: self.group_by,
-            having: Some(having),
-            order_by: Default::default(),
-            limit: Default::default(),
-            offset: self.offset,
-            distinct: self.distinct,
-            _l: Default::default(),
-            insert: self.insert,
-        }
-    }
-}
-
-impl<S, F, W, G, H, I> SelectQueryBuilder<S, F, W, G, H, NA, NA, I> {
-    pub fn order_by<OrderBy>(
-        self,
-        order_by: OrderBy,
-    ) -> SelectQueryBuilder<S, F, W, G, H, OrderBy, NA, I>
-    where
-        OrderBy: ExpressionCollection,
-    {
-        SelectQueryBuilder {
-            select: self.select,
-            from: self.from,
-            where_expr: self.where_expr,
-            group_by: self.group_by,
-            having: self.having,
-            order_by: Some(order_by),
-            limit: None,
-            offset: self.offset,
-            distinct: self.distinct,
-            _l: Default::default(),
-            insert: self.insert,
-        }
-    }
-}
-
-impl<S, F, W, G, H, O, I> SelectQueryBuilder<S, F, W, G, H, O, NA, I> {
-    pub fn limit(self, limit: Option<u32>) -> SelectQueryBuilder<S, F, W, G, H, O, u32, I> {
-        SelectQueryBuilder {
-            select: self.select,
-            from: self.from,
-            where_expr: self.where_expr,
-            group_by: self.group_by,
-            having: self.having,
-            order_by: self.order_by,
-            limit,
-            offset: self.offset,
-            distinct: self.distinct,
-            _l: Default::default(),
-            insert: self.insert,
-        }
-    }
-}
-
-impl<S, From, W, G, H, O, L, I> SelectQueryBuilder<S, From, W, G, H, O, L, I>
+impl<S, D, From, W, G, H, O, L, Off, I> SelectQueryBuilder<S, D, From, W, G, H, O, L, Off, I>
 where
     S: ExpressionCollection,
     From: Dataset,
@@ -216,34 +158,208 @@ where
     }
 }
 
-/// SELECT [DISTINCT] columns [FROM dataset] [WHERE condition] [GROUP BY columns] [HAVING condition] [ORDER BY columns] [LIMIT n] [OFFSET n]
-///
-/// Use `Sql().select(columns).from(dataset)` to start.
-pub trait SelectQuery<From>
+impl<S, D, From, W, G, H, O, L, Off> SelectQueryBuilder<S, D, From, W, G, H, O, L, Off>
 where
+    S: ExpressionCollection,
     From: Dataset,
+    W: Expression,
+    G: ExpressionCollection,
+    H: Expression,
+    O: ExpressionCollection,
 {
-    /// Get SELECT expressions.
-    fn get_select(&self) -> impl Iterator<Item = impl Expression> + Clone;
-    /// Get FROM clause dataset.
-    fn get_from<'s>(&'s self) -> &'s Option<From>;
-    /// Get WHERE clause expression.
-    fn get_where<'s>(&'s self) -> &'s Option<impl Expression>;
-    /// Get GROUP BY expressions.
-    fn get_group_by(&self) -> impl Iterator<Item = impl Expression> + Clone;
-    /// Get HAVING clause expression.
-    fn get_having(&self) -> &Option<impl Expression>;
-    /// Get ORDER BY expressions.
-    fn get_order_by(&self) -> impl Iterator<Item = impl Expression> + Clone;
-    /// Get LIMIT value.
-    fn get_limit(&self) -> Option<u32>;
-    /// Get OFFSET value.
-    fn get_offset(&self) -> Option<u32>;
-    /// Whether the query selects distinct rows.
-    fn is_distinct(&self) -> bool;
+    /// Builds the query for `driver`.
+    pub fn build<Drv: Driver>(&self, driver: &Drv) -> Query<Drv> {
+        let mut query = AnyQuery::default();
+        self.write_into(&driver.sql_writer(), &mut query);
+        query.into()
+    }
+
+    /// Writes the statement into an existing query.
+    pub fn write_into(&self, writer: &impl SqlWriter, out: &mut AnyQuery) {
+        writer.write_select(out, self);
+    }
+
+    /// Erases the builder into a [`BoxQueryBuilder`], to store it and run it later on any executor.
+    pub fn boxed(self) -> BoxQueryBuilder
+    where
+        Self: 'static,
+    {
+        BoxQueryBuilder::new(move |writer, out| self.write_into(writer, out))
+    }
 }
 
-impl<S, From, W, G, H, O, L, I> SelectQuery<From> for SelectQueryBuilder<S, From, W, G, H, O, L, I>
+impl<S, D, F, W, G, H, O, L, I> SelectQueryBuilder<S, D, F, W, G, H, O, L, NA, I> {
+    /// Skips the first `offset` rows.
+    pub fn offset(self, offset: Option<u32>) -> SelectQueryBuilder<S, D, F, W, G, H, O, L, u32, I> {
+        SelectQueryBuilder {
+            select: self.select,
+            from: self.from,
+            where_expr: self.where_expr,
+            group_by: self.group_by,
+            having: self.having,
+            order_by: self.order_by,
+            limit: self.limit,
+            offset,
+            distinct: self.distinct,
+            _state: PhantomData,
+            insert: self.insert,
+        }
+    }
+}
+
+impl<S, D, F, W, G, H, O, I> SelectQueryBuilder<S, D, F, W, G, H, O, NA, NA, I> {
+    pub fn limit(self, limit: Option<u32>) -> SelectQueryBuilder<S, D, F, W, G, H, O, u32, NA, I> {
+        SelectQueryBuilder {
+            select: self.select,
+            from: self.from,
+            where_expr: self.where_expr,
+            group_by: self.group_by,
+            having: self.having,
+            order_by: self.order_by,
+            limit,
+            offset: self.offset,
+            distinct: self.distinct,
+            _state: PhantomData,
+            insert: self.insert,
+        }
+    }
+}
+
+impl<S, D, F, W, G, H, I> SelectQueryBuilder<S, D, F, W, G, H, NA, NA, NA, I> {
+    pub fn order_by<OrderBy>(
+        self,
+        order_by: OrderBy,
+    ) -> SelectQueryBuilder<S, D, F, W, G, H, OrderBy, NA, NA, I>
+    where
+        OrderBy: ExpressionCollection,
+    {
+        SelectQueryBuilder {
+            select: self.select,
+            from: self.from,
+            where_expr: self.where_expr,
+            group_by: self.group_by,
+            having: self.having,
+            order_by: Some(order_by),
+            limit: None,
+            offset: self.offset,
+            distinct: self.distinct,
+            _state: PhantomData,
+            insert: self.insert,
+        }
+    }
+}
+
+impl<S, D, F, W, G, I> SelectQueryBuilder<S, D, F, W, G, NA, NA, NA, NA, I> {
+    pub fn having<Having: Expression>(
+        self,
+        having: Having,
+    ) -> SelectQueryBuilder<S, D, F, W, G, Having, NA, NA, NA, I> {
+        SelectQueryBuilder {
+            select: self.select,
+            from: self.from,
+            where_expr: self.where_expr,
+            group_by: self.group_by,
+            having: Some(having),
+            order_by: Default::default(),
+            limit: Default::default(),
+            offset: self.offset,
+            distinct: self.distinct,
+            _state: PhantomData,
+            insert: self.insert,
+        }
+    }
+}
+
+impl<S, D, F, W, I> SelectQueryBuilder<S, D, F, W, NA, NA, NA, NA, NA, I> {
+    pub fn group_by<GroupBy>(
+        self,
+        group_by: GroupBy,
+    ) -> SelectQueryBuilder<S, D, F, W, GroupBy, NA, NA, NA, NA, I>
+    where
+        GroupBy: ExpressionCollection,
+    {
+        SelectQueryBuilder {
+            select: self.select,
+            from: self.from,
+            where_expr: self.where_expr,
+            group_by: Some(group_by),
+            having: Default::default(),
+            order_by: Default::default(),
+            limit: Default::default(),
+            offset: self.offset,
+            distinct: self.distinct,
+            _state: PhantomData,
+            insert: self.insert,
+        }
+    }
+}
+
+impl<S, D, F, I> SelectQueryBuilder<S, D, F, NA, NA, NA, NA, NA, NA, I> {
+    pub fn where_expr<Where>(
+        self,
+        condition: Where,
+    ) -> SelectQueryBuilder<S, D, F, Where, NA, NA, NA, NA, NA, I>
+    where
+        Where: Expression,
+    {
+        SelectQueryBuilder {
+            select: self.select,
+            from: self.from,
+            where_expr: Some(condition),
+            group_by: Default::default(),
+            having: Default::default(),
+            order_by: Default::default(),
+            limit: Default::default(),
+            offset: self.offset,
+            distinct: self.distinct,
+            _state: PhantomData,
+            insert: self.insert,
+        }
+    }
+}
+
+impl<S, D, I> SelectQueryBuilder<S, D, NA, NA, NA, NA, NA, NA, NA, I> {
+    pub fn from<From: Dataset>(
+        self,
+        from: From,
+    ) -> SelectQueryBuilder<S, D, From, NA, NA, NA, NA, NA, NA, I> {
+        SelectQueryBuilder {
+            select: self.select,
+            from: Some(from),
+            where_expr: Default::default(),
+            group_by: Default::default(),
+            having: Default::default(),
+            order_by: Default::default(),
+            limit: Default::default(),
+            offset: self.offset,
+            distinct: self.distinct,
+            _state: PhantomData,
+            insert: self.insert,
+        }
+    }
+}
+
+impl<S, I> SelectQueryBuilder<S, NA, NA, NA, NA, NA, NA, NA, NA, I> {
+    /// Selects distinct rows, `SELECT DISTINCT`.
+    pub fn distinct(self) -> SelectQueryBuilder<S, bool, NA, NA, NA, NA, NA, NA, NA, I> {
+        SelectQueryBuilder {
+            select: self.select,
+            from: None,
+            where_expr: None,
+            group_by: None,
+            having: None,
+            order_by: None,
+            limit: None,
+            offset: None,
+            distinct: true,
+            _state: PhantomData,
+            insert: self.insert,
+        }
+    }
+}
+
+impl<S, D, From, W, G, H, O, L, Off, I> SelectQuery<From>
+    for SelectQueryBuilder<S, D, From, W, G, H, O, L, Off, I>
 where
     S: ExpressionCollection,
     From: Dataset,
@@ -286,77 +402,5 @@ where
 
     fn is_distinct(&self) -> bool {
         self.is_distinct()
-    }
-}
-
-impl<'t, From, T> SelectQuery<From> for &'t T
-where
-    From: Dataset + 't,
-    T: SelectQuery<From>,
-{
-    fn get_select(&self) -> impl Iterator<Item = impl Expression> + Clone {
-        (**self).get_select()
-    }
-
-    fn get_from(&self) -> &Option<From> {
-        (**self).get_from()
-    }
-
-    fn get_where(&self) -> &Option<impl Expression> {
-        (**self).get_where()
-    }
-
-    fn get_group_by(&self) -> impl Iterator<Item = impl Expression> + Clone {
-        (**self).get_group_by()
-    }
-
-    fn get_having(&self) -> &Option<impl Expression> {
-        (**self).get_having()
-    }
-
-    fn get_order_by(&self) -> impl Iterator<Item = impl Expression> + Clone {
-        (**self).get_order_by()
-    }
-
-    fn get_limit(&self) -> Option<u32> {
-        (**self).get_limit()
-    }
-
-    fn get_offset(&self) -> Option<u32> {
-        (**self).get_offset()
-    }
-
-    fn is_distinct(&self) -> bool {
-        (**self).is_distinct()
-    }
-}
-
-impl<S, From, W, G, H, O, L> SelectQueryBuilder<S, From, W, G, H, O, L>
-where
-    S: ExpressionCollection,
-    From: Dataset,
-    W: Expression,
-    G: ExpressionCollection,
-    H: Expression,
-    O: ExpressionCollection,
-{
-    /// Builds the query for `driver`.
-    pub fn build<D: Driver>(&self, driver: &D) -> Query<D> {
-        let mut query = AnyQuery::default();
-        self.write_into(&driver.sql_writer(), &mut query);
-        query.into()
-    }
-
-    /// Writes the statement into an existing query.
-    pub fn write_into(&self, writer: &impl SqlWriter, out: &mut AnyQuery) {
-        writer.write_select(out, self);
-    }
-
-    /// Erases the builder into a [`BoxQueryBuilder`], to store it and run it later on any executor.
-    pub fn boxed(self) -> BoxQueryBuilder
-    where
-        Self: 'static,
-    {
-        BoxQueryBuilder::new(move |writer, out| self.write_into(writer, out))
     }
 }

@@ -1,5 +1,7 @@
+mod create_schema;
 mod create_table;
 mod delete;
+mod drop_schema;
 mod drop_table;
 mod dyn_writer;
 mod insert_into;
@@ -11,10 +13,12 @@ use crate::{
     AnyQuery, ColumnDef, ColumnRef, Context, Dataset, Driver, Expression, ExpressionVisitor,
     OpPrecedence, Query, SqlWriter, TableRef,
 };
-use std::{borrow::Cow, iter};
+use std::{borrow::Cow, iter, marker::PhantomData};
 
+pub use create_schema::*;
 pub use create_table::*;
 pub use delete::*;
+pub use drop_schema::*;
 pub use drop_table::*;
 pub(crate) use dyn_writer::*;
 pub use insert_into::*;
@@ -29,7 +33,7 @@ impl Sql {
     pub fn select<Select: ExpressionCollection>(
         self,
         select: Select,
-    ) -> SelectQueryBuilder<Select, NA, NA, NA, NA, NA, NA> {
+    ) -> SelectQueryBuilder<Select> {
         SelectQueryBuilder {
             select,
             from: Default::default(),
@@ -40,10 +44,11 @@ impl Sql {
             limit: Default::default(),
             offset: Default::default(),
             distinct: Default::default(),
-            _l: Default::default(),
+            _state: PhantomData,
             insert: NA,
         }
     }
+
     pub fn insert_into(self, table: impl Into<TableRef>) -> InsertIntoQueryBuilder<NA, NA> {
         InsertIntoQueryBuilder {
             table: table.into(),
@@ -53,6 +58,7 @@ impl Sql {
             _update: Default::default(),
         }
     }
+
     pub fn update<From: Dataset>(self, from: From) -> UpdateQueryBuilder<From, (), NA> {
         UpdateQueryBuilder {
             from,
@@ -60,24 +66,52 @@ impl Sql {
             where_expr: Default::default(),
         }
     }
+
     pub fn delete_from<From: Dataset>(self, from: From) -> DeleteQueryBuilder<From, NA> {
         DeleteQueryBuilder {
             from,
             where_expr: Default::default(),
         }
     }
-    pub fn create_table(self, table: impl Into<TableRef>) -> CreateTableQueryBuilder<NA> {
+
+    pub fn create_table(self, table: impl Into<TableRef>) -> CreateTableQueryBuilder {
         CreateTableQueryBuilder {
             table: table.into(),
             if_not_exists: Default::default(),
-            _e: Default::default(),
+            _state: PhantomData,
         }
     }
+
     pub fn drop_table(self, table: impl Into<TableRef>) -> DropTableQueryBuilder<NA> {
         DropTableQueryBuilder {
             table: table.into(),
             if_exists: Default::default(),
             _e: Default::default(),
+        }
+    }
+
+    pub fn create_schema(
+        self,
+        schema: impl Into<Cow<'static, str>>,
+    ) -> CreateSchemaQueryBuilder<NA> {
+        CreateSchemaQueryBuilder {
+            table: TableRef {
+                schema: schema.into(),
+                ..Default::default()
+            },
+            if_not_exists: false,
+            _e: PhantomData,
+        }
+    }
+
+    pub fn drop_schema(self, schema: impl Into<Cow<'static, str>>) -> DropSchemaQueryBuilder<NA> {
+        DropSchemaQueryBuilder {
+            table: TableRef {
+                schema: schema.into(),
+                ..Default::default()
+            },
+            if_exists: false,
+            _e: PhantomData,
         }
     }
 }
@@ -105,44 +139,6 @@ impl BoxQueryBuilder {
     }
 }
 
-#[derive(Default, Debug)]
-pub struct NA;
-
-impl Dataset for NA {
-    fn qualified_columns(&self) -> bool {
-        false
-    }
-    fn write_table_name(
-        &self,
-        _writer: &dyn SqlWriter,
-        _context: &mut Context,
-        _out: &mut AnyQuery,
-    ) {
-    }
-    fn table_ref(&self) -> TableRef {
-        TableRef::default()
-    }
-}
-
-impl OpPrecedence for NA {
-    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
-        0
-    }
-}
-
-impl Expression for NA {
-    fn write_query(&self, _writer: &dyn SqlWriter, _context: &mut Context, _out: &mut AnyQuery) {}
-    fn accept_visitor(
-        &self,
-        _matcher: &mut dyn ExpressionVisitor,
-        _writer: &dyn SqlWriter,
-        _context: &mut Context,
-        _out: &mut AnyQuery,
-    ) -> bool {
-        false
-    }
-}
-
 pub trait ExpressionCollection {
     fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone;
 }
@@ -160,12 +156,6 @@ where
     }
 }
 
-impl ExpressionCollection for NA {
-    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
-        iter::empty::<&dyn Expression>()
-    }
-}
-
 impl ExpressionCollection for ColumnRef {
     fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
         iter::once(self)
@@ -175,5 +165,52 @@ impl ExpressionCollection for ColumnRef {
 impl ExpressionCollection for ColumnDef {
     fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
         iter::once(self)
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct NA;
+
+impl Dataset for NA {
+    fn qualified_columns(&self) -> bool {
+        false
+    }
+
+    fn write_table_name(
+        &self,
+        _writer: &dyn SqlWriter,
+        _context: &mut Context,
+        _out: &mut AnyQuery,
+    ) {
+    }
+
+    fn table_ref(&self) -> TableRef {
+        TableRef::default()
+    }
+}
+
+impl Expression for NA {
+    fn write_query(&self, _writer: &dyn SqlWriter, _context: &mut Context, _out: &mut AnyQuery) {}
+
+    fn accept_visitor(
+        &self,
+        _matcher: &mut dyn ExpressionVisitor,
+        _writer: &dyn SqlWriter,
+        _context: &mut Context,
+        _out: &mut AnyQuery,
+    ) -> bool {
+        false
+    }
+}
+
+impl OpPrecedence for NA {
+    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
+        0
+    }
+}
+
+impl ExpressionCollection for NA {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::empty::<&dyn Expression>()
     }
 }

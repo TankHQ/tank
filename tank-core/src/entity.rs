@@ -13,7 +13,36 @@ use std::{
 
 pub trait AsEntity {
     type Entity: Entity;
+
     fn as_entity(&self) -> &Self::Entity;
+
+    /// Extracts the entity's column values, borrowing when `self` is a reference or moving when owned.
+    fn into_values<'a>(self) -> impl ExactSizeIterator<Item = Value<'a>>
+    where
+        Self: 'a + Sized,
+    {
+        self.as_entity()
+            .row_values()
+            .map(Value::into_owned)
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+}
+
+impl<T: AsEntity> AsEntity for &T {
+    type Entity = T::Entity;
+
+    fn as_entity(&self) -> &Self::Entity {
+        (**self).as_entity()
+    }
+
+    #[inline]
+    fn into_values<'a>(self) -> impl ExactSizeIterator<Item = Value<'a>>
+    where
+        Self: 'a,
+    {
+        self.as_entity().row_values()
+    }
 }
 
 /// Database entity mapping.
@@ -76,7 +105,12 @@ pub trait Entity: AsEntity + Expression {
             let mut query = AnyQuery::with_capacity(2048);
             let writer = executor.driver().sql_writer();
             if create_schema && !Self::table().schema.is_empty() {
-                writer.write_create_schema(&mut query, Self::table(), true);
+                writer.write_create_schema(
+                    &mut query,
+                    Sql()
+                        .create_schema(Self::table().schema.clone())
+                        .if_not_exists(),
+                );
             }
             if !executor.accepts_multiple_statements() && !query.is_empty() {
                 let mut q = query.into_query(executor.driver());
@@ -84,7 +118,12 @@ pub trait Entity: AsEntity + Expression {
                 query = q.into();
                 query.clear(); // Reuse the buffer
             }
-            writer.write_create_table(&mut query, Self::table(), if_not_exists);
+            let create = Sql().create_table(Self::table());
+            if if_not_exists {
+                writer.write_create_table(&mut query, create.if_not_exists());
+            } else {
+                writer.write_create_table(&mut query, create);
+            }
             for column in Self::columns().iter().filter(|c| !c.comment.is_empty()) {
                 if !executor.accepts_multiple_statements() && !query.is_empty() {
                     let mut q = query.into_query(executor.driver());
@@ -120,7 +159,12 @@ pub trait Entity: AsEntity + Expression {
         async move {
             let mut query = AnyQuery::with_capacity(256);
             let writer = executor.driver().sql_writer();
-            writer.write_drop_table(&mut query, Self::table(), if_exists);
+            let drop = Sql().drop_table(Self::table());
+            if if_exists {
+                writer.write_drop_table(&mut query, drop.if_exists());
+            } else {
+                writer.write_drop_table(&mut query, drop);
+            }
             if drop_schema && !Self::table().schema.is_empty() {
                 if !executor.accepts_multiple_statements() {
                     let mut q = query.into_query(executor.driver());
@@ -129,7 +173,10 @@ pub trait Entity: AsEntity + Expression {
                     query = q.into();
                     query.clear();
                 }
-                writer.write_drop_schema(&mut query, Self::table(), true);
+                writer.write_drop_schema(
+                    &mut query,
+                    Sql().drop_schema(Self::table().schema.clone()).if_exists(),
+                );
             }
             executor.execute(query).await.map(|_| ())
         }
@@ -236,10 +283,10 @@ pub trait Entity: AsEntity + Expression {
         Self: Sized,
     {
         let mut query = AnyQuery::with_capacity(128);
-        executor
-            .driver()
-            .sql_writer()
-            .write_delete(&mut query, Self::table(), condition);
+        executor.driver().sql_writer().write_delete(
+            &mut query,
+            Sql().delete_from(Self::table()).where_expr(condition),
+        );
         executor.execute(query)
     }
 

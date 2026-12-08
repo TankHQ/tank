@@ -12,6 +12,11 @@ pub enum DefaultValueType {
 }
 
 impl DefaultValueType {
+    /// Wraps an expression as a column default.
+    pub fn from_expr(expr: impl Expression + Send + Sync + 'static) -> Self {
+        Self::Expression(Arc::new(expr))
+    }
+
     pub const fn is_set(&self) -> bool {
         matches!(
             self,
@@ -78,6 +83,12 @@ impl From<bool> for DefaultValueType {
 
 impl From<&'static str> for DefaultValueType {
     fn from(value: &'static str) -> Self {
+        Self::Value(Value::Varchar(Some(value.into())))
+    }
+}
+
+impl From<String> for DefaultValueType {
+    fn from(value: String) -> Self {
         Self::Value(Value::Varchar(Some(value.into())))
     }
 }

@@ -226,7 +226,7 @@ The first nonempty, case-insensitive `path` query parameter takes precedence. Ot
 >
 > **In-process native work**: connection opening, Arrow query batch fetches, bulk Arrow inserts, and stream cleanup run synchronously against the embedded chDB library.
 
-See [Capabilities](04-capabilities.md), [type mappings](05-types.md#clickhouse-and-chdb), and [raw SQL preparation](09-raw-sql.md#prepared-statements) for shared behavior and limitations.
+See [Capabilities](04-capabilities.md), [type mappings](05-types.md#clickhouse-and-chdb), and [raw SQL preparation](10-raw-sql.md#prepared-statements) for shared behavior and limitations.
 
 ### MongoDB
 MongoDB is your guerrilla special forces unit operating in the "fog of war", gathering intel in whatever format it arrives.

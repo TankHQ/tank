@@ -4,6 +4,7 @@ use crate::{
 };
 use std::fmt;
 
+#[derive(Clone)]
 pub enum Operand<'a> {
     Null,
     LitBool(bool),

@@ -3,10 +3,10 @@ use std::{
     mem,
 };
 use tank_core::{
-    AnyQuery, BinaryOp, BinaryOpType, ColumnDef, ColumnRef, Context, Expression, ExpressionVisitor,
-    GenericSqlWriter, JsonKey, Operand, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter,
-    SqlValueWriter, SqlWriter, TableRef, Value, WriteBinaryOp, WriteCall, possibly_parenthesized,
-    write_escaped,
+    AnyQuery, BinaryOp, BinaryOpType, ColumnDef, ColumnRef, Context, CreateSchemaQuery,
+    DropSchemaQuery, Expression, ExpressionVisitor, GenericSqlWriter, JsonKey, Operand,
+    SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef,
+    Value, WriteBinaryOp, WriteCall, possibly_parenthesized, write_escaped,
 };
 
 /// SQL writer for SQLite dialect.
@@ -272,14 +272,14 @@ impl SqlFragmentWriter for SQLiteSqlWriter {
 }
 
 impl SqlWriter for SQLiteSqlWriter {
-    fn write_create_schema(&self, _out: &mut AnyQuery, _table: &TableRef, _if_not_exists: bool)
+    fn write_create_schema(&self, _out: &mut AnyQuery, _query: impl CreateSchemaQuery)
     where
         Self: Sized,
     {
         // SQLite does not support schema
     }
 
-    fn write_drop_schema(&self, _out: &mut AnyQuery, _table: &TableRef, _if_exists: bool)
+    fn write_drop_schema(&self, _out: &mut AnyQuery, _query: impl DropSchemaQuery)
     where
         Self: Sized,
     {

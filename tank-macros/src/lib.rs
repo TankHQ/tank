@@ -72,6 +72,22 @@ pub fn derive_entity(input: TokenStream) -> TokenStream {
             },
         )
         .collect::<Vec<_>>();
+    let owned_field_values = table
+        .columns
+        .iter()
+        .map(
+            |ColumnMetadata {
+                 ident,
+                 conversion_type,
+                 ..
+             }| match conversion_type {
+                Some(conversion_type) => quote!(::tank::AsValue::as_value(
+                    ::std::convert::Into::<#conversion_type>::into(self.#ident)
+                )),
+                None => quote!(::tank::AsValue::as_value(self.#ident)),
+            },
+        )
+        .collect::<Vec<_>>();
     let columns_len = table.columns.len();
     let write_fields = field_values.iter().enumerate().map(|(i, value)| {
         let sep = (i > 0).then(|| quote!(out.push_str(", ");));
@@ -108,12 +124,13 @@ pub fn derive_entity(input: TokenStream) -> TokenStream {
             fn as_entity(&self) -> &#ident {
                 self
             }
-        }
-
-        impl ::tank::AsEntity for &#ident {
-            type Entity = #ident;
-            fn as_entity(&self) -> &#ident {
-                *self
+            #[inline]
+            fn into_values<'a>(self) -> impl ExactSizeIterator<Item = ::tank::Value<'a>>
+            where
+                Self: 'a,
+            {
+                let values: [::tank::Value<'a>; #columns_len] = [#(#owned_field_values),*];
+                values.into_iter()
             }
         }
 

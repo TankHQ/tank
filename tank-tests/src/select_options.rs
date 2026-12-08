@@ -49,8 +49,8 @@ pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
         .fetch(
             Sql()
                 .select(cols!(OptionRow::bucket))
-                .from(OptionRow::table())
                 .distinct()
+                .from(OptionRow::table())
                 .order_by(bucket_order)
                 .build(&executor.driver()),
         )
@@ -64,8 +64,8 @@ pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
         .fetch(
             Sql()
                 .select(cols!(OptionRow::bucket))
-                .from(OptionRow::table())
                 .distinct()
+                .from(OptionRow::table())
                 .order_by(bucket_order)
                 .limit(Some(2))
                 .offset(Some(1))
@@ -81,8 +81,8 @@ pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
         .fetch(
             Sql()
                 .select(cols!(OptionRow::bucket))
-                .from(OptionRow::table())
                 .distinct()
+                .from(OptionRow::table())
                 .order_by(bucket_order)
                 .offset(Some(2))
                 .build(&executor.driver()),

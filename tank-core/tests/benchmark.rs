@@ -269,15 +269,16 @@ mod tests {
             measure("delete", |out| {
                 WRITER.write_delete(
                     out,
-                    Trade::table(),
-                    expr!(Trade::account >= 500 && Trade::symbol != "AAPL"),
+                    Sql()
+                        .delete_from(Trade::table())
+                        .where_expr(expr!(Trade::account >= 500 && Trade::symbol != "AAPL")),
                 )
             }),
             measure("create_table", |out| {
-                WRITER.write_create_table(out, Wide::table(), true)
+                WRITER.write_create_table(out, Sql().create_table(Wide::table()).if_not_exists())
             }),
             measure("drop_table", |out| {
-                WRITER.write_drop_table(out, Wide::table(), true)
+                WRITER.write_drop_table(out, Sql().drop_table(Wide::table()).if_exists())
             }),
             measure("transaction", |out| {
                 WRITER.write_transaction_begin(out);
