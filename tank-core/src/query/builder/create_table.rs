@@ -3,9 +3,9 @@ use crate::{
 };
 use std::{borrow::Cow, marker::PhantomData};
 
-/// CREATE TABLE [IF NOT EXISTS] table (columns, [PRIMARY KEY (columns)], [UNIQUE (columns)], ...)
+/// `CREATE TABLE [IF NOT EXISTS] table (columns, [PRIMARY KEY (columns)], [UNIQUE (columns)], ...)`
 ///
-/// Use `Sql().create_table(Entity::table())` to start, the table metadata carries the columns and constraints.
+/// Start with `Sql().create_table(Entity::table())` or `Sql().create_table(("schema", "table"))`.
 pub trait CreateTableQuery {
     /// Get the table metadata.
     fn get_table(&self) -> &TableRef;
@@ -24,6 +24,10 @@ impl<T: CreateTableQuery> CreateTableQuery for &T {
     }
 }
 
+/// Typed builder for `CREATE TABLE` statements, enforcing clause order at compile time:
+/// `create_table` -> `if_not_exists` -> `columns` -> `primary_key` -> `unique`.
+///
+/// Start with [`Sql::create_table`](crate::Sql::create_table).
 pub struct CreateTableQueryBuilder<Exists = NA, Columns = NA, PrimaryKey = NA, Unique = NA> {
     pub(crate) table: TableRef,
     pub(crate) if_not_exists: bool,
@@ -31,7 +35,9 @@ pub struct CreateTableQueryBuilder<Exists = NA, Columns = NA, PrimaryKey = NA, U
 }
 
 impl<E, C, P, U> CreateTableQueryBuilder<E, C, P, U> {
-    /// Add a unique constraint from column names.
+    /// Adds a table-level `UNIQUE (...)` constraint from column names. May be called multiple times.
+    ///
+    /// Eg: `.unique(["sector", "slot"])` or `.unique([User::email])`.
     pub fn unique<Name: AsRef<str>>(
         mut self,
         names: impl IntoIterator<Item = Name>,
@@ -45,10 +51,12 @@ impl<E, C, P, U> CreateTableQueryBuilder<E, C, P, U> {
         }
     }
 
+    /// Returns the table metadata, including columns and constraints.
     pub const fn get_table(&self) -> &TableRef {
         &self.table
     }
 
+    /// Returns whether `IF NOT EXISTS` is set.
     pub const fn get_not_exists(&self) -> bool {
         self.if_not_exists
     }
@@ -106,7 +114,9 @@ impl<E, C, P, U> CreateTableQueryBuilder<E, C, P, U> {
 }
 
 impl<E, C> CreateTableQueryBuilder<E, C, NA, NA> {
-    /// Set the primary key, in key order, from column names (replaces the columns marked as key).
+    /// Sets the primary key in explicit key order from column names, replacing any column-level `.primary_key()` marks.
+    ///
+    /// Eg: `.primary_key(["region", "unit_id"])` or `.primary_key([User::id])`.
     pub fn primary_key<Name: AsRef<str>>(
         mut self,
         names: impl IntoIterator<Item = Name>,
@@ -122,7 +132,9 @@ impl<E, C> CreateTableQueryBuilder<E, C, NA, NA> {
 }
 
 impl<E> CreateTableQueryBuilder<E, NA, NA, NA> {
-    /// Specify the columns of the table by providing a list of `ColumnDef` objects.
+    /// Defines the table columns from [`ColumnDef`] items and collects any marked primary keys.
+    ///
+    /// Eg: `.columns([ColumnDef::from_type::<i32>("id").primary_key(), ColumnDef::from_type::<String>("name")])`.
     pub fn columns(
         mut self,
         columns: impl IntoIterator<Item = ColumnDef>,
@@ -162,6 +174,7 @@ impl<E> CreateTableQueryBuilder<E, NA, NA, NA> {
 }
 
 impl CreateTableQueryBuilder<NA, NA, NA, NA> {
+    /// Adds `IF NOT EXISTS` to guard repeated table creation. Must be called right after `.create_table(..)`.
     pub fn if_not_exists(self) -> CreateTableQueryBuilder<bool, NA, NA, NA> {
         CreateTableQueryBuilder {
             table: self.table,

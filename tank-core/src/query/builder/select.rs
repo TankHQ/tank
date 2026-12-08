@@ -4,9 +4,9 @@ use crate::{
 };
 use std::{iter, marker::PhantomData};
 
-/// SELECT [DISTINCT] columns [FROM dataset] [WHERE condition] [GROUP BY columns] [HAVING condition] [ORDER BY columns] [LIMIT n] [OFFSET n]
+/// `SELECT [DISTINCT] columns [FROM dataset] [WHERE condition] [GROUP BY columns] [HAVING condition] [ORDER BY columns] [LIMIT n] [OFFSET n]`
 ///
-/// Create `Sql().select(cols!(User::city, COUNT(*) as population), ...)`.
+/// Start with `Sql().select(columns)`.
 pub trait SelectQuery<From>
 where
     From: Dataset,
@@ -81,6 +81,10 @@ where
     }
 }
 
+/// Typed builder for `SELECT` queries, enforcing SQL clause order at compile time:
+/// `select` -> `distinct` -> `from` -> `where_expr` -> `group_by` -> `having` -> `order_by` -> `limit` -> `offset`.
+///
+/// Start with [`Sql::select`](crate::Sql::select).
 pub struct SelectQueryBuilder<
     Select,
     Distinct = NA,
@@ -115,18 +119,22 @@ where
     H: Expression,
     O: ExpressionCollection,
 {
+    /// Returns the SELECT projection expressions.
     pub fn get_select(&self) -> impl Iterator<Item = impl Expression> + Clone {
         self.select.expr_iter()
     }
 
+    /// Returns the FROM dataset, if set.
     pub const fn get_from(&self) -> &Option<From> {
         &self.from
     }
 
+    /// Returns the WHERE condition expression, if set.
     pub const fn get_where(&self) -> &Option<impl Expression> {
         &self.where_expr
     }
 
+    /// Returns the GROUP BY expressions.
     pub fn get_group_by(&self) -> impl Iterator<Item = impl Expression> + Clone {
         match &self.group_by {
             Some(v) => EitherIterator::Left(v.expr_iter()),
@@ -134,10 +142,12 @@ where
         }
     }
 
+    /// Returns the HAVING condition expression, if set.
     pub const fn get_having(&self) -> &Option<impl Expression> {
         &self.having
     }
 
+    /// Returns the ORDER BY expressions.
     pub fn get_order_by(&self) -> impl Iterator<Item = impl Expression> + Clone {
         match &self.order_by {
             Some(v) => EitherIterator::Left(v.expr_iter()),
@@ -145,14 +155,17 @@ where
         }
     }
 
+    /// Returns the LIMIT row cap, if set.
     pub const fn get_limit(&self) -> Option<u32> {
         self.limit
     }
 
+    /// Returns the OFFSET row skip count, if set.
     pub const fn get_offset(&self) -> Option<u32> {
         self.offset
     }
 
+    /// Returns whether `SELECT DISTINCT` is enabled.
     pub const fn is_distinct(&self) -> bool {
         self.distinct
     }
@@ -189,7 +202,9 @@ where
 }
 
 impl<S, D, F, W, G, H, O, L, I> SelectQueryBuilder<S, D, F, W, G, H, O, L, NA, I> {
-    /// Skips the first `offset` rows.
+    /// Skips the first `offset` rows (`OFFSET n`). Works with or without `.limit(..)`.
+    ///
+    /// Eg: `.offset(Some(20))`.
     pub fn offset(self, offset: Option<u32>) -> SelectQueryBuilder<S, D, F, W, G, H, O, L, u32, I> {
         SelectQueryBuilder {
             select: self.select,
@@ -208,6 +223,9 @@ impl<S, D, F, W, G, H, O, L, I> SelectQueryBuilder<S, D, F, W, G, H, O, L, NA, I
 }
 
 impl<S, D, F, W, G, H, O, I> SelectQueryBuilder<S, D, F, W, G, H, O, NA, NA, I> {
+    /// Caps the maximum number of returned rows (`LIMIT n`).
+    ///
+    /// Eg: `.limit(Some(50))`.
     pub fn limit(self, limit: Option<u32>) -> SelectQueryBuilder<S, D, F, W, G, H, O, u32, NA, I> {
         SelectQueryBuilder {
             select: self.select,
@@ -226,6 +244,9 @@ impl<S, D, F, W, G, H, O, I> SelectQueryBuilder<S, D, F, W, G, H, O, NA, NA, I> 
 }
 
 impl<S, D, F, W, G, H, I> SelectQueryBuilder<S, D, F, W, G, H, NA, NA, NA, I> {
+    /// Sets the `ORDER BY` expressions.
+    ///
+    /// Eg: `.order_by(cols!(User::age DESC, User::name ASC))`.
     pub fn order_by<OrderBy>(
         self,
         order_by: OrderBy,
@@ -250,6 +271,9 @@ impl<S, D, F, W, G, H, I> SelectQueryBuilder<S, D, F, W, G, H, NA, NA, NA, I> {
 }
 
 impl<S, D, F, W, G, I> SelectQueryBuilder<S, D, F, W, G, NA, NA, NA, NA, I> {
+    /// Sets the `HAVING` condition applied after grouping.
+    ///
+    /// Eg: `.having(expr!(COUNT(*) >= 2))`.
     pub fn having<Having: Expression>(
         self,
         having: Having,
@@ -271,6 +295,9 @@ impl<S, D, F, W, G, I> SelectQueryBuilder<S, D, F, W, G, NA, NA, NA, NA, I> {
 }
 
 impl<S, D, F, W, I> SelectQueryBuilder<S, D, F, W, NA, NA, NA, NA, NA, I> {
+    /// Sets the `GROUP BY` expressions.
+    ///
+    /// Eg: `.group_by(User::city)` or `.group_by([User::country, User::city])`.
     pub fn group_by<GroupBy>(
         self,
         group_by: GroupBy,
@@ -295,6 +322,9 @@ impl<S, D, F, W, I> SelectQueryBuilder<S, D, F, W, NA, NA, NA, NA, NA, I> {
 }
 
 impl<S, D, F, I> SelectQueryBuilder<S, D, F, NA, NA, NA, NA, NA, NA, I> {
+    /// Sets the `WHERE` filter condition. Passing `true` omits the `WHERE` clause.
+    ///
+    /// Eg: `.where_expr(expr!(User::active == true && User::age >= 18))`.
     pub fn where_expr<Where>(
         self,
         condition: Where,
@@ -319,6 +349,9 @@ impl<S, D, F, I> SelectQueryBuilder<S, D, F, NA, NA, NA, NA, NA, NA, I> {
 }
 
 impl<S, D, I> SelectQueryBuilder<S, D, NA, NA, NA, NA, NA, NA, NA, I> {
+    /// Sets the `FROM` dataset (table, `(schema, table)` pair, entity `TableRef`, or `join!(..)`).
+    ///
+    /// Eg: `.from(User::table())`, `.from(("ops", "logs"))`, `.from(join!(Book JOIN Author ON Book::author == Author::id))`.
     pub fn from<From: Dataset>(
         self,
         from: From,
@@ -340,7 +373,7 @@ impl<S, D, I> SelectQueryBuilder<S, D, NA, NA, NA, NA, NA, NA, NA, I> {
 }
 
 impl<S, I> SelectQueryBuilder<S, NA, NA, NA, NA, NA, NA, NA, NA, I> {
-    /// Selects distinct rows, `SELECT DISTINCT`.
+    /// Selects distinct rows (`SELECT DISTINCT`). Must be called right after `.select(..)`.
     pub fn distinct(self) -> SelectQueryBuilder<S, bool, NA, NA, NA, NA, NA, NA, NA, I> {
         SelectQueryBuilder {
             select: self.select,

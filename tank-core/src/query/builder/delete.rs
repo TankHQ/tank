@@ -1,9 +1,8 @@
 use crate::{AnyQuery, BoxQueryBuilder, Dataset, Driver, Expression, Query, SqlWriter};
 
-/// DELETE FROM table WHERE condition
+/// `DELETE FROM table WHERE condition`
 ///
-/// Use `Sql().delete_from(dataset).where_expr(condition)` to build.
-/// Pass `true` to `where_expr` to delete every row.
+/// Start with `Sql().delete_from(dataset)`.
 pub trait DeleteQuery<From: Dataset> {
     /// Get the dataset rows are deleted from.
     fn get_from(&self) -> &From;
@@ -26,16 +25,21 @@ where
     }
 }
 
+/// Typed builder for `DELETE FROM` statements, enforcing `.where_expr(..)` before finalizing.
+///
+/// Start with [`Sql::delete_from`](crate::Sql::delete_from).
 pub struct DeleteQueryBuilder<From, Where = ()> {
     pub(crate) from: From,
     pub(crate) where_expr: Option<Where>,
 }
 
 impl<F, W> DeleteQueryBuilder<F, W> {
+    /// Returns the target dataset.
     pub const fn get_from(&self) -> &F {
         &self.from
     }
 
+    /// Returns the WHERE condition expression, if set.
     pub const fn get_where(&self) -> &Option<W> {
         &self.where_expr
     }
@@ -69,6 +73,8 @@ where
 
 impl<F: Dataset> DeleteQueryBuilder<F, ()> {
     /// Sets the `WHERE` condition. Required before finalizing: pass `true` to delete every row.
+    ///
+    /// Eg: `.where_expr(expr!(User::active == false))` or `.where_expr(entity.primary_key_expr())`.
     pub fn where_expr<Where: Expression>(self, condition: Where) -> DeleteQueryBuilder<F, Where> {
         DeleteQueryBuilder {
             from: self.from,

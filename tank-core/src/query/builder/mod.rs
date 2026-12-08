@@ -32,7 +32,8 @@ pub struct Sql();
 impl Sql {
     /// Create a SELECT query builder. Finalize it by calling either: `.build(&driver)`, `.write_into(&driver.sql_writer(), &mut out)` or `.boxed()`.
     ///
-    /// Eg: `Sql().select(cols!(User::city, COUNT(*) as population), ...)`.
+    /// Eg: `Sql().select(User::columns())`, `Sql().select([User::id, User::name])`,
+    /// `Sql().select(User::name)` or `Sql().select(cols!(User::city, COUNT(*) as population), MAX(User::rank), ..)`.
     pub fn select<Select: ExpressionCollection>(
         self,
         select: Select,
@@ -78,6 +79,9 @@ impl Sql {
         }
     }
 
+    /// Create a DELETE FROM query builder. Finalize it by calling either: `.build(&driver)`, `.write_into(&driver.sql_writer(), &mut out)` or `.boxed()`.
+    ///
+    /// Eg: `Sql().delete_from(MyEntity::table())`, `Sql().delete_from(("schema", "table"))`.
     pub fn delete_from<From: Dataset>(self, from: From) -> DeleteQueryBuilder<From> {
         DeleteQueryBuilder {
             from,
@@ -85,6 +89,9 @@ impl Sql {
         }
     }
 
+    /// Create a CREATE TABLE query builder. Finalize it by calling either: `.build(&driver)`, `.write_into(&driver.sql_writer(), &mut out)` or `.boxed()`.
+    ///
+    /// Eg: `Sql().create_table(MyEntity::table())`, `Sql().create_table(("schema", "table"))` or `Sql().create_table("table")`.
     pub fn create_table(self, table: impl Into<TableRef>) -> CreateTableQueryBuilder {
         CreateTableQueryBuilder {
             table: table.into(),
@@ -93,6 +100,9 @@ impl Sql {
         }
     }
 
+    /// Create a DROP TABLE query builder. Finalize it by calling either: `.build(&driver)`, `.write_into(&driver.sql_writer(), &mut out)` or `.boxed()`.
+    ///
+    /// Eg: `Sql().drop_table(MyEntity::table())`, `Sql().drop_table(("schema", "table"))` or `Sql().drop_table("table")`.
     pub fn drop_table(self, table: impl Into<TableRef>) -> DropTableQueryBuilder<NA> {
         DropTableQueryBuilder {
             table: table.into(),
@@ -101,6 +111,9 @@ impl Sql {
         }
     }
 
+    /// Create a CREATE SCHEMA query builder. Finalize it by calling either: `.build(&driver)`, `.write_into(&driver.sql_writer(), &mut out)` or `.boxed()`.
+    ///
+    /// Eg: `Sql().create_schema("operations")`.
     pub fn create_schema(
         self,
         schema: impl Into<Cow<'static, str>>,
@@ -115,6 +128,9 @@ impl Sql {
         }
     }
 
+    /// Create a DROP SCHEMA query builder. Finalize it by calling either: `.build(&driver)`, `.write_into(&driver.sql_writer(), &mut out)` or `.boxed()`.
+    ///
+    /// Eg: `Sql().drop_schema("operations")`.
     pub fn drop_schema(self, schema: impl Into<Cow<'static, str>>) -> DropSchemaQueryBuilder<NA> {
         DropSchemaQueryBuilder {
             table: TableRef {
@@ -150,7 +166,11 @@ impl BoxQueryBuilder {
     }
 }
 
+/// Collection of SQL expressions accepted by clauses such as `select`, `group_by`, `order_by`, and `set`.
+///
+/// Implemented for `cols!(..)`, slices, arrays, cloneable iterators of expressions, single `ColumnRef`/`ColumnDef`, and `NA`.
 pub trait ExpressionCollection {
+    /// Returns a cloneable iterator over the expressions in this collection.
     fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone;
 }
 
@@ -179,6 +199,7 @@ impl ExpressionCollection for ColumnDef {
     }
 }
 
+/// Placeholder marker for omitted optional builder clauses (and empty wildcard projections in `Sql().select(NA)`).
 #[derive(Default, Debug)]
 pub struct NA;
 

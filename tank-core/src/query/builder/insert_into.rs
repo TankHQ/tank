@@ -5,10 +5,9 @@ use crate::{
 };
 use std::{borrow::Cow, iter, marker::PhantomData};
 
-/// INSERT INTO table (columns) VALUES (values), ... [ON CONFLICT (primary key) DO UPDATE SET ...]
+/// `INSERT INTO table (columns) VALUES (values), ... [ON CONFLICT (primary key) DO UPDATE SET ...]`
 ///
-/// Use `Sql().insert_into(table)` to start.
-/// Then `values(&entities)`, `columns(names).values(rows)` or `select(columns).from(dataset)...`.
+/// Start with `Sql().insert_into(table)`.
 pub trait InsertIntoQuery {
     /// Dataset of the SELECT producing the rows, unused for rows of values.
     type From: Dataset;
@@ -56,6 +55,9 @@ impl<T: InsertIntoQuery> InsertIntoQuery for &T {
     }
 }
 
+/// Typed builder for `INSERT INTO` statements (entities, explicit value/expression rows, upserts, and `INSERT ... SELECT`).
+///
+/// Start with [`Sql::insert_into`](crate::Sql::insert_into).
 pub struct InsertIntoQueryBuilder<Values, Update> {
     pub(crate) table: TableRef,
     pub(crate) columns: Cow<'static, [ColumnDef]>,
@@ -123,6 +125,8 @@ where
 
 impl InsertIntoQueryBuilder<(), NA> {
     /// Insert rows of expressions following the columns order.
+    ///
+    /// Eg: `.values([cols!(?, ?), cols!(?, ?)])` or `.values([[1.as_value(), "a".as_value()]])`.
     pub fn values<Rows>(self, rows: Rows) -> InsertIntoQueryBuilder<Rows::IntoIter, NA>
     where
         Rows: IntoIterator,
@@ -134,6 +138,8 @@ impl InsertIntoQueryBuilder<(), NA> {
     }
 
     /// Insert the rows of a SELECT, continued like any SELECT, into the columns.
+    ///
+    /// Eg: `.select(User::columns())`, `.select([User::id, User::name])` or `.select(cols!(User::id, LOWER(User::name)))`.
     pub fn select<S: ExpressionCollection>(self, select: S) -> InsertSelectQueryBuilder<S> {
         SelectQueryBuilder {
             select,
@@ -152,7 +158,9 @@ impl InsertIntoQueryBuilder<(), NA> {
 }
 
 impl InsertIntoQueryBuilder<NA, NA> {
-    /// Insert entities, the columns and their values.
+    /// Insert entities, taking the columns and values from `AsEntity` (borrowed slices, owned arrays, filtered or mapped iterators).
+    ///
+    /// Eg: `.values(&entities)`, `.values([&a, &b])`, or `.values(items.iter().filter(|x| x.active))`.
     pub fn values<'a, Entities>(
         mut self,
         entities: Entities,
@@ -173,6 +181,8 @@ impl InsertIntoQueryBuilder<NA, NA> {
     }
 
     /// Name the columns of the values or of the SELECT that follow.
+    ///
+    /// Eg: `.columns([User::id, User::name])`, `.columns(User::columns())`, or `.columns(["id", "name"])`.
     pub fn columns<Col: Into<ColumnDef>>(
         mut self,
         columns: impl IntoIterator<Item = Col>,
@@ -182,6 +192,8 @@ impl InsertIntoQueryBuilder<NA, NA> {
     }
 
     /// Insert the rows of a SELECT, continued like any SELECT, matched to the table columns by position.
+    ///
+    /// Eg: `.select(User::columns())`, `.select([User::id, User::name])` or `.select(cols!(User::id, LOWER(User::name)))`.
     pub fn select<S: ExpressionCollection>(self, select: S) -> InsertSelectQueryBuilder<S> {
         self.with((), false).select(select)
     }
@@ -218,6 +230,9 @@ where
     }
 }
 
+/// Typed builder for `INSERT INTO ... SELECT ...`, continuing with all [`SelectQueryBuilder`] clauses.
+///
+/// Start with `.select(columns)` on [`InsertIntoQueryBuilder`].
 pub type InsertSelectQueryBuilder<
     S,
     D = NA,

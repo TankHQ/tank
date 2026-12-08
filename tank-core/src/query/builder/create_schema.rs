@@ -1,9 +1,9 @@
 use crate::{AnyQuery, BoxQueryBuilder, Driver, NA, Query, SqlWriter, TableRef};
 use std::marker::PhantomData;
 
-/// CREATE SCHEMA [IF NOT EXISTS] schema
+/// `CREATE SCHEMA [IF NOT EXISTS] schema`
 ///
-/// Use `Sql().create_schema(name)` to start.
+/// Start with `Sql().create_schema(name)`.
 pub trait CreateSchemaQuery {
     /// Get the table reference carrying the schema name.
     fn get_table(&self) -> &TableRef;
@@ -22,6 +22,9 @@ impl<T: CreateSchemaQuery> CreateSchemaQuery for &T {
     }
 }
 
+/// Typed builder for `CREATE SCHEMA` statements (rendered as `CREATE DATABASE` on ClickHouse/chDB and `CREATE KEYSPACE` on ScyllaDB/Cassandra).
+///
+/// Start with [`Sql::create_schema`](crate::Sql::create_schema).
 pub struct CreateSchemaQueryBuilder<Exists> {
     pub(crate) table: TableRef,
     pub(crate) if_not_exists: bool,
@@ -29,10 +32,12 @@ pub struct CreateSchemaQueryBuilder<Exists> {
 }
 
 impl<E> CreateSchemaQueryBuilder<E> {
+    /// Returns the table reference carrying the schema name.
     pub const fn get_table(&self) -> &TableRef {
         &self.table
     }
 
+    /// Returns whether `IF NOT EXISTS` is set.
     pub const fn get_not_exists(&self) -> bool {
         self.if_not_exists
     }
@@ -59,6 +64,7 @@ impl<E> CreateSchemaQueryBuilder<E> {
 }
 
 impl CreateSchemaQueryBuilder<NA> {
+    /// Adds `IF NOT EXISTS` to guard repeated schema creation.
     pub fn if_not_exists(self) -> CreateSchemaQueryBuilder<bool> {
         CreateSchemaQueryBuilder {
             table: self.table,

@@ -1,9 +1,9 @@
 use crate::{AnyQuery, BoxQueryBuilder, Driver, NA, Query, SqlWriter, TableRef};
 use std::marker::PhantomData;
 
-/// DROP SCHEMA [IF EXISTS] schema
+/// `DROP SCHEMA [IF EXISTS] schema`
 ///
-/// Use `Sql().drop_schema(name)` to start.
+/// Start with `Sql().drop_schema(name)`.
 pub trait DropSchemaQuery {
     /// Get the table reference carrying the schema name.
     fn get_table(&self) -> &TableRef;
@@ -22,6 +22,9 @@ impl<T: DropSchemaQuery> DropSchemaQuery for &T {
     }
 }
 
+/// Typed builder for `DROP SCHEMA` statements (rendered as `DROP DATABASE` on ClickHouse/chDB and `DROP KEYSPACE` on ScyllaDB/Cassandra).
+///
+/// Start with [`Sql::drop_schema`](crate::Sql::drop_schema).
 pub struct DropSchemaQueryBuilder<Exists> {
     pub(crate) table: TableRef,
     pub(crate) if_exists: bool,
@@ -29,10 +32,12 @@ pub struct DropSchemaQueryBuilder<Exists> {
 }
 
 impl<E> DropSchemaQueryBuilder<E> {
+    /// Returns the table reference carrying the schema name.
     pub const fn get_table(&self) -> &TableRef {
         &self.table
     }
 
+    /// Returns whether `IF EXISTS` is set.
     pub const fn get_exists(&self) -> bool {
         self.if_exists
     }
@@ -59,6 +64,7 @@ impl<E> DropSchemaQueryBuilder<E> {
 }
 
 impl DropSchemaQueryBuilder<NA> {
+    /// Adds `IF EXISTS` to ignore missing schemas.
     pub fn if_exists(self) -> DropSchemaQueryBuilder<bool> {
         DropSchemaQueryBuilder {
             table: self.table,

@@ -1,9 +1,9 @@
 use crate::{AnyQuery, BoxQueryBuilder, Driver, NA, Query, SqlWriter, TableRef};
 use std::marker::PhantomData;
 
-/// DROP TABLE [IF EXISTS] table
+/// `DROP TABLE [IF EXISTS] table`
 ///
-/// Use `Sql().drop_table(table)` to start.
+/// Start with `Sql().drop_table(table)`.
 pub trait DropTableQuery {
     /// Get the table metadata.
     fn get_table(&self) -> &TableRef;
@@ -22,6 +22,9 @@ impl<T: DropTableQuery> DropTableQuery for &T {
     }
 }
 
+/// Typed builder for `DROP TABLE` statements.
+///
+/// Start with [`Sql::drop_table`](crate::Sql::drop_table).
 pub struct DropTableQueryBuilder<Exists> {
     pub(crate) table: TableRef,
     pub(crate) if_exists: bool,
@@ -29,10 +32,12 @@ pub struct DropTableQueryBuilder<Exists> {
 }
 
 impl<E> DropTableQueryBuilder<E> {
+    /// Returns the target table metadata.
     pub const fn get_table(&self) -> &TableRef {
         &self.table
     }
 
+    /// Returns whether `IF EXISTS` is set.
     pub const fn get_exists(&self) -> bool {
         self.if_exists
     }
@@ -59,6 +64,7 @@ impl<E> DropTableQueryBuilder<E> {
 }
 
 impl DropTableQueryBuilder<NA> {
+    /// Adds `IF EXISTS` to ignore missing tables.
     pub fn if_exists(self) -> DropTableQueryBuilder<bool> {
         DropTableQueryBuilder {
             table: self.table,
