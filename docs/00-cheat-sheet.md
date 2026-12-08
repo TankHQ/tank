@@ -43,7 +43,7 @@ let pool = MySQLDriver::mysql()
 
 <<< @/../tank-tests/src/cheat_sheet.rs#cheat-sheet-entity [Rust]
 
-`primary_key` is composite: `unit_id` is the partition key and `region` is the clustering key (relevant for Scylla/Cassandra). `clustering_key` is ignored by SQL drivers.
+`primary_key` is composite: `unit_id` is the partition key and `region` is the clustering key (relevant for Scylla/Cassandra, ignored by other drivers that normally just emits `PRIMARY_KEY (id, region)`).
 The `transient_cache` field is not stored in the table.
 
 ### Conversion Types
@@ -58,15 +58,21 @@ Tank calls `NotesWrap::from(field_value)` when writing and reconstructs the fiel
 
 <<< @/../tank-tests/src/cheat_sheet.rs#cheat-sheet-table-setup [Rust]
 
+See also [Query Builder: Create table](#create-table) and [Query Builder: Drop table](#drop-table).
+
 ## Insert
 
 <<< @/../tank-tests/src/cheat_sheet.rs#cheat-sheet-insert [Rust]
 
 `insert_many` and `append` accept any iterable yielding entity values or references.
 
+See also [Query Builder: Insert](#insert).
+
 ## Save and Delete
 
 <<< @/../tank-tests/src/cheat_sheet.rs#cheat-sheet-save-delete [Rust]
+
+See also [Query Builder: Delete](#delete).
 
 > [!NOTE]
 > The Entity must have a primary key for this to work. It adds an `ON CONFLICT` clause that turns the insertion into an update statement.
@@ -78,6 +84,8 @@ Tank calls `NotesWrap::from(field_value)` when writing and reconstructs the fiel
 ## Delete Many
 
 <<< @/../tank-tests/src/cheat_sheet.rs#cheat-sheet-delete-many [Rust]
+
+See also [Query Builder: Delete](#delete).
 
 ## Transaction
 

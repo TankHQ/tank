@@ -102,10 +102,10 @@ use uuid::Uuid;
 pub struct Deployment {
     #[tank(primary_key)]
     pub unit_id: Uuid,
-    #[tank(name = "callsign")]
     pub callsign: String,
     pub region: String,
     pub casualties: i32,
+    #[tank(name = "operational")]
     pub is_operational: bool,
     #[tank(ignore)]
     pub transient_cache: HashMap<String, String>,

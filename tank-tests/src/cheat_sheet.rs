@@ -56,10 +56,10 @@ use uuid::Uuid;
     primary_key = (Self::unit_id, Self::region),
 )]
 struct EntityExample {
+    #[tank(name = "id")]
     unit_id: Uuid,
     #[tank(clustering_key)]
     region: String,
-    #[tank(name = "callsign")]
     callsign: String,
     casualties: i32,
     #[tank(conversion_type = NotesWrap)]
