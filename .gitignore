@@ -1,7 +1,8 @@
-docs/node_modules/
-docs/.vitepress/cache/
-docs/.vitepress/dist/
-target/
+.npm/
 *.crt
 *.key
 *.pem
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+docs/node_modules/
+target/

@@ -55,7 +55,7 @@ h1 .text {
     content: "";
     position: absolute;
     top: calc(100% - 2px);
-    left: calc(50% - 8px);
+    left: calc(50% - 30px);
     width: 44px;
     height: 26px;
     background: var(--vp-c-brand-1);
@@ -67,7 +67,7 @@ h1 .text {
     content: "In a hurry?";
     position: absolute;
     top: calc(100% + 11px);
-    left: calc(50% + 40px);
+    left: calc(50% + 18px);
     font: 300 13px/0.8 var(--vp-font-family-mono);
     color: var(--vp-c-brand-1);
     white-space: nowrap;
