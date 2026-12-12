@@ -1,4 +1,8 @@
+.cache/
+.cargo/
+.duckdb/
 .npm/
+.rustup/
 *.crt
 *.key
 *.pem

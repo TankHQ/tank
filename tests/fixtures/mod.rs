@@ -16,12 +16,6 @@ pub struct GenericDriver;
 
 pub const DRIVER: GenericDriver = GenericDriver;
 
-impl fmt::Display for GenericDriver {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("generic")
-    }
-}
-
 impl Driver for GenericDriver {
     type Connection = Self;
     type SqlWriter = GenericSqlWriter;
@@ -31,28 +25,6 @@ impl Driver for GenericDriver {
 
     fn sql_writer(&self) -> Self::SqlWriter {
         GenericSqlWriter::new()
-    }
-}
-
-impl Prepared for GenericDriver {
-    fn as_any(self: Box<Self>) -> Box<dyn Any> {
-        self
-    }
-
-    fn clear_bindings(&mut self) -> Result<&mut Self> {
-        Ok(self)
-    }
-
-    fn bind(&mut self, _: impl AsValue) -> Result<&mut Self> {
-        Ok(self)
-    }
-
-    fn bind_index(&mut self, _: impl AsValue, _: u64) -> Result<&mut Self> {
-        Ok(self)
-    }
-
-    fn is_empty(&self) -> bool {
-        true
     }
 }
 
@@ -87,5 +59,33 @@ impl Transaction<'_> for GenericDriver {
 
     fn rollback(self) -> impl Future<Output = Result<()>> + Send {
         future::ready(Ok(()))
+    }
+}
+
+impl Prepared for GenericDriver {
+    fn as_any(self: Box<Self>) -> Box<dyn Any> {
+        self
+    }
+
+    fn clear_bindings(&mut self) -> Result<&mut Self> {
+        Ok(self)
+    }
+
+    fn bind(&mut self, _: impl AsValue) -> Result<&mut Self> {
+        Ok(self)
+    }
+
+    fn bind_index(&mut self, _: impl AsValue, _: u64) -> Result<&mut Self> {
+        Ok(self)
+    }
+
+    fn is_empty(&self) -> bool {
+        true
+    }
+}
+
+impl fmt::Display for GenericDriver {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("generic")
     }
 }
