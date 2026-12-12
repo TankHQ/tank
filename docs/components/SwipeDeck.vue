@@ -81,7 +81,11 @@
     }
 
     const down = (e) => {
-        if ((e.pointerType === "mouse" && e.button !== 0) || !cards[top]?.contains(e.target) || e.target.closest("button")) return
+        if ((e.pointerType === "mouse" && e.button !== 0)
+            || !cards[top]?.contains(e.target)
+            || e.target.closest("button")) {
+            return
+        }
         sx = e.clientX
         sy = e.clientY
         t0 = performance.now()
