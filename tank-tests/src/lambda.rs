@@ -128,17 +128,20 @@ pub async fn lambda(executor: &mut impl Executor) -> Result<()> {
         assert_eq!(filtered, [1, 2, 3]);
     }
 
+    // Compose TRANSFORM and FILTER
     let factor_value = pin!(
         executor
             .fetch(
                 Sql()
                     .select(cols!(
                         LambdaItem::factor,
-                        TRANSFORM(FILTER(LambdaItem::values, |v| v >= 3)),
-                        |v| LambdaItem::factor * v
+                        TRANSFORM(
+                            FILTER(LambdaItem::values, |v| v >= 3),
+                            |v| LambdaItem::factor * v
+                        )
                     ))
                     .from(LambdaItem::table())
-                    .where_expr(expr!(LambdaItem::id == 2))
+                    .where_expr(expr!(LambdaItem::id == 3))
                     .build(&executor.driver()),
             )
             .and_then(|row| async move {
