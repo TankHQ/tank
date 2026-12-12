@@ -16,7 +16,9 @@
     const sync = (skip) => {
         const n = cards.length
         cards.forEach((el, i) => {
-            if (el === skip) return
+            if (el === skip) {
+                return
+            }
             const d = (i - top + n) % n
             const s = Math.min(d, CARDS)
             Object.assign(el.style, {
@@ -61,7 +63,9 @@
         const vy = dy / dt
         const swiped = axis === "x" && (Math.abs(dx) > 120 || Math.hypot(vx, vy) > 0.55)
         stop()
-        if (!swiped || !cards.length) return sync()
+        if (!swiped || !cards.length) {
+            return sync()
+        }
         const fast = Math.hypot(vx, vy) > 0.5
         const ux = fast ? vx : Math.sign(dx || 1) * 0.9
         const uy = fast ? vy : (dy / (Math.abs(dx) || 1)) * 0.2
@@ -97,11 +101,11 @@
 
     onMounted(() => {
         cards = [...root.value.querySelectorAll(":scope > div[class*='language-']")]
-        const groups = [...root.value.querySelectorAll(":scope > .vp-code-group")]
+        let groups = [...root.value.querySelectorAll(":scope > .vp-code-group")]
         for (let i = cards.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1))
-                ;[cards[i], cards[j]] = [cards[j], cards[i]]
-                ;[groups[i], groups[j]] = [groups[j], groups[i]]
+            [cards[i], cards[j]] = [cards[j], cards[i]]
+            [groups[i], groups[j]] = [groups[j], groups[i]]
         }
         sync()
         terminal.value?.init(groups)
@@ -117,7 +121,7 @@
     <section ref="root" class="swipe-deck" @pointerdown="down">
         <slot />
         <div class="arrow" aria-hidden="true">
-            <span>executes</span>
+            <span>Executes</span>
             <b>&darr;</b>
         </div>
         <Terminal ref="terminal" />

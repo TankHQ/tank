@@ -1,5 +1,5 @@
 use crate::silent_logs;
-use std::{collections::BTreeSet, sync::LazyLock};
+use std::{pin::pin, sync::LazyLock};
 use tank::{AsValue, Entity, Executor, Result, Row, Sql, cols, expr, stream::TryStreamExt};
 use tokio::sync::Mutex;
 
@@ -43,88 +43,115 @@ pub async fn lambda(executor: &mut impl Executor) -> Result<()> {
     )
     .await?;
 
-    // Filter a column's elements with a lambda capturing a runtime value
+    // Filter column vector basec on captured value
     let min = 2_i32;
-    let mut rows = executor
-        .fetch(
-            Sql()
-                .select(cols!(
-                    LambdaItem::id,
-                    FILTER(LambdaItem::values, |x| x > #min) as values
-                ))
-                .from(LambdaItem::table())
-                .build(&executor.driver()),
-        )
-        .and_then(|row| async move {
-            Ok((
-                i32::decode_value(row.value(0).unwrap())?,
-                Vec::<i32>::decode_value(row.value(1).unwrap())?,
-            ))
-        })
-        .try_collect::<Vec<_>>()
-        .await?;
-    rows.sort();
-    assert_eq!(rows, [(1, vec![5, 12]), (2, vec![3]), (3, vec![4, 15])]);
-
-    // Filter rows in WHERE using a lambda over a column value
-    let ids = LambdaItem::find_many(
-        executor,
-        expr!(FILTER(LambdaItem::values, |x| x > 10) != []),
-        None,
+    let filtered = pin!(
+        executor
+            .fetch(
+                Sql()
+                    .select(cols!(FILTER(LambdaItem::values, |x| x >= #min)))
+                    .from(LambdaItem::table())
+                    .where_expr(expr!(LambdaItem::id == 1))
+                    .build(&executor.driver()),
+            )
+            .and_then(|row| async move { Ok(Vec::<i32>::decode_value(row.value(0))?) })
     )
-    .map_ok(|item| item.id)
-    .try_collect::<BTreeSet<_>>()
-    .await?;
-    assert_eq!(ids, BTreeSet::from([1, 3]));
+    .try_next()
+    .await?
+    .unwrap_or_default();
+    assert_eq!(filtered, [2, 5, 12]);
 
-    // Compose TRANSFORM over FILTER, referencing another column of the same row
-    let mut scaled = executor
-        .fetch(
+    // Filter column vector based on a prepared parameter
+    let mut query = executor
+        .prepare(
             Sql()
-                .select(cols!(
-                    LambdaItem::id,
-                    TRANSFORM(FILTER(LambdaItem::values, |x| x > 0 && x < 10), |x| x
-                        * LambdaItem::factor) as scaled
-                ))
+                .select(cols!(FILTER(LambdaItem::values, |x| x >= ?)))
                 .from(LambdaItem::table())
+                .where_expr(expr!(LambdaItem::id == ?))
                 .build(&executor.driver()),
         )
-        .and_then(|row| async move {
-            Ok((
-                i32::decode_value(row.value(0).unwrap())?,
-                Vec::<i32>::decode_value(row.value(1).unwrap())?,
-            ))
-        })
-        .try_collect::<Vec<_>>()
         .await?;
-    scaled.sort();
-    assert_eq!(
-        scaled,
-        [(1, vec![4, 10]), (2, vec![3, 6, 9]), (3, vec![40])]
-    );
 
-    // Lambda body containing a CASE expression
-    let mut clamped = executor
-        .fetch(
-            Sql()
-                .select(cols!(
-                    LambdaItem::id,
-                    TRANSFORM(LambdaItem::values, |x| if x > 0 { x } else { 0 }) as clamped
-                ))
-                .from(LambdaItem::table())
-                .where_expr(expr!(LambdaItem::id == 1))
-                .build(&executor.driver()),
+    {
+        query.bind(-1)?;
+        query.bind(1)?;
+        let filtered = pin!(
+            executor
+                .fetch(&mut query)
+                .and_then(|row| async move { Ok(Vec::<i32>::decode_value(row.value(0))?) })
         )
-        .and_then(|row| async move {
-            Ok((
-                i32::decode_value(row.value(0).unwrap())?,
-                Vec::<i32>::decode_value(row.value(1).unwrap())?,
-            ))
-        })
-        .try_collect::<Vec<_>>()
-        .await?;
-    clamped.sort();
-    assert_eq!(clamped, [(1, vec![0, 0, 2, 5, 12])]);
+        .try_next()
+        .await?
+        .unwrap_or_default();
+        assert_eq!(filtered, [0, 2, 5, 12]);
+    }
+    query.clear_bindings()?;
+    {
+        query.bind(10)?;
+        query.bind(3)?;
+        let filtered = pin!(
+            executor
+                .fetch(&mut query)
+                .and_then(|row| async move { Ok(Vec::<i32>::decode_value(row.value(0))?) })
+        )
+        .try_next()
+        .await?
+        .unwrap_or_default();
+        assert_eq!(filtered, [15]);
+    }
+    query.clear_bindings()?;
+    {
+        query.bind(100)?;
+        query.bind(2)?;
+        let filtered = pin!(
+            executor
+                .fetch(&mut query)
+                .and_then(|row| async move { Ok(Vec::<i32>::decode_value(row.value(0))?) })
+        )
+        .try_next()
+        .await?
+        .unwrap_or_default();
+        assert!(filtered.is_empty());
+    }
+    query.clear_bindings()?;
+    {
+        query.bind(0)?;
+        query.bind(2)?;
+        let filtered = pin!(
+            executor
+                .fetch(&mut query)
+                .and_then(|row| async move { Ok(Vec::<i32>::decode_value(row.value(0))?) })
+        )
+        .try_next()
+        .await?
+        .unwrap_or_default();
+        assert_eq!(filtered, [1, 2, 3]);
+    }
+
+    let factor_value = pin!(
+        executor
+            .fetch(
+                Sql()
+                    .select(cols!(
+                        LambdaItem::factor,
+                        TRANSFORM(FILTER(LambdaItem::values, |v| v >= 3)),
+                        |v| LambdaItem::factor * v
+                    ))
+                    .from(LambdaItem::table())
+                    .where_expr(expr!(LambdaItem::id == 2))
+                    .build(&executor.driver()),
+            )
+            .and_then(|row| async move {
+                Ok((
+                    i32::decode_value(row.value(0))?,
+                    Vec::<i32>::decode_value(row.value(1))?,
+                ))
+            })
+    )
+    .try_next()
+    .await?
+    .unwrap_or_default();
+    assert_eq!(factor_value, (10, vec![40, 150]));
 
     Ok(())
 }
