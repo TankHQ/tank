@@ -286,4 +286,67 @@ fn write_match_expression() {
             }
         );
     }
+    {
+        let mut out = MongoDBSqlWriter::make_prepared();
+        expr!(!(Table::col_a == Table::col_b)).accept_visitor(
+            &mut WriteMatchExpression::new(),
+            &WRITER,
+            &mut Context::empty(),
+            &mut out,
+        );
+        assert_eq!(
+            *out.as_prepared::<MongoDBDriver>()
+                .and_then(MongoDBPrepared::current_bson)
+                .and_then(Bson::as_document_mut)
+                .expect("Wrong result type"),
+            doc! {
+                "$expr": {
+                    "$ne": ["$col_a", "$second_column"]
+                }
+            }
+        );
+    }
+    {
+        let mut out = MongoDBSqlWriter::make_prepared();
+        expr!(!(Table::col_a + 1 == 5)).accept_visitor(
+            &mut WriteMatchExpression::new(),
+            &WRITER,
+            &mut Context::empty(),
+            &mut out,
+        );
+        assert_eq!(
+            *out.as_prepared::<MongoDBDriver>()
+                .and_then(MongoDBPrepared::current_bson)
+                .and_then(Bson::as_document_mut)
+                .expect("Wrong result type"),
+            doc! {
+                "$expr": {
+                    "$ne": [
+                        { "$add": ["$col_a", Bson::Int64(1)] },
+                        Bson::Int64(5),
+                    ]
+                }
+            }
+        );
+    }
+    {
+        let mut out = MongoDBSqlWriter::make_prepared();
+        expr!(!(Table::col_a == ?)).accept_visitor(
+            &mut WriteMatchExpression::new(),
+            &WRITER,
+            &mut Context::empty(),
+            &mut out,
+        );
+        assert_eq!(
+            *out.as_prepared::<MongoDBDriver>()
+                .and_then(MongoDBPrepared::current_bson)
+                .and_then(Bson::as_document_mut)
+                .expect("Wrong result type"),
+            doc! {
+                "$expr": {
+                    "$ne": ["$col_a", "$$param_0"]
+                }
+            }
+        );
+    }
 }

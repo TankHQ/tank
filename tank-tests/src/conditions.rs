@@ -178,5 +178,11 @@ pub async fn conditions(executor: &mut impl Executor) -> Result<()> {
         .count()
         .await;
     assert_eq!(count, 1, "Should find 1 entry with `NOT verified`");
+
+    let count = ConditionEntry::find_many(executor, expr!(!(ConditionEntry::id + 1 == 3)), None)
+        .map(Result::unwrap)
+        .count()
+        .await;
+    assert_eq!(count, 3, "Should find 3 entries with `NOT (id + 1 = 3)`");
     Ok(())
 }

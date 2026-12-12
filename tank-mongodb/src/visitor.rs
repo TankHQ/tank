@@ -300,7 +300,6 @@ impl ExpressionVisitor for WriteMatchExpression<'_> {
         value: &UnaryOp<&dyn Expression>,
     ) -> bool {
         let top = !self.started;
-        self.started = true;
         if top && value.op == UnaryOpType::Not {
             let mut handled = false;
             {
@@ -313,9 +312,11 @@ impl ExpressionVisitor for WriteMatchExpression<'_> {
                     .accept_visitor(&mut rewriter, writer, context, out);
             }
             if handled {
+                self.started = true;
                 return false;
             }
         }
+        self.started = true;
         let mut negate_number = NegateNumber::default();
         let is_expr = !(value.op == UnaryOpType::Negative
             && value
