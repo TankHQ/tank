@@ -514,7 +514,11 @@ fn value_try_as() {
         Value::Varchar(Some("x".into()))
     );
 
-    assert!(Value::Int32(Some(5)).try_as(&Value::Json(None)).is_err());
+    assert_eq!(
+        Value::Int32(Some(5)).try_as(&Value::Json(None)).unwrap(),
+        Value::Json(Some(serde_json::json!(5)))
+    );
+    assert!(Value::Int32(Some(5)).try_as(&Value::Unknown(None)).is_err());
     assert!(
         Value::Int32(Some(5))
             .try_as(&Value::Array(

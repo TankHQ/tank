@@ -1,4 +1,3 @@
-use self::Value::*;
 use crate::{
     AnyQuery, AsValue, Error, Expression, GenericSqlWriter, Result, TableRef, interval::Interval,
 };
@@ -227,40 +226,12 @@ impl<'a> Value<'a> {
         }
         if self.is_null() {
             return match target_type {
-                Value::Null
-                | Value::Boolean(..)
-                | Value::Int8(..)
-                | Value::Int16(..)
-                | Value::Int32(..)
-                | Value::Int64(..)
-                | Value::Int128(..)
-                | Value::UInt8(..)
-                | Value::UInt16(..)
-                | Value::UInt32(..)
-                | Value::UInt64(..)
-                | Value::UInt128(..)
-                | Value::Float32(..)
-                | Value::Float64(..)
-                | Value::Decimal(..)
-                | Value::Char(..)
-                | Value::Varchar(..)
-                | Value::Blob(..)
-                | Value::Date(..)
-                | Value::Time(..)
-                | Value::Timestamp(..)
-                | Value::TimestampWithTimezone(..)
-                | Value::Interval(..)
-                | Value::Uuid(..)
-                | Value::IpAddr(..)
-                | Value::Array(..)
-                | Value::List(..)
-                | Value::Map(..)
-                | Value::Json(..) => Ok(target_type.as_null().into_owned()),
-                _ => Err(anyhow!(
+                Value::Struct(..) | Value::Unknown(..) => Err(anyhow!(
                     "Cannot convert value {:?} to {:?}",
                     self,
                     target_type
                 )),
+                _ => Ok(target_type.as_null().into_owned()),
             };
         }
         match target_type {
@@ -585,14 +556,10 @@ impl PartialEq for Value<'_> {
             (Self::UInt64(l), Self::UInt64(r)) => l == r,
             (Self::UInt128(l), Self::UInt128(r)) => l == r,
             (Self::Float32(l), Self::Float32(r)) => {
-                l == r
-                    || l.and_then(|l| r.and_then(|r| Some(l.is_nan() && r.is_nan())))
-                        .unwrap_or_default()
+                l == r || matches!((l, r), (Some(l), Some(r)) if l.is_nan() && r.is_nan())
             }
             (Self::Float64(l), Self::Float64(r)) => {
-                l == r
-                    || l.and_then(|l| r.and_then(|r| Some(l.is_nan() && r.is_nan())))
-                        .unwrap_or_default()
+                l == r || matches!((l, r), (Some(l), Some(r)) if l.is_nan() && r.is_nan())
             }
             (Self::Decimal(l, l_width, l_scale), Self::Decimal(r, r_width, r_scale)) => {
                 l == r && l_width == r_width && l_scale == r_scale
@@ -629,53 +596,50 @@ impl Hash for Value<'_> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         discriminant(self).hash(state);
         match self {
-            Null => {}
-            Boolean(v) => v.hash(state),
-            Int8(v) => v.hash(state),
-            Int16(v) => v.hash(state),
-            Int32(v) => v.hash(state),
-            Int64(v) => v.hash(state),
-            Int128(v) => v.hash(state),
-
-            UInt8(v) => v.hash(state),
-            UInt16(v) => v.hash(state),
-            UInt32(v) => v.hash(state),
-            UInt64(v) => v.hash(state),
-            UInt128(v) => v.hash(state),
-            Float32(Some(v)) => Self::hash_f32(*v, state),
-            Float32(None) => None::<u32>.hash(state),
-            Float64(Some(v)) => Self::hash_f64(*v, state),
-            Float64(None) => None::<u64>.hash(state),
-            Decimal(v, width, scale) => {
+            Self::Null => {}
+            Self::Boolean(v) => v.hash(state),
+            Self::Int8(v) => v.hash(state),
+            Self::Int16(v) => v.hash(state),
+            Self::Int32(v) => v.hash(state),
+            Self::Int64(v) => v.hash(state),
+            Self::Int128(v) => v.hash(state),
+            Self::UInt8(v) => v.hash(state),
+            Self::UInt16(v) => v.hash(state),
+            Self::UInt32(v) => v.hash(state),
+            Self::UInt64(v) => v.hash(state),
+            Self::UInt128(v) => v.hash(state),
+            Self::Float32(Some(v)) => Self::hash_f32(*v, state),
+            Self::Float32(None) => None::<u32>.hash(state),
+            Self::Float64(Some(v)) => Self::hash_f64(*v, state),
+            Self::Float64(None) => None::<u64>.hash(state),
+            Self::Decimal(v, width, scale) => {
                 v.hash(state);
                 width.hash(state);
                 scale.hash(state);
             }
-            Char(v) => v.hash(state),
-            Varchar(v) => v.hash(state),
-            Blob(v) => v.hash(state),
-            Date(v) => v.hash(state),
-            Time(v) => v.hash(state),
-            Timestamp(v) => v.hash(state),
-            TimestampWithTimezone(v) => v.hash(state),
-            Interval(v) => v.hash(state),
-            Uuid(v) => v.hash(state),
-            IpAddr(v) => v.hash(state),
-            Array(v, t) | List(v, t) => {
+            Self::Char(v) => v.hash(state),
+            Self::Varchar(v) => v.hash(state),
+            Self::Blob(v) => v.hash(state),
+            Self::Date(v) => v.hash(state),
+            Self::Time(v) => v.hash(state),
+            Self::Timestamp(v) => v.hash(state),
+            Self::TimestampWithTimezone(v) => v.hash(state),
+            Self::Interval(v) => v.hash(state),
+            Self::Uuid(v) => v.hash(state),
+            Self::IpAddr(v) => v.hash(state),
+            Self::Array(v, t) | Self::List(v, t) => {
                 v.hash(state);
                 t.element.hash(state);
                 t.len.hash(state);
             }
-            Map(v, t) => Self::hash_map(v, &t.key, &t.value, state),
-            Json(v) => v.hash(state),
-            Struct(v, t) => {
-                if let Some(v) = v {
-                    v.hash(state);
-                }
+            Self::Map(v, t) => Self::hash_map(v, &t.key, &t.value, state),
+            Self::Json(v) => v.hash(state),
+            Self::Struct(v, t) => {
+                v.hash(state);
                 t.fields.hash(state);
                 t.name.hash(state);
             }
-            Unknown(v) => v.hash(state),
+            Self::Unknown(v) => v.hash(state),
         }
     }
 }
@@ -684,8 +648,7 @@ impl Display for Value<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut out = AnyQuery::default();
         self.write_query(&GenericSqlWriter::new(), &mut Default::default(), &mut out);
-        let _ = f.write_str(out.buffer());
-        Ok(())
+        f.write_str(out.buffer())
     }
 }
 
@@ -846,11 +809,9 @@ impl<'a> TryFrom<Value<'a>> for JsonValue {
             Value::Char(Some(v)) => Self::String(v.to_string()),
             Value::Varchar(Some(v)) => Self::String(v.into_owned()),
             Value::Blob(Some(v)) => Self::Array(v.iter().map(|v| Self::from(*v)).collect()),
-            Value::Array(Some(v), ..) | Value::List(Some(v), ..) => Self::Array(
-                v.into_iter()
-                    .map(|v| Self::try_from(v))
-                    .collect::<Result<_>>()?,
-            ),
+            Value::Array(Some(v), ..) | Value::List(Some(v), ..) => {
+                Self::Array(v.into_iter().map(Self::try_from).collect::<Result<_>>()?)
+            }
             Value::Map(Some(v), ..) => Self::Object(
                 v.into_iter()
                     .map(|(k, v)| Ok((String::decode_value(k)?, Self::try_from(v)?)))
