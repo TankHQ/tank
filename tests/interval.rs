@@ -314,6 +314,21 @@ fn is_zero() {
     assert!(!Interval::from_nanos(1).is_zero());
     assert!(!Interval::from_days(1).is_zero());
     assert!(!Interval::from_months(1).is_zero());
+
+    let subtracted_zero =
+        Interval::from_days(1) - Interval::from_hours(12) - Interval::from_hours(12);
+    assert_eq!(subtracted_zero, Interval::ZERO);
+    assert!(subtracted_zero.is_zero());
+    test_interval!(subtracted_zero, "INTERVAL '0 SECONDS'");
+
+    let unnormalized_zero = Interval {
+        months: 0,
+        days: 1,
+        nanos: -Interval::NANOS_IN_DAY as i64,
+    };
+    assert_eq!(unnormalized_zero, Interval::ZERO);
+    assert!(unnormalized_zero.is_zero());
+    test_interval!(unnormalized_zero, "INTERVAL '0 SECONDS'");
 }
 
 #[test]

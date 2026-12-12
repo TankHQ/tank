@@ -181,7 +181,7 @@ impl Interval {
     }
 
     pub const fn is_zero(&self) -> bool {
-        self.months == 0 && self.days == 0 && self.nanos == 0
+        self.months == 0 && self.days_nanos() == 0
     }
 
     /// Convert to `Duration` (approximate).
@@ -270,10 +270,14 @@ impl Hash for Interval {
 
 macro_rules! sum_intervals {
     ($lhs:ident $op:tt $rhs:ident) => {{
+        let mut nanos = ($lhs.nanos as i128) % Interval::NANOS_IN_DAY
+            $op ($rhs.nanos as i128) % Interval::NANOS_IN_DAY;
         let days_total = $lhs.days as i128 $op $rhs.days as i128
-            + ($lhs.nanos as i128) / Interval::NANOS_IN_DAY $op ($rhs.nanos as i128) / Interval::NANOS_IN_DAY;
+            + ($lhs.nanos as i128) / Interval::NANOS_IN_DAY
+            $op ($rhs.nanos as i128) / Interval::NANOS_IN_DAY
+            + nanos / Interval::NANOS_IN_DAY;
+        nanos %= Interval::NANOS_IN_DAY;
         let days = days_total.clamp(i32::MIN as _, i32::MAX as _);
-        let mut nanos = ($lhs.nanos as i128) % Interval::NANOS_IN_DAY $op ($rhs.nanos as i128) % Interval::NANOS_IN_DAY;
         if days != days_total {
             nanos = nanos.saturating_add(
                 days_total.saturating_sub(days).saturating_mul(Interval::NANOS_IN_DAY),

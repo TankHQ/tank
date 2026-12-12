@@ -48,6 +48,27 @@ pub async fn interval(executor: &mut impl Executor) -> Result<()> {
     assert_eq!(value.third, Duration::default());
     Intervals::delete_many(executor, true).await?;
 
+    let unnormalized_zero = Interval {
+        months: 0,
+        days: 1,
+        nanos: -Interval::NANOS_IN_DAY as _,
+    };
+    Intervals::insert_one(
+        executor,
+        &Intervals {
+            pk: 1,
+            first: time::Duration::default(),
+            second: unnormalized_zero,
+            third: Duration::default(),
+        },
+    )
+    .await?;
+    let value = Intervals::find_one(executor, expr!(Intervals::pk == 1))
+        .await?
+        .expect("Missing unnormalized zero interval row");
+    assert_eq!(value.second, Interval::ZERO);
+    Intervals::delete_many(executor, true).await?;
+
     Intervals::insert_one(
         executor,
         &Intervals {
