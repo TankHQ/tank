@@ -7,6 +7,7 @@ use std::{
     fmt::{self, Display, Write as _},
     hint, mem,
 };
+use tank_clickhouse::ClickHousePrepared;
 use tank_core::{
     AnyQuery, AsValue, Context, Fragment, Prepared, Result, SqlCoreWriter, SqlValueWriter, Value,
 };
@@ -71,23 +72,11 @@ impl ChDBPrepared {
     }
 
     pub fn new(sql: String) -> Self {
-        const SUFFIX: &str = ":Nullable(String)}";
         let mode = Self::classify_sql(&sql);
-        let mut markers = Vec::new();
-        let mut cursor = 0;
-        while let Some(found) = sql.get(cursor..).and_then(|rest| rest.find("{p")) {
-            let begin = cursor + found;
-            let Some(end) = sql.get(begin..).and_then(|rest| rest.find(SUFFIX)) else {
-                break;
-            };
-            let Some(digits) = sql.get(begin + 2..begin + end) else {
-                break;
-            };
-            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-                markers.push((begin, begin + end + SUFFIX.len()));
-            }
-            cursor = begin + end + SUFFIX.len();
-        }
+        let markers: Vec<(usize, usize)> = ClickHousePrepared::scan_markers(&sql)
+            .into_iter()
+            .map(|marker| (marker.begin, marker.end))
+            .collect();
         let count = markers.len();
         let params = (0..count)
             .map(|i| {

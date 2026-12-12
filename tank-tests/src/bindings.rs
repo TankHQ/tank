@@ -173,6 +173,31 @@ pub async fn bindings(executor: &mut impl Executor) -> Result<()> {
         "Second time bounded values did not round-trip"
     );
 
+    // String literals containing brace sequences before `?` must not confuse parameter scanning.
+    let expected = sample_1();
+    for condition in [
+        expr!(BoundTypes::text != "{prefix}" && BoundTypes::id == ? && BoundTypes::int32 == ?),
+        expr!(
+            BoundTypes::text != "{p0:Nullable(String)}"
+                && BoundTypes::id == ?
+                && BoundTypes::int32 == ?
+        ),
+    ] {
+        let mut query = BoundTypes::prepare_find(executor, condition, Some(1)).await?;
+        query.bind(expected.id)?;
+        query.bind(expected.int32)?;
+        let loaded = executor
+            .fetch(&mut query)
+            .map(|row| row.and_then(BoundTypes::from_row))
+            .try_collect::<Vec<_>>()
+            .await?;
+        assert_eq!(
+            loaded,
+            &[expected.clone()],
+            "Prepared query with brace literals before parameters did not round-trip"
+        );
+    }
+
     #[cfg(all(
         not(feature = "disable-arrays"),
         not(feature = "disable-array-bindings")

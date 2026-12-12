@@ -87,3 +87,26 @@ fn scanned_markers_ordered() {
     assert!(markers[0].end <= markers[1].begin);
     assert!(markers[1].end <= prepared.sql().len());
 }
+
+#[test]
+fn marker_scan_literals() {
+    let writer = ClickHouseSqlWriter::new();
+
+    let RawQuery(sql) = render(&expr!(tag == "{prefix}" && a == ? && b == ?));
+    let mut prepared = ClickHousePrepared::new(sql);
+    assert_eq!(prepared.markers().len(), 2);
+    prepared.bind(42_i32).unwrap();
+    prepared.bind("ok").unwrap();
+    let (_, built) = writer.build_parameterized_sql(&prepared).unwrap();
+    assert!(built.contains("'{prefix}'"), "{built}");
+    assert!(built.contains("{p0:Nullable(Int32)}"), "{built}");
+    assert!(built.contains("{p1:Nullable(String)}"), "{built}");
+
+    let RawQuery(sql) = render(&expr!(note != "{p0:Nullable(String)}" && a == ?));
+    let mut prepared = ClickHousePrepared::new(sql);
+    assert_eq!(prepared.markers().len(), 1);
+    prepared.bind(42_i32).unwrap();
+    let (_, built) = writer.build_parameterized_sql(&prepared).unwrap();
+    assert!(built.contains("'{p0:Nullable(String)}'"), "{built}");
+    assert!(built.contains("{p0:Nullable(Int32)}"), "{built}");
+}

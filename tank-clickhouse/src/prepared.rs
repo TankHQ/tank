@@ -33,25 +33,51 @@ impl ClickHousePrepared {
     }
 
     /// Finds the byte spans of every provisional `{pN:Nullable(String)}` marker.
-    fn scan_markers(sql: &str) -> Vec<QueryParam> {
-        let needle_suffix: &str = ":Nullable(String)}";
+    pub fn scan_markers(sql: &str) -> Vec<QueryParam> {
+        const SUFFIX: &str = ":Nullable(String)}";
         let mut markers = Vec::new();
-        let mut cursor = 0;
-        while let Some(found) = sql.get(cursor..).and_then(|rest| rest.find("{p")) {
-            let begin = cursor + found;
-            let Some(end) = sql.get(begin..).and_then(|rest| rest.find(needle_suffix)) else {
+        let mut rest = sql;
+        while let Some(pos) = rest.find(['\'', '`', '"', '{']) {
+            let Some(tail) = rest.get(pos..) else {
                 break;
             };
-            let Some(digits) = sql.get(begin + 2..begin + end) else {
+            let mut chars = tail.chars();
+            let Some(first) = chars.next() else {
                 break;
             };
-            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-                markers.push(QueryParam {
-                    begin,
-                    end: begin + end + needle_suffix.len(),
-                });
+            rest = chars.as_str();
+            if first != '{' {
+                loop {
+                    let Some(mut after) = rest
+                        .find(['\\', first])
+                        .and_then(|end| rest.get(end..))
+                        .map(str::chars)
+                    else {
+                        return markers;
+                    };
+                    let hit = after.next();
+                    if hit == Some('\\') || after.as_str().starts_with(first) {
+                        after.next();
+                        rest = after.as_str();
+                    } else {
+                        rest = after.as_str();
+                        break;
+                    }
+                }
+                continue;
             }
-            cursor = begin + end + needle_suffix.len();
+            if let Some(after_p) = rest.strip_prefix('p') {
+                let after_digits = after_p.trim_start_matches(|c: char| c.is_ascii_digit());
+                if after_digits.len() < after_p.len()
+                    && let Some(after) = after_digits.strip_prefix(SUFFIX)
+                {
+                    markers.push(QueryParam {
+                        begin: sql.len() - tail.len(),
+                        end: sql.len() - after.len(),
+                    });
+                    rest = after;
+                }
+            }
         }
         markers
     }
