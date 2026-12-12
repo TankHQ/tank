@@ -20,7 +20,7 @@ use tank_core::{
     Expression, FindOrder, Fragment, InsertIntoQuery, Interval, IsAggregateFunction, IsAsterisk,
     IsConstant, LiteralValue, Operand, Order, Result, Row, RowLabels, RowOwned, SelectQuery,
     SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef,
-    UnaryOp, UnaryOpType, Value, anyhow, future::Either, truncate_long,
+    UnaryOp, UnaryOpType, Value, WriteCall, anyhow, future::Either, truncate_long,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time};
 use uuid::Uuid;
@@ -63,19 +63,22 @@ impl MongoDBSqlWriter {
     fn render_lambda_call(
         &self,
         context: &mut Context,
+        function: &str,
         args: &[&dyn Expression],
         body_key: &str,
     ) -> Option<Bson> {
-        let [collection, body] = args else {
-            return None;
-        };
+        let mut out = AnyQuery::default();
+        let (collection, body) =
+            WriteCall::check_lambda_call(function, args, self, context, &mut out)?;
         let mut lambda = RenderLambda::default();
-        if !body.accept_visitor(&mut lambda, self, context, &mut AnyQuery::default())
-            || !lambda.matched
-        {
+        if !body.accept_visitor(&mut lambda, self, context, &mut out) || !lambda.matched {
+            log::error!("Failed to render {function} in MongoDBSqlWriter");
             return None;
         }
-        let input = self.render_expr(context, *collection)?;
+        let Some(input) = self.render_expr(context, collection) else {
+            log::error!("Failed to render collection argument of {function} in MongoDBSqlWriter");
+            return None;
+        };
         let mut spec = doc! { "input": input, "as": lambda.param };
         spec.insert(body_key, lambda.body);
         Some(spec.into())
@@ -994,9 +997,8 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
             }
             s if s.eq_ignore_ascii_case("day") && args.len() == 1 => ("$dayOfMonth", None),
             s if s.eq_ignore_ascii_case("exp") => ("$exp", None),
-            s if s.eq_ignore_ascii_case("filter") && args.len() == 2 => {
-                let Some(spec) = self.render_lambda_call(context, args, "cond") else {
-                    log::error!("Failed to render FILTER in MongoDBSqlWriter");
+            s if s.eq_ignore_ascii_case("filter") => {
+                let Some(spec) = self.render_lambda_call(context, "FILTER", args, "cond") else {
                     return;
                 };
                 ("$filter", Some(spec))
@@ -1071,9 +1073,8 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
             s if s.eq_ignore_ascii_case("sqrt") => ("$sqrt", None),
             s if s.eq_ignore_ascii_case("sum") => ("$sum", None),
             s if s.eq_ignore_ascii_case("tan") => ("$tan", None),
-            s if s.eq_ignore_ascii_case("transform") && args.len() == 2 => {
-                let Some(spec) = self.render_lambda_call(context, args, "in") else {
-                    log::error!("Failed to render TRANSFORM in MongoDBSqlWriter");
+            s if s.eq_ignore_ascii_case("transform") => {
+                let Some(spec) = self.render_lambda_call(context, "TRANSFORM", args, "in") else {
                     return;
                 };
                 ("$map", Some(spec))

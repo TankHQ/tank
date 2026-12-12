@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use tank_core::{
     AnyQuery, BinaryOp, BinaryOpType, ColumnDef, Context, Expression, ExpressionVisitor,
-    GenericSqlWriter, Interval, IsLambda, JsonKey, Operand, SqlCoreWriter, SqlExpressionWriter,
+    GenericSqlWriter, Interval, JsonKey, Operand, SqlCoreWriter, SqlExpressionWriter,
     SqlFragmentWriter, SqlValueWriter, SqlWriter, Value, WriteBinaryOp, WriteCall,
     WriteOneBasedIndexing, possibly_parenthesized, separated_by,
 };
@@ -149,20 +149,19 @@ impl SqlExpressionWriter for DuckDBSqlWriter {
                 arg.write_query(self, context, out);
                 out.push(')');
             }
-            (s, [_, lambda])
-                if s.eq_ignore_ascii_case("transform")
-                    && lambda.accept_visitor(&mut IsLambda, self, context, out) =>
-            {
-                out.push_str("apply(");
-                separated_by(
-                    out,
-                    args,
-                    |out, expr| {
-                        expr.write_query(self, context, out);
-                    },
-                    ",",
-                );
-                out.push(')');
+            (s, args) if s.eq_ignore_ascii_case("transform") => {
+                if WriteCall::check_lambda_call("TRANSFORM", args, self, context, out).is_some() {
+                    out.push_str("apply(");
+                    separated_by(
+                        out,
+                        args,
+                        |out, expr| {
+                            expr.write_query(self, context, out);
+                        },
+                        ",",
+                    );
+                    out.push(')');
+                }
             }
             _ => {
                 WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));

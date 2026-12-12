@@ -894,7 +894,11 @@ impl ExpressionVisitor for RenderLambda {
         _out: &mut AnyQuery,
         value: &Operand,
     ) -> bool {
-        let Operand::Lambda([param], body) = value else {
+        let Operand::Lambda(params, body) = value else {
+            return false;
+        };
+        let [param] = params else {
+            log::error!("MongoDB lambdas expect 1 parameter, got {}", params.len());
             return false;
         };
         let mut query = MongoDBSqlWriter::make_prepared();

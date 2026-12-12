@@ -652,6 +652,34 @@ impl ExpressionVisitor for WriteOneBasedIndexing {
 /// Renders an [`Operand::Call`] for the supported portable functions.
 #[derive(Default, Debug, Copy, Clone)]
 pub struct WriteCall;
+
+impl WriteCall {
+    pub fn check_lambda_call<'a>(
+        function: &str,
+        args: &[&'a dyn Expression],
+        writer: &dyn SqlWriter,
+        context: &mut Context,
+        out: &mut AnyQuery,
+    ) -> Option<(&'a dyn Expression, &'a dyn Expression)> {
+        let [collection, lambda] = args else {
+            log::error!(
+                "{function} expects 2 arguments (collection, lambda), got {}",
+                args.len()
+            );
+            return None;
+        };
+        if collection.accept_visitor(&mut IsLambda, writer, context, out) {
+            log::error!("{function} expects a collection as its first argument, got a lambda");
+            return None;
+        }
+        if !lambda.accept_visitor(&mut IsLambda, writer, context, out) {
+            log::error!("{function} expects a lambda as its second argument");
+            return None;
+        }
+        Some((*collection, *lambda))
+    }
+}
+
 impl ExpressionVisitor for WriteCall {
     fn visit_operand(
         &mut self,
@@ -686,7 +714,12 @@ impl ExpressionVisitor for WriteCall {
             s if s.eq_ignore_ascii_case("current_timestamp_ms") && args.is_empty() => "NOW",
             s if s.eq_ignore_ascii_case("day") && args.len() == 1 => "DAY",
             s if s.eq_ignore_ascii_case("exp") => "EXP",
-            s if s.eq_ignore_ascii_case("filter") => "FILTER",
+            s if s.eq_ignore_ascii_case("filter") => {
+                if Self::check_lambda_call("FILTER", args, writer, context, out).is_none() {
+                    return false;
+                }
+                "FILTER"
+            }
             s if s.eq_ignore_ascii_case("floor") => "FLOOR",
             s if s.eq_ignore_ascii_case("hour") && args.len() == 1 => "HOUR",
             s if s.eq_ignore_ascii_case("length") => "LENGTH",
@@ -708,7 +741,12 @@ impl ExpressionVisitor for WriteCall {
             s if s.eq_ignore_ascii_case("sqrt") => "SQRT",
             s if s.eq_ignore_ascii_case("sum") => "SUM",
             s if s.eq_ignore_ascii_case("tan") => "TAN",
-            s if s.eq_ignore_ascii_case("transform") => "TRANSFORM",
+            s if s.eq_ignore_ascii_case("transform") => {
+                if Self::check_lambda_call("TRANSFORM", args, writer, context, out).is_none() {
+                    return false;
+                }
+                "TRANSFORM"
+            }
             s if s.eq_ignore_ascii_case("trim") => "TRIM",
             s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
                 "UNIX_TIMESTAMP_MS"

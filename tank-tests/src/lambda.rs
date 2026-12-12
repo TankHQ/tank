@@ -1,6 +1,9 @@
 use crate::silent_logs;
 use std::{pin::pin, sync::LazyLock};
-use tank::{AsValue, Entity, Executor, Result, Row, Sql, cols, expr, stream::TryStreamExt};
+use tank::{
+    AnyQuery, AsValue, Context, Driver, Entity, Executor, Expression, Fragment, Result, Row, Sql,
+    cols, expr, stream::TryStreamExt,
+};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -128,6 +131,27 @@ pub async fn lambda(executor: &mut impl Executor) -> Result<()> {
         assert_eq!(filtered, [1, 2, 3]);
     }
 
+    // Transform column vector
+    #[cfg(not(feature = "disable-case"))]
+    {
+        let transformed = pin!(
+            executor
+                .fetch(
+                    Sql()
+                        .select(cols!(TRANSFORM(LambdaItem::values, |v| LambdaItem::factor
+                            * if v < 0 { -v } else { v })))
+                        .from(LambdaItem::table())
+                        .where_expr(expr!(LambdaItem::id == 1))
+                        .build(&executor.driver()),
+                )
+                .and_then(|row| async move { Ok(Vec::<i32>::decode_value(row.value(0))?) })
+        )
+        .try_next()
+        .await?
+        .unwrap_or_default();
+        assert_eq!(transformed, [6, 0, 4, 10, 24]);
+    }
+
     // Compose TRANSFORM and FILTER
     let factor_value = pin!(
         executor
@@ -155,6 +179,29 @@ pub async fn lambda(executor: &mut impl Executor) -> Result<()> {
     .await?
     .unwrap_or_default();
     assert_eq!(factor_value, (10, vec![40, 150]));
+
+    // Invalid FILTER and TRANSFORM calls produce no output
+    let writer = executor.driver().sql_writer();
+    silent_logs! {
+        for invalid in [
+            expr!(FILTER()),
+            expr!(FILTER(|x| x > 0)),
+            expr!(FILTER(LambdaItem::values, |x| x > 0, 1)),
+            expr!(FILTER(LambdaItem::values, 1)),
+            expr!(FILTER(|x| x > 0, LambdaItem::values)),
+            expr!(FILTER(|x| x > 0, |y| y > 0)),
+            expr!(TRANSFORM()),
+            expr!(TRANSFORM(|x| x * 2)),
+            expr!(TRANSFORM(LambdaItem::values, |x| x * 2, 1)),
+            expr!(TRANSFORM(LambdaItem::values, 1)),
+            expr!(TRANSFORM(|x| x * 2, LambdaItem::values)),
+            expr!(TRANSFORM(|x| x * 2, |y| y * 2)),
+        ] {
+            let mut out = AnyQuery::default();
+            invalid.write_query(&writer, &mut Context::fragment(Fragment::SqlSelect), &mut out);
+            assert!(out.is_empty());
+        }
+    }
 
     Ok(())
 }

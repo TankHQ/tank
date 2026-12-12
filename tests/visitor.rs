@@ -255,3 +255,45 @@ fn visitor_write_call() {
     assert!(out.is_empty());
     assert!(!WriteCall.visit_operand(&WRITER, &mut ctx, &mut out, &Operand::LitInt(1)));
 }
+
+#[test]
+fn lambda_call_validation() {
+    let mut ctx = Context::new(Fragment::SqlSelect, false);
+
+    let mut out = AnyQuery::default();
+    assert!(expr!(FILTER(values, |x| x > 0)).accept_visitor(
+        &mut WriteCall,
+        &WRITER,
+        &mut ctx,
+        &mut out
+    ));
+    assert_eq!(out.as_str(), "FILTER(values,x -> x > 0)");
+
+    let mut out = AnyQuery::default();
+    assert!(expr!(TRANSFORM(values, |x| x * 2)).accept_visitor(
+        &mut WriteCall,
+        &WRITER,
+        &mut ctx,
+        &mut out
+    ));
+    assert_eq!(out.as_str(), "TRANSFORM(values,x -> x * 2)");
+
+    for invalid in [
+        expr!(FILTER()),
+        expr!(FILTER(|x| x > 0)),
+        expr!(FILTER(values, |x| x > 0, 1)),
+        expr!(FILTER(values, 1)),
+        expr!(FILTER(|x| x > 0, values)),
+        expr!(FILTER(|x| x > 0, |y| y > 0)),
+        expr!(TRANSFORM()),
+        expr!(TRANSFORM(|x| x * 2)),
+        expr!(TRANSFORM(values, |x| x * 2, 1)),
+        expr!(TRANSFORM(values, 1)),
+        expr!(TRANSFORM(|x| x * 2, values)),
+        expr!(TRANSFORM(|x| x * 2, |y| y * 2)),
+    ] {
+        let mut out = AnyQuery::default();
+        assert!(!invalid.accept_visitor(&mut WriteCall, &WRITER, &mut ctx, &mut out));
+        assert!(out.is_empty());
+    }
+}

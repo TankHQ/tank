@@ -7,7 +7,7 @@ use std::{
 use tank_core::{
     AnyQuery, BinaryOp, BinaryOpType, Case, ColumnDef, Context, CreateSchemaQuery,
     CreateTableQuery, Dataset, DropSchemaQuery, Expression, ExpressionVisitor, Fragment,
-    GenericSqlWriter, Interval, IsLambda, IsTrue, Operand, PrimaryKeyType, Result, SqlCoreWriter,
+    GenericSqlWriter, Interval, IsTrue, Operand, PrimaryKeyType, Result, SqlCoreWriter,
     SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter, SqlWriter, UpdateQuery, Value,
     WriteBinaryOp, WriteCall, WriteOneBasedIndexing, separated_by, write_escaped,
 };
@@ -362,8 +362,7 @@ impl SqlExpressionWriter for ClickHouseSqlWriter {
         function: &str,
         args: &[&dyn Expression],
     ) {
-        let flipped;
-        let (function, args) = match function {
+        let function = match function {
             s if s.eq_ignore_ascii_case("current_date") && args.is_empty() => {
                 out.push_str("toDate(now('UTC'))");
                 return;
@@ -377,43 +376,37 @@ impl SqlExpressionWriter for ClickHouseSqlWriter {
                 return;
             }
             s if s.eq_ignore_ascii_case("unix_timestamp_ms") && args.len() == 1 => {
-                ("toUnixTimestamp64Milli", args)
+                "toUnixTimestamp64Milli"
             }
-            s if s.eq_ignore_ascii_case("year") && args.len() == 1 => ("toYear", args),
-            s if s.eq_ignore_ascii_case("month") && args.len() == 1 => ("toMonth", args),
-            s if s.eq_ignore_ascii_case("day") && args.len() == 1 => ("toDayOfMonth", args),
-            s if s.eq_ignore_ascii_case("hour") && args.len() == 1 => ("toHour", args),
-            s if s.eq_ignore_ascii_case("minute") && args.len() == 1 => ("toMinute", args),
-            s if s.eq_ignore_ascii_case("second") && args.len() == 1 => ("toSecond", args),
-            s if s.eq_ignore_ascii_case("filter") => match args {
-                [collection, lambda]
-                    if lambda.accept_visitor(&mut IsLambda, self, context, out) =>
+            s if s.eq_ignore_ascii_case("year") && args.len() == 1 => "toYear",
+            s if s.eq_ignore_ascii_case("month") && args.len() == 1 => "toMonth",
+            s if s.eq_ignore_ascii_case("day") && args.len() == 1 => "toDayOfMonth",
+            s if s.eq_ignore_ascii_case("hour") && args.len() == 1 => "toHour",
+            s if s.eq_ignore_ascii_case("minute") && args.len() == 1 => "toMinute",
+            s if s.eq_ignore_ascii_case("second") && args.len() == 1 => "toSecond",
+            s if s.eq_ignore_ascii_case("filter") || s.eq_ignore_ascii_case("transform") => {
+                let (name, clickhouse_name) = if s.eq_ignore_ascii_case("filter") {
+                    ("FILTER", "arrayFilter")
+                } else {
+                    ("TRANSFORM", "arrayMap")
+                };
+                if let Some((collection, lambda)) =
+                    WriteCall::check_lambda_call(name, args, self, context, out)
                 {
-                    flipped = [*lambda, *collection];
-                    ("arrayFilter", flipped.as_slice())
+                    out.push_str(clickhouse_name);
+                    out.push('(');
+                    lambda.write_query(self, context, out);
+                    out.push(',');
+                    collection.write_query(self, context, out);
+                    out.push(')');
                 }
-                _ => {
-                    WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
-                    return;
-                }
-            },
-            s if s.eq_ignore_ascii_case("transform") => match args {
-                [collection, lambda]
-                    if lambda.accept_visitor(&mut IsLambda, self, context, out) =>
-                {
-                    flipped = [*lambda, *collection];
-                    ("arrayMap", flipped.as_slice())
-                }
-                _ => {
-                    WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
-                    return;
-                }
-            },
-            s if s.eq_ignore_ascii_case("ltrim") => ("trimLeft", args),
-            s if s.eq_ignore_ascii_case("rtrim") => ("trimRight", args),
-            s if s.eq_ignore_ascii_case("replace") => ("replaceAll", args),
-            s if s.eq_ignore_ascii_case("concat") => ("concat", args),
-            s if s.eq_ignore_ascii_case("atan2") => ("atan2", args),
+                return;
+            }
+            s if s.eq_ignore_ascii_case("ltrim") => "trimLeft",
+            s if s.eq_ignore_ascii_case("rtrim") => "trimRight",
+            s if s.eq_ignore_ascii_case("replace") => "replaceAll",
+            s if s.eq_ignore_ascii_case("concat") => "concat",
+            s if s.eq_ignore_ascii_case("atan2") => "atan2",
             _ => {
                 WriteCall.visit_operand(self, context, out, &Operand::Call(function, args));
                 return;
