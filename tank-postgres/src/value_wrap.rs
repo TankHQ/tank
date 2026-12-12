@@ -87,6 +87,25 @@ impl ToSql for ValueWrap<'_> {
                 }
                 None => None::<Vec<ValueWrap>>.to_sql(t, out),
             },
+            Value::Json(Some(v)) if !v.is_null() => {
+                if *t == Type::JSONB {
+                    out.extend_from_slice(&[1]);
+                }
+                out.extend_from_slice(v.to_string().as_bytes());
+                Ok(IsNull::No)
+            }
+            Value::Json(..) | Value::Map(None, ..) | Value::Struct(None, ..) => Ok(IsNull::Yes),
+            Value::Map(Some(..), ..) | Value::Struct(Some(..), ..) => {
+                let Value::Json(Some(v)) = self.0.as_ref().clone().try_as(&Value::Json(None))?
+                else {
+                    return Ok(IsNull::Yes);
+                };
+                if *t == Type::JSONB {
+                    out.extend_from_slice(&[1]);
+                }
+                out.extend_from_slice(v.to_string().as_bytes());
+                Ok(IsNull::No)
+            }
             _ => {
                 return Err(anyhow!(
                     "tank::Value variant `{:?}` is not supported by Postgres",

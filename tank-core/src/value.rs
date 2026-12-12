@@ -254,7 +254,8 @@ impl<'a> Value<'a> {
                 | Value::IpAddr(..)
                 | Value::Array(..)
                 | Value::List(..)
-                | Value::Map(..) => Ok(target_type.as_null().into_owned()),
+                | Value::Map(..)
+                | Value::Json(..) => Ok(target_type.as_null().into_owned()),
                 _ => Err(anyhow!(
                     "Cannot convert value {:?} to {:?}",
                     self,
@@ -394,6 +395,7 @@ impl<'a> Value<'a> {
                     }),
                 ))
             }
+            Value::Json(..) => JsonValue::decode_value(self).map(AsValue::as_value),
             _ => {
                 return Err(anyhow!(
                     "Cannot convert value {:?} to {:?}",

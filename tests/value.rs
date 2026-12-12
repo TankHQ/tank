@@ -2,7 +2,7 @@ use rust_decimal::{
     Decimal,
     prelude::{FromPrimitive, Zero},
 };
-use serde_json::Number;
+use serde_json::{Number, json};
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
@@ -1236,7 +1236,7 @@ fn value_is_null() {
     assert!(!Value::Boolean(Some(false)).is_null());
     assert!(!Value::Int32(Some(0)).is_null());
     assert!(!Value::Varchar(Some("".into())).is_null());
-    assert!(!Value::Json(Some(serde_json::json!(42))).is_null());
+    assert!(!Value::Json(Some(json!(42))).is_null());
 }
 
 #[test]
@@ -1351,7 +1351,7 @@ fn value_as_null() {
         )
     );
     assert_eq!(
-        Value::Json(Some(serde_json::json!({"a": 1}))).as_null(),
+        Value::Json(Some(json!({"a": 1}))).as_null(),
         Value::Json(None)
     );
     assert_eq!(
@@ -1972,7 +1972,7 @@ fn value_hash() {
     set.insert(Value::Varchar(Some("hello".into())));
     set.insert(Value::Blob(Some(vec![1, 2].into())));
     set.insert(Value::Uuid(Some(Uuid::nil())));
-    set.insert(Value::Json(Some(serde_json::json!(1))));
+    set.insert(Value::Json(Some(json!(1))));
     set.insert(Value::Array(
         Some(vec![Value::Int32(Some(1))].into()),
         Box::new(CollectionType {
@@ -2184,15 +2184,15 @@ fn bool_from_types() {
     assert!(bool::parse("maybe").is_err());
 
     assert_eq!(
-        bool::decode_value(Value::Json(Some(serde_json::json!(true)))).unwrap(),
+        bool::decode_value(Value::Json(Some(json!(true)))).unwrap(),
         true
     );
     assert_eq!(
-        bool::decode_value(Value::Json(Some(serde_json::json!(0)))).unwrap(),
+        bool::decode_value(Value::Json(Some(json!(0)))).unwrap(),
         false
     );
     assert_eq!(
-        bool::decode_value(Value::Json(Some(serde_json::json!(1)))).unwrap(),
+        bool::decode_value(Value::Json(Some(json!(1)))).unwrap(),
         true
     );
 }
@@ -2231,23 +2231,17 @@ fn decimal_from_types() {
     assert!(Decimal::decode_value(Value::Varchar(Some("3.14".into()))).is_ok());
     assert!(Decimal::decode_value(Value::Unknown(Some("1.23".into()))).is_ok());
 
-    assert!(Decimal::decode_value(Value::Json(Some(serde_json::json!(42.5)))).is_ok());
+    assert!(Decimal::decode_value(Value::Json(Some(json!(42.5)))).is_ok());
 }
 
 #[test]
 fn integer_json_text() {
+    assert_eq!(i32::decode_value(Value::Json(Some(json!(42)))).unwrap(), 42);
     assert_eq!(
-        i32::decode_value(Value::Json(Some(serde_json::json!(42)))).unwrap(),
-        42
-    );
-    assert_eq!(
-        i32::decode_value(Value::Json(Some(serde_json::json!("99")))).unwrap(),
+        i32::decode_value(Value::Json(Some(json!("99")))).unwrap(),
         99
     );
-    assert_eq!(
-        i32::decode_value(Value::Json(Some(serde_json::json!(5.0)))).unwrap(),
-        5
-    );
+    assert_eq!(i32::decode_value(Value::Json(Some(json!(5.0)))).unwrap(), 5);
     assert_eq!(
         i32::decode_value(Value::Varchar(Some("42".into()))).unwrap(),
         42
@@ -2318,8 +2312,8 @@ fn float_conversions() {
         ))
         .is_ok()
     );
-    assert!(f32::decode_value(Value::Json(Some(serde_json::json!(1.5)))).is_ok());
-    assert!(f64::decode_value(Value::Json(Some(serde_json::json!(2.5)))).is_ok());
+    assert!(f32::decode_value(Value::Json(Some(json!(1.5)))).is_ok());
+    assert!(f64::decode_value(Value::Json(Some(json!(2.5)))).is_ok());
 }
 
 #[test]
@@ -2332,7 +2326,7 @@ fn string_from_types() {
     assert_eq!(String::decode_value(Value::Char(Some('x'))).unwrap(), "x");
     assert!(String::decode_value(Value::Uuid(Some(uuid::Uuid::nil()))).is_ok());
     assert_eq!(
-        String::decode_value(Value::Json(Some(serde_json::json!("hi")))).unwrap(),
+        String::decode_value(Value::Json(Some(json!("hi")))).unwrap(),
         "hi"
     );
 }
@@ -2345,7 +2339,7 @@ fn char_conversions() {
     );
     assert!(char::decode_value(Value::Varchar(Some("ab".into()))).is_err());
     assert_eq!(
-        char::decode_value(Value::Json(Some(serde_json::json!("z")))).unwrap(),
+        char::decode_value(Value::Json(Some(json!("z")))).unwrap(),
         'z'
     );
     assert_eq!(
@@ -2357,7 +2351,7 @@ fn char_conversions() {
         '€'
     );
     assert_eq!(
-        char::decode_value(Value::Json(Some(serde_json::json!("é")))).unwrap(),
+        char::decode_value(Value::Json(Some(json!("é")))).unwrap(),
         'é'
     );
     assert_eq!(char::parse("é").unwrap(), 'é');
@@ -2433,7 +2427,7 @@ fn vec_list_conversions() {
     let back: Vec<i32> = Vec::decode_value(v).unwrap();
     assert_eq!(back, vec![1, 2, 3]);
 
-    let v = Value::Json(Some(serde_json::json!([1, 2, 3])));
+    let v = Value::Json(Some(json!([1, 2, 3])));
     let back: Vec<i32> = Vec::decode_value(v).unwrap();
     assert_eq!(back, vec![1, 2, 3]);
 }
@@ -2540,6 +2534,25 @@ fn float_to_integer() {
     assert!(i128::decode_value(json(1e40)).is_err());
     assert!(i128::decode_value(json(-1e40)).is_err());
     assert!(i64::decode_value(json(1e30)).is_err());
+}
+
+#[test]
+fn try_as_json() {
+    assert_eq!(
+        Value::Null.try_as(&Value::Json(None)).unwrap(),
+        Value::Json(None)
+    );
+    assert_eq!(
+        Value::Varchar(Some(r#"{"ok":true}"#.into()))
+            .try_as(&Value::Json(None))
+            .unwrap(),
+        Value::Json(Some(json!({"ok": true})))
+    );
+    let map = HashMap::from([("k".to_string(), 7_i32)]).as_value();
+    assert_eq!(
+        map.try_as(&Value::Json(None)).unwrap(),
+        Value::Json(Some(json!({"k": 7})))
+    );
 }
 
 #[test]

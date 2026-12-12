@@ -55,6 +55,20 @@ pub async fn structured_data(executor: &mut impl Executor) -> Result<()> {
         "JSON or binary round-trip changed the payload"
     );
 
+    let batch_record = Record {
+        id: 3,
+        document: json!({"batch": true, "items": [1, "two", null]}),
+        bytes: [0x10, 0x20, 0x30].into(),
+    };
+    Record::insert_many(executor, [&batch_record]).await?;
+    let found_batch = Record::find_one(executor, expr!(Record::id == 3)).await?;
+    assert_eq!(
+        found_batch,
+        Some(batch_record),
+        "insert_many JSON or binary round-trip changed the payload"
+    );
+    Record::delete_many(executor, expr!(Record::id == 3)).await?;
+
     #[cfg(not(feature = "disable-json-access"))]
     {
         let second = Record {

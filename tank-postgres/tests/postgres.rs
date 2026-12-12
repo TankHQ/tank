@@ -2,8 +2,11 @@ mod comments;
 mod init;
 
 use crate::{comments::comments, init::init};
-use std::{env, path::PathBuf, sync::Mutex};
-use tank::{Connection, ConnectionPool, Driver, Executor, PoolConfig};
+use serde_json::json;
+use std::{collections::HashMap, env, path::PathBuf, sync::Mutex};
+use tank::{
+    AsValue, Connection, ConnectionPool, Driver, Executor, PoolConfig, Row, stream::TryStreamExt,
+};
 use tank_postgres::{PostgresConnection, PostgresDriver};
 use tank_tests::{execute_tests, init_logs, silent_logs};
 use url::Url;
@@ -24,6 +27,33 @@ pub async fn postgres() {
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
     comments(&mut pool).await;
+    {
+        let mut connection = pool.get().await.expect("Failed to get connection");
+        let mut prepared = connection
+            .prepare("SELECT $1::json, $2::jsonb, $3::json, $4::jsonb")
+            .await
+            .expect("Failed to prepare JSON parameter query");
+        let doc = json!({"hello": "world", "n": 42});
+        let map = HashMap::from([("k".to_string(), 7_i32)]);
+        prepared.bind(&doc).unwrap();
+        prepared.bind(&doc).unwrap();
+        prepared.bind(Option::<serde_json::Value>::None).unwrap();
+        prepared.bind(map).unwrap();
+        let rows: Vec<_> = connection
+            .fetch(&mut prepared)
+            .and_then(|row| async move {
+                Ok((
+                    serde_json::Value::decode_value(row.value(0))?,
+                    serde_json::Value::decode_value(row.value(1))?,
+                    Option::<serde_json::Value>::decode_value(row.value(2))?,
+                    serde_json::Value::decode_value(row.value(3))?,
+                ))
+            })
+            .try_collect()
+            .await
+            .expect("JSON parameter binding failed");
+        assert_eq!(rows, vec![(doc.clone(), doc, None, json!({"k": 7}))]);
+    }
     drop(container);
 
     // SSL

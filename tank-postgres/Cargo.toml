@@ -29,6 +29,7 @@ uuid.workspace = true
 [dev-dependencies]
 indoc.workspace = true
 rcgen.workspace = true
+serde_json.workspace = true
 tank.workspace = true
 tank-tests = { path = "../tank-tests", features = [
     "disable-glob",

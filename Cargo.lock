@@ -4903,6 +4903,7 @@ dependencies = [
  "rust_decimal",
  "rustls",
  "rustls-native-certs",
+ "serde_json",
  "tank",
  "tank-core",
  "tank-tests",
