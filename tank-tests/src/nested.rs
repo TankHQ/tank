@@ -2,6 +2,8 @@ use crate::silent_logs;
 #[cfg(not(feature = "disable-maps"))]
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
+#[cfg(not(feature = "disable-lists"))]
+use tank::{AsValue, Row, Sql, stream::TryStreamExt};
 use tank::{Entity, Executor, Result, expr};
 use tokio::sync::Mutex;
 
@@ -86,6 +88,39 @@ pub async fn nested(executor: &mut impl Executor) -> Result<()> {
             Some(list),
             "Saving must drop the list elements that disappeared"
         );
+        assert_eq!(
+            SavedList::find_one(executor, expr!(SavedList::id == 999)).await?,
+            None,
+            "Querying a missing list entity must return None"
+        );
+        SavedList::delete_many(executor, expr!(SavedList::id == 1)).await?;
+        assert_eq!(
+            SavedList::find_one(executor, expr!(SavedList::id == 1)).await?,
+            None,
+            "Querying a deleted list entity must return None"
+        );
+
+        let empty_list = SavedList {
+            id: 2,
+            tags: Vec::new(),
+        };
+        empty_list.save(executor).await?;
+        let projected: Vec<Vec<String>> = executor
+            .fetch(
+                Sql()
+                    .select([SavedList::tags])
+                    .from(SavedList::table())
+                    .where_expr(expr!(SavedList::id == 2))
+                    .build(&executor.driver()),
+            )
+            .and_then(|row| async move { Ok(Vec::<String>::decode_value(row.value(0))?) })
+            .try_collect()
+            .await?;
+        assert_eq!(
+            projected,
+            vec![Vec::<String>::new()],
+            "Projecting an empty list column on an existing row must still return the row"
+        );
     }
 
     // Saving over a map must drop the entries that disappeared.
@@ -109,6 +144,11 @@ pub async fn nested(executor: &mut impl Executor) -> Result<()> {
             SavedMap::find_one(executor, expr!(SavedMap::id == 1)).await?,
             Some(map),
             "Saving must drop the map entries that disappeared"
+        );
+        assert_eq!(
+            SavedMap::find_one(executor, expr!(SavedMap::id == 999)).await?,
+            None,
+            "Querying a missing map entity must return None"
         );
     }
     Ok(())

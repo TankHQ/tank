@@ -222,6 +222,15 @@ impl SqlWriter for ValkeySqlWriter {
         let columns = query.get_select();
         let columns_count = columns.clone().into_iter().count();
         let key = is_pk_condition.key.as_str();
+        if columns_count == 0 {
+            let error = anyhow!("Valkey/Redis cannot run a SELECT without columns");
+            log::error!("{error:#}");
+            prepared.error = Some(error);
+            return;
+        }
+        // Check root hash existence in the same pipeline so missing keys with collection
+        // columns yield 0 rows and existing keys with empty or NULL projections still yield 1 row.
+        prepared.commands.push(Cmd::exists(key));
         let single_asterisk = columns_count == 1
             && columns.clone().next().is_some_and(|column| {
                 column.accept_visitor(&mut IsAsterisk, self, &mut context, &mut Default::default())
@@ -241,12 +250,6 @@ impl SqlWriter for ValkeySqlWriter {
                     return;
                 }
             }
-            return;
-        }
-        if columns_count == 0 {
-            let error = anyhow!("Valkey/Redis cannot run a SELECT without columns");
-            log::error!("{error:#}");
-            prepared.error = Some(error);
             return;
         }
         let mut is_field = IsField::default();

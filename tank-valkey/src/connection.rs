@@ -181,6 +181,11 @@ impl Executor for ValkeyConnection {
                 });
                 return;
             }
+            let mut results = results.into_iter();
+            let Some(exists) = results.next() else {
+                Err(anyhow!("Missing EXISTS result from Valkey/Redis")).with_context(context)?;
+                return;
+            };
             if results.len() != prepared.columns.len() {
                 Err(anyhow!(
                     "Column/result mismatch: {} columns but {} redis results",
@@ -190,13 +195,12 @@ impl Executor for ValkeyConnection {
                 .with_context(context)?;
                 return;
             }
-            if results.iter().all(|v| matches!(v, redis::Value::Nil)) {
+            if matches!(exists, redis::Value::Int(0) | redis::Value::Nil) {
                 return;
             }
             let mut labels = Vec::with_capacity(prepared.columns.len());
             let mut values = Vec::with_capacity(prepared.columns.len());
-            for (column, mut redis_value) in iter::zip(prepared.columns.iter(), results.into_iter())
-            {
+            for (column, mut redis_value) in iter::zip(prepared.columns.iter(), results) {
                 labels.push(column.name().into());
                 if let (tank_core::Value::Map(..), redis::Value::Array(array)) =
                     (&column.value, &mut redis_value)
