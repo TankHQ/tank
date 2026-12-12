@@ -1474,3 +1474,35 @@ fn field_access() {
     // Single-identifier dot chains still produce `LitField` for aliases and raw identifiers.
     assert!(matches!(expr!(u.age), Operand::LitField(["u", "age"])));
 }
+
+#[test]
+fn negated_negative_operand() {
+    let render = |e: &dyn Expression| {
+        let mut out = AnyQuery::default();
+        e.write_query(
+            &WRITER,
+            &mut Context::new(Fragment::SqlSelectWhere, false),
+            &mut out,
+        );
+        out.as_str().into_owned()
+    };
+
+    let neg_i32 = -5_i32;
+    let pos_i32 = 5_i32;
+    let neg_f64 = -2.5_f64;
+    let neg_decimal = Decimal::new(-125, 2);
+
+    assert_eq!(
+        render(&expr!(a == -#neg_i32 && b == 1)),
+        "a = -(-5) AND b = 1"
+    );
+    assert_eq!(render(&expr!(a == -#pos_i32 && b == 1)), "a = -5 AND b = 1");
+    assert_eq!(render(&expr!(a == -#neg_f64)), "a = -(-2.5)");
+    assert_eq!(render(&expr!(a == -#neg_decimal)), "a = -(-1.25)");
+
+    let lit = UnaryOp {
+        op: UnaryOpType::Negative,
+        arg: Operand::LitInt(-7),
+    };
+    assert_eq!(render(&lit), "-(-7)");
+}

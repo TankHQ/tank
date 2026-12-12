@@ -1,5 +1,5 @@
 use crate::{
-    AnyQuery, Dataset, Expression, ExpressionVisitor, OpPrecedence, TableRef, Value,
+    AnyQuery, Dataset, Expression, ExpressionVisitor, OpPrecedence, TableRef, UnaryOpType, Value,
     writer::{Context, SqlWriter},
 };
 use std::fmt;
@@ -41,10 +41,18 @@ impl Expression for Operand<'_> {
 }
 
 impl OpPrecedence for Operand<'_> {
-    fn precedence(&self, _writer: &dyn SqlWriter) -> i32 {
+    fn precedence(&self, writer: &dyn SqlWriter) -> i32 {
         match self {
             // Below BinaryOpType::Or so outer operators parenthesize lambdas, while calls stay bare.
             Self::Lambda(..) => 50,
+            // Negative numbers start with `-`, so unary negation of negative must prevent `--` (a SQL line comment).
+            Self::LitInt(v) if *v < 0 => {
+                writer.expression_unary_op_precedence(&UnaryOpType::Negative)
+            }
+            Self::LitFloat(v) if v.is_sign_negative() && !v.is_nan() => {
+                writer.expression_unary_op_precedence(&UnaryOpType::Negative)
+            }
+            Self::Variable(v) | &Self::Value(v) => v.precedence(writer),
             _ => 1_000_000,
         }
     }

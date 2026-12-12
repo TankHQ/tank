@@ -184,5 +184,19 @@ pub async fn conditions(executor: &mut impl Executor) -> Result<()> {
         .count()
         .await;
     assert_eq!(count, 3, "Should find 3 entries with `NOT (id + 1 = 3)`");
+
+    let negative_id = -2_i32;
+    let count = ConditionEntry::find_many(
+        executor,
+        expr!(ConditionEntry::id == -#negative_id && ConditionEntry::active == false),
+        None,
+    )
+    .map(Result::unwrap)
+    .count()
+    .await;
+    assert_eq!(
+        count, 1,
+        "Should find 1 entry with `id = -(-2) AND active = false`"
+    );
     Ok(())
 }
