@@ -3,7 +3,7 @@ use std::{
     backtrace::{Backtrace, BacktraceStatus},
     path::Path,
     pin::pin,
-    sync::Mutex,
+    sync::{Mutex, PoisonError},
 };
 use tank::{Connection, Entity, Executor, QueryResult, expr};
 use tank_chdb::{ChDBConnection, ChDBDriver};
@@ -15,7 +15,7 @@ static MUTEX: Mutex<()> = Mutex::new(());
 #[tokio::test]
 async fn prepared_null_reuse() {
     init_logs();
-    let _guard = MUTEX.lock().unwrap();
+    let _guard = MUTEX.lock().unwrap_or_else(PoisonError::into_inner);
 
     #[derive(Entity, Debug, PartialEq, Clone)]
     #[tank(name = "prepared_nullable")]
@@ -112,7 +112,7 @@ async fn prepared_null_reuse() {
 async fn create_database() {
     init_logs();
     const DB_PATH: &'static str = "../target/debug/creation.chdb";
-    let _guard = MUTEX.lock().unwrap();
+    let _guard = MUTEX.lock().unwrap_or_else(PoisonError::into_inner);
     if Path::new(DB_PATH).exists() {
         fs::remove_dir_all(DB_PATH)
             .await
@@ -146,7 +146,7 @@ async fn wrong_url() {
 #[tokio::test]
 async fn in_memory() {
     init_logs();
-    let _guard = MUTEX.lock().unwrap();
+    let _guard = MUTEX.lock().unwrap_or_else(PoisonError::into_inner);
     let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
         .await
         .expect("Could not open an in-memory database");
@@ -168,7 +168,7 @@ async fn in_memory() {
 
 #[tokio::test]
 async fn statement_results() {
-    let _guard = MUTEX.lock().unwrap();
+    let _guard = MUTEX.lock().unwrap_or_else(PoisonError::into_inner);
     let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
         .await
         .unwrap();
@@ -205,7 +205,7 @@ async fn statement_results() {
 async fn url_parameters() {
     init_logs();
     const DB_PATH: &'static str = "../target/debug/parameters.chdb";
-    let _guard = MUTEX.lock().unwrap();
+    let _guard = MUTEX.lock().unwrap_or_else(PoisonError::into_inner);
     if Path::new(DB_PATH).exists() {
         fs::remove_dir_all(DB_PATH)
             .await
@@ -240,7 +240,7 @@ async fn url_parameters() {
 #[tokio::test]
 async fn error_backtrace() {
     init_logs();
-    let _guard = MUTEX.lock().unwrap();
+    let _guard = MUTEX.lock().unwrap_or_else(PoisonError::into_inner);
     let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
         .await
         .expect("Could not open an in-memory database");
