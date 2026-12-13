@@ -2,7 +2,8 @@ use crate::{
     CBox, DuckDBDriver, DuckDBPrepared, DuckDBTransaction, batch::Batch, column::Column, ensure_rc,
     stream::DuckDBStream,
 };
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
+use futures::stream::Stream;
 use libduckdb_sys::*;
 use std::{
     borrow::Cow,
@@ -12,9 +13,8 @@ use std::{
     sync::{Arc, LazyLock},
 };
 use tank_core::{
-    AsEntity, AsQuery, Connection, Entity, Error, ErrorContext, Executor, QueryResult, Result, Row,
-    RowsAffected, as_c_string, describe_path, error_message_from_ptr, stream::Stream,
-    truncate_long,
+    AsEntity, AsQuery, Connection, Entity, Error, Executor, QueryResult, Result, Row, RowsAffected,
+    as_c_string, describe_path, error_message_from_ptr, truncate_long,
 };
 
 /// Wrapper around a DuckDB `duckdb_connection` pointer used by the DuckDB driver.

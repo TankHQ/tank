@@ -1,7 +1,8 @@
 #![allow(dead_code)]
+use futures::stream::TryStreamExt;
 use serde_json::json;
 use std::collections::HashMap;
-use tank::{AsValue, ConnectionPool, Driver, Executor, Row, Value, stream::TryStreamExt};
+use tank::{AsValue, ConnectionPool, Driver, Executor, Row, Value};
 
 pub(crate) async fn prepared<D: Driver>(pool: &mut impl ConnectionPool<D>) {
     let mut connection = pool

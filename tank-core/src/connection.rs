@@ -1,5 +1,5 @@
-use crate::{Driver, ErrorContext, Executor, Result, truncate_long};
-use anyhow::anyhow;
+use crate::{Driver, Executor, Result, truncate_long};
+use anyhow::{Context, anyhow};
 use std::{
     borrow::Cow,
     future::{self, Future},

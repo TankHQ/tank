@@ -1,8 +1,6 @@
+use futures::future::{BoxFuture, FutureExt};
 use std::{env, future, time::Duration};
-use tank::{
-    Connection,
-    future::{BoxFuture, FutureExt},
-};
+use tank::Connection;
 use tank_clickhouse::{ClickHouseConnection, ClickHouseDriver};
 use testcontainers_modules::{
     clickhouse::ClickHouse as ClickHouseImage,

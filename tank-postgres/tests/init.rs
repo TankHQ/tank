@@ -1,3 +1,4 @@
+use futures::future::{BoxFuture, FutureExt};
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
     KeyUsagePurpose, SanType,
@@ -6,10 +7,7 @@ use std::{
     borrow::Cow, env, future, net::IpAddr, path::PathBuf, process::Command, str::FromStr,
     time::Duration,
 };
-use tank::{
-    Result,
-    future::{BoxFuture, FutureExt},
-};
+use tank::Result;
 use testcontainers_modules::{
     postgres::Postgres,
     testcontainers::{

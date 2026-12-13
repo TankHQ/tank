@@ -1,7 +1,8 @@
 use crate::silent_logs;
+use futures::stream::TryStreamExt;
 use rust_decimal::Decimal;
 use std::sync::LazyLock;
-use tank::{Entity, Executor, FixedDecimal, Result, Sql, expr, stream::TryStreamExt};
+use tank::{Entity, Executor, FixedDecimal, Result, Sql, expr};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 

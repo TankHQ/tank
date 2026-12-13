@@ -2,11 +2,11 @@ use crate::{
     PostgresConnection, PostgresDriver, PostgresPrepared, ValueWrap,
     util::stream_postgres_row_to_tank_row,
 };
-use tank_core::{
-    AsQuery, Error, Executor, Query, QueryResult, RawQuery, Result, Row, Transaction,
+use futures::{
     future::{Either, TryFutureExt},
     stream::{Stream, TryStreamExt},
 };
+use tank_core::{AsQuery, Error, Executor, Query, QueryResult, RawQuery, Result, Row, Transaction};
 
 /// Postgres transaction.
 pub struct PostgresTransaction<'c>(pub(crate) tokio_postgres::Transaction<'c>);

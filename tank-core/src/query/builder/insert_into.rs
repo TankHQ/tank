@@ -1,8 +1,8 @@
 use crate::{
     AnyQuery, AsEntity, BoxQueryBuilder, ColumnDef, Dataset, Driver, Entity, Expression,
     ExpressionCollection, NA, Query, SelectQuery, SelectQueryBuilder, SqlWriter, TableRef, Value,
-    future::Either,
 };
+use futures::future::Either;
 use std::{borrow::Cow, iter, marker::PhantomData};
 
 /// `INSERT INTO table (columns) VALUES (values), ... [ON CONFLICT (primary key) DO UPDATE SET ...]`

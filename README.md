@@ -53,6 +53,7 @@ Some features are deliberately out of scope:
 1) Arm your cargo
 ```sh
 cargo add tank
+cargo add futures
 cargo add tokio --features macros,rt-multi-thread
 ```
 
@@ -84,8 +85,9 @@ pub struct Tank {
 
 4) Fire a query
 ```rust
+use futures::stream::TryStreamExt;
 use std::collections::HashSet;
-use tank::{ConnectionPool, Driver, Entity, PoolConfig, expr, stream::TryStreamExt};
+use tank::{ConnectionPool, Driver, Entity, PoolConfig, expr};
 use tank_duckdb::DuckDBDriver;
 
 async fn data() -> tank::Result<()> {

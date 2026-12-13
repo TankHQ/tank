@@ -11,8 +11,9 @@ use time::{Date, Duration, Month, Time};
 use tokio::sync::Mutex;
 #[cfg(not(feature = "disable-multiple-statements"))]
 use {
+    futures::stream::TryStreamExt,
     std::pin::pin,
-    tank::{AnyQuery, Driver, QueryResult, RowsAffected, Sql, stream::TryStreamExt},
+    tank::{AnyQuery, Driver, QueryResult, RowsAffected, Sql},
 };
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));

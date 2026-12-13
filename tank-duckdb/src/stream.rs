@@ -1,4 +1,6 @@
 use crate::{CBox, DuckDBConnection, DuckDBDriver, DuckDBRow, batch::Batch, ensure_rc};
+use anyhow::Context as _;
+use futures::stream::Stream;
 use libduckdb_sys::*;
 use std::{
     ffi::{CStr, CString},
@@ -7,10 +9,7 @@ use std::{
     sync::Arc,
     task::{Context, Poll},
 };
-use tank_core::{
-    Error, ErrorContext, Query, QueryResult, Result, RowsAffected, error_message_from_ptr,
-    stream::Stream,
-};
+use tank_core::{Error, Query, QueryResult, Result, RowsAffected, error_message_from_ptr};
 
 /// Lazily runs each statement of a query, yielding its rows or affected-row count.
 pub(crate) struct DuckDBStream<'s, Q: AsMut<Query<DuckDBDriver>>> {

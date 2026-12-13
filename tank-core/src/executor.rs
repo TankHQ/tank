@@ -1,10 +1,10 @@
 use crate::{
     AsEntity, AsQuery, Driver, Entity, MAX_BATCH_SIZE, Query, QueryResult, RawQuery, Result, Row,
     RowsAffected, Sql,
-    stream::{Stream, StreamExt},
 };
 use anyhow::anyhow;
 use convert_case::{Case, Casing};
+use futures::{Stream, StreamExt};
 use std::{
     cmp::max,
     future::{self, Future},

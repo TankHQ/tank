@@ -2,6 +2,7 @@ mod comments;
 mod structure;
 
 use crate::{comments::comments, structure::structure};
+use futures::stream::{StreamExt, TryStreamExt};
 use rust_decimal::Decimal;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -12,7 +13,6 @@ use tank::{
     AnyQuery, BinaryOp, BinaryOpType, ColumnDef, Connection, ConnectionPool, Context, Driver,
     Executor, Expression, Fragment, GenericSqlWriter, Interval, MapType, Operand, PoolConfig,
     Prepared, Query, Row, SqlCoreWriter, SqlExpressionWriter, SqlValueWriter, SqlWriter, Value,
-    stream::{StreamExt, TryStreamExt},
 };
 use tank_duckdb::{DuckDBConnection, DuckDBDriver};
 use tank_tests::{execute_tests, init_logs};

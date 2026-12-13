@@ -18,7 +18,8 @@ SQL drivers expose a `SqlWriter` that knows DB-specific SQL fragments. The write
 
 Example building 9 statements (3 *CREATE TABLE*, 3 *INSERT INTO* and 3 *SELECT*):
 ```rust
-use tank::{AnyQuery, Driver, Entity, Sql, SqlWriter, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{AnyQuery, Driver, Entity, Sql, SqlWriter};
 
 #[derive(Entity)]
 struct One {
@@ -137,7 +138,8 @@ When the objective is fixed and only the parameters change, prepare the firing s
 
 Using the operations schema (`Operator`, `RadioLog`) from Section 7, with PostgreSQL's `$n` placeholders. DuckDB and MySQL use `?`.
 ```rust
-use tank::{Entity, stream::{StreamExt, TryStreamExt}};
+use futures::stream::{StreamExt, TryStreamExt};
+use tank::Entity;
 
 #[derive(Entity)]
 struct Message { message: String }

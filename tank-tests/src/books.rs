@@ -1,10 +1,10 @@
 #![allow(unused_imports)]
 use crate::silent_logs;
+use futures::stream::{StreamExt, TryStreamExt};
 use std::{collections::HashSet, pin::pin, sync::LazyLock};
 use tank::{
     AnyQuery, AsValue, Dataset, Driver, Entity, Executor, Query, QueryResult, Result, Row, Sql,
     Value, expr, join,
-    stream::{StreamExt, TryStreamExt},
 };
 use tokio::sync::Mutex;
 use uuid::{Uuid, uuid};

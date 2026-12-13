@@ -7,14 +7,13 @@ use chdb_rust::{
     connection::Connection as RawConnection,
     format::OutputFormat,
 };
+use futures::stream::Stream;
 use std::{
     pin::Pin,
     sync::Arc,
     task::{Context, Poll},
 };
-use tank_core::{
-    Error, Query, QueryResult, RawQuery, Result, RowLabels, RowsAffected, stream::Stream,
-};
+use tank_core::{Error, Query, QueryResult, RawQuery, Result, RowLabels, RowsAffected};
 
 /// Row-only stream returned by `Executor::fetch`, avoiding `QueryResult` wrapping per row.
 pub(crate) struct ChDBRowStream<'s, Q>(ChDBStream<'s, Q>)

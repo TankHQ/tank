@@ -1,6 +1,7 @@
 #![allow(dead_code)]
+use futures::stream::TryStreamExt;
 use std::pin::pin;
-use tank::{ConnectionPool, Driver, Entity, Executor, QueryResult, expr, stream::TryStreamExt};
+use tank::{ConnectionPool, Driver, Entity, Executor, QueryResult, expr};
 
 #[derive(Entity, Debug, PartialEq)]
 #[tank(name = "paged_items", primary_key = (Self::partition, Self::seq))]

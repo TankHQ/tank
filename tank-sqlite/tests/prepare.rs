@@ -1,6 +1,7 @@
+use futures::stream::TryStreamExt;
 use indoc::indoc;
 use std::thread;
-use tank::{AsValue, Connection, Executor, Row, Sql, expr, stream::TryStreamExt};
+use tank::{AsValue, Connection, Executor, Row, Sql, expr};
 use tank_sqlite::{SQLiteConnection, SQLiteDriver};
 use tank_tests::{init_logs, silent_logs};
 

@@ -3,8 +3,9 @@ use serde_json::{Value as Json, json};
 use tank::{Entity, Executor, Result, expr};
 #[cfg(not(feature = "disable-json-access"))]
 use {
+    futures::stream::TryStreamExt,
     std::collections::{BTreeSet, HashMap},
-    tank::{AsValue, Row, Sql, stream::TryStreamExt},
+    tank::{AsValue, Row, Sql},
 };
 
 #[derive(Entity, Debug, PartialEq)]

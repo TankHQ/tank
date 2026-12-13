@@ -1,10 +1,9 @@
 #![allow(unused_imports)]
 use crate::silent_logs;
+use anyhow::anyhow;
+use futures::stream::{StreamExt, TryStreamExt};
 use std::sync::LazyLock;
-use tank::{
-    Entity, Executor, Result, Sql, expr,
-    stream::{StreamExt, TryStreamExt},
-};
+use tank::{Entity, Executor, Result, Sql, expr};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -36,7 +35,7 @@ impl tank::AsValue for HostPort {
         // Always call try_as before checking the received value
         match value.as_value().try_as(&tank::Value::Varchar(None)) {
             Ok(tank::Value::Varchar(Some(v))) => {
-                let context = || tank::anyhow!("Failed to parse HostPort from value `{v}`");
+                let context = || anyhow!("Failed to parse HostPort from value `{v}`");
                 let (host, port) = v.split_once(':').ok_or_else(context)?;
                 Ok(Self {
                     host: host.to_string(),
@@ -45,7 +44,7 @@ impl tank::AsValue for HostPort {
                         .map_err(|e| tank::Error::new(e).context(context()))?,
                 })
             }
-            _ => Err(tank::anyhow!(
+            _ => Err(anyhow!(
                 "Could not convert value into HostPort (expected Value::Varchar)",
             )),
         }

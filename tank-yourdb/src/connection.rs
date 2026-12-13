@@ -1,9 +1,8 @@
 use crate::{YourDBDriver, YourDBPrepared, YourDBTransaction};
+use anyhow::anyhow;
+use futures::stream::{self, Stream};
 use std::borrow::Cow;
-use tank_core::{
-    AsQuery, Connection, Executor, QueryResult, Result, Row, RowOwned, anyhow, describe_url,
-    stream::{self, Stream},
-};
+use tank_core::{AsQuery, Connection, Executor, QueryResult, Result, Row, RowOwned, describe_url};
 use url::Url;
 
 #[derive(Debug)]

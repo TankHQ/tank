@@ -1,3 +1,4 @@
+use futures::stream::{self, Stream};
 use std::{
     any::Any,
     borrow::Cow,
@@ -7,7 +8,6 @@ use std::{
 use tank::{
     AsQuery, AsValue, Connection, Driver, Executor, GenericSqlWriter, Prepared, QueryResult,
     Result, Row, RowOwned, Transaction,
-    stream::{self, Stream},
 };
 
 /// Minimal driver that renders SQL with [`GenericSqlWriter`] and never connects.

@@ -1,9 +1,10 @@
 use crate::silent_logs;
 #[cfg(not(feature = "disable-maps"))]
+use futures::stream::TryStreamExt;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 #[cfg(not(feature = "disable-lists"))]
-use tank::{AsValue, Row, Sql, stream::TryStreamExt};
+use tank::{AsValue, Row, Sql};
 use tank::{Entity, Executor, Result, expr};
 use tokio::sync::Mutex;
 

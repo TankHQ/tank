@@ -153,9 +153,10 @@ Supported keywords: `JOIN`, `INNER JOIN`, `LEFT JOIN`, `LEFT OUTER JOIN`, `RIGHT
 
 ### Simple query
 ```rust
+use futures::stream::TryStreamExt;
 use indoc::indoc;
 use std::pin::pin;
-use tank::{Row, stream::TryStreamExt};
+use tank::Row;
 
 {
     let mut stream = pin!(connection.run(indoc! {r#"
@@ -192,8 +193,8 @@ let affected = connection
 This raw SQL uses PostgreSQL's `$1`, `$2` placeholders. Other drivers, such as DuckDB and MySQL will use `?`.
 
 ```rust
+use futures::stream::TryStreamExt;
 use indoc::indoc;
-use tank::stream::TryStreamExt;
 
 let mut query = connection.prepare(indoc! {r#"
     SELECT unit_id, region, callsign, casualties, metadata

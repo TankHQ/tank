@@ -1,8 +1,6 @@
+use futures::stream::{StreamExt, TryStreamExt};
 use std::{pin::pin, sync::Mutex};
-use tank::{
-    AsValue, Connection, Executor, QueryResult, Row, Value,
-    stream::{StreamExt, TryStreamExt},
-};
+use tank::{AsValue, Connection, Executor, QueryResult, Row, Value};
 use tank_chdb::{ChDBConnection, ChDBDriver};
 
 static MUTEX: Mutex<()> = Mutex::new(());

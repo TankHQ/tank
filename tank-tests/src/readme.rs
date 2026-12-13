@@ -1,5 +1,6 @@
+use futures::stream::TryStreamExt;
 use std::{borrow::Cow, collections::HashSet, sync::LazyLock};
-use tank::{Entity, Executor, Result, expr, stream::TryStreamExt};
+use tank::{Entity, Executor, Result, expr};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));

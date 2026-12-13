@@ -1,4 +1,5 @@
-use crate::{AnyQuery, ColumnDef, Driver, Result, TableRef, anyhow};
+use crate::{AnyQuery, ColumnDef, Driver, Result, TableRef};
+use anyhow::anyhow;
 use proc_macro2::TokenStream;
 use quote::{ToTokens, TokenStreamExt, quote};
 use rust_decimal::Decimal;
@@ -476,7 +477,7 @@ macro_rules! impl_executor_transaction {
             fn run<'s>(
                 &'s mut self,
                 query: impl ::tank_core::AsQuery<Self::Driver> + 's,
-            ) -> impl ::tank_core::stream::Stream<
+            ) -> impl ::tank_core::futures::Stream<
                 Item = ::tank_core::Result<::tank_core::QueryResult<impl ::tank_core::Row + 's>>,
             > + Send {
                 self.$connection.run(query)
@@ -485,7 +486,7 @@ macro_rules! impl_executor_transaction {
             fn fetch<'s>(
                 &'s mut self,
                 query: impl ::tank_core::AsQuery<Self::Driver> + 's,
-            ) -> impl ::tank_core::stream::Stream<
+            ) -> impl ::tank_core::futures::Stream<
                 Item = ::tank_core::Result<impl ::tank_core::Row + 's>,
             > + Send {
                 self.$connection.fetch(query)

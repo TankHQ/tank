@@ -1,10 +1,8 @@
 #![allow(unused_imports)]
 use crate::silent_logs;
+use futures::stream::{StreamExt, TryStreamExt};
 use std::{future, sync::LazyLock};
-use tank::{
-    Entity, Executor, Result, Sql, expr,
-    stream::{StreamExt, TryStreamExt},
-};
+use tank::{Entity, Executor, Result, Sql, expr};
 use time::{Date, macros::date};
 use tokio::sync::Mutex;
 

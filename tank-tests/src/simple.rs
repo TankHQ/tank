@@ -1,5 +1,6 @@
 #![allow(unused_imports)]
 use crate::silent_logs;
+use futures::stream::TryStreamExt;
 use rust_decimal::{Decimal, prelude::FromPrimitive};
 use std::{
     borrow::Cow,
@@ -9,7 +10,7 @@ use std::{
 };
 use tank::{
     AnyQuery, Driver, Entity, Executor, FixedDecimal, Query, QueryResult, RawQuery, Result,
-    RowsAffected, Sql, expr, stream::TryStreamExt,
+    RowsAffected, Sql, expr,
 };
 use time::{Date, Time, macros::date};
 use tokio::sync::Mutex;

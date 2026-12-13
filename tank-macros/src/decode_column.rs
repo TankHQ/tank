@@ -1,3 +1,4 @@
+use futures::future::Either;
 use proc_macro2::TokenStream;
 use quote::ToTokens;
 use std::{
@@ -5,7 +6,7 @@ use std::{
     fmt::{self, Debug},
 };
 use syn::{Error, Expr, ExprLit, Field, Ident, Lit, LitStr, Result, Token, Type, parenthesized};
-use tank_core::{Action, PrimaryKeyType, TypeDecoded, ValueOwned, decode_type, future::Either};
+use tank_core::{Action, PrimaryKeyType, TypeDecoded, ValueOwned, decode_type};
 
 pub(crate) struct ColumnMetadata {
     pub(crate) ident: Ident,

@@ -1,9 +1,10 @@
 use crate::silent_logs;
+use anyhow::anyhow;
 use std::{
     num::{FpCategory, NonZeroI32},
     sync::LazyLock,
 };
-use tank::{AsValue, Entity, Executor, Result, Value, ValueOwned, anyhow, expr};
+use tank::{AsValue, Entity, Executor, Result, Value, ValueOwned, expr};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));

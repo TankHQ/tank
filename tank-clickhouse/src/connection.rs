@@ -1,9 +1,9 @@
 use crate::{
     ClickHouseDriver, ClickHousePrepared, ClickHouseSqlWriter, ClickHouseTransaction, extract_value,
 };
-use anyhow::{Error, anyhow};
+use anyhow::{Context, Error, anyhow};
 use async_stream::try_stream;
-use futures::{StreamExt, TryStreamExt};
+use futures::{StreamExt, TryStreamExt, stream::Stream};
 use klickhouse::{Client, ClientOptions};
 use std::{
     borrow::Cow,
@@ -11,8 +11,8 @@ use std::{
     str::FromStr,
 };
 use tank_core::{
-    AsQuery, Connection, ErrorContext, Executor, Query, QueryResult, RawQuery, Result, Row,
-    RowLabels, RowOwned, describe_url, stream::Stream,
+    AsQuery, Connection, Executor, Query, QueryResult, RawQuery, Result, Row, RowLabels, RowOwned,
+    describe_url,
 };
 
 /// ClickHouse connection wrapper.

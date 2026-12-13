@@ -12,6 +12,7 @@ categories.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 env_logger.workspace = true
+futures.workspace = true
 log.workspace = true
 rcgen.workspace = true
 rust_decimal.workspace = true

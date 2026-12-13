@@ -21,6 +21,7 @@ metrics = ["scylla/metrics"]
 [dependencies]
 anyhow.workspace = true
 async-stream.workspace = true
+futures.workspace = true
 indoc.workspace = true
 log.workspace = true
 rust_decimal.workspace = true

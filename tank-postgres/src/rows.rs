@@ -1,4 +1,5 @@
 use crate::util::extract_value;
+use futures::stream::Stream;
 use postgres_types::{FromSql, Type};
 use std::{
     borrow::Cow,
@@ -11,7 +12,7 @@ use std::{
     str,
     task::{Context, Poll},
 };
-use tank_core::{Error as TankError, Result, Row, RowLabels, Value, stream::Stream};
+use tank_core::{Error as TankError, Result, Row, RowLabels, Value};
 use tokio_postgres::RowStream;
 
 /// Stream adapter that awaits the query execution future once, then yields rows from `PostgresRows`.

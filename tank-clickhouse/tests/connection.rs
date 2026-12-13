@@ -1,8 +1,8 @@
+use futures::stream::{StreamExt, TryStreamExt};
 use std::pin::pin;
 use tank::{
     AsValue, Connection, ConnectionPool, Driver, Entity, Executor, PoolConfig, QueryResult, Row,
     expr,
-    stream::{StreamExt, TryStreamExt},
 };
 use tank_clickhouse::{ClickHouseConnection, ClickHouseDriver};
 use tank_tests::silent_logs;

@@ -88,10 +88,10 @@ pub(crate) fn from_row_trait(table: &TableMetadata) -> (Ident, TokenStream) {
                 #[cold]
                 #[inline(never)]
                 fn make_error(name: &str) -> ::tank::Error {
-                    ::tank::anyhow!(
+                    ::tank::Error::msg(format!(
                         "Column `{name}` does not exist in the row provided (implement `Default` for {} or get all the columns)",
                         stringify!(#struct_name),
-                    )
+                    ))
                 }
                 #[inline]
                 fn from_row(row: impl ::tank::Row) -> ::tank::Result<#struct_name> {

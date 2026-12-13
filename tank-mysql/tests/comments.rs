@@ -1,9 +1,7 @@
 #![allow(dead_code)]
+use futures::stream::{StreamExt, TryStreamExt};
 use indoc::indoc;
-use tank::{
-    ConnectionPool, Driver, Entity, Executor, Sql, expr,
-    stream::{StreamExt, TryStreamExt},
-};
+use tank::{ConnectionPool, Driver, Entity, Executor, Sql, expr};
 
 #[derive(Entity)]
 #[tank(schema = "comment_schema", name = "commented_entity")]

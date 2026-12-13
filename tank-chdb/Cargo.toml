@@ -15,6 +15,7 @@ bundled = ["chdb-rust/static"]
 [dependencies]
 anyhow.workspace = true
 chdb-rust = { version = "2.2", default-features = false, features = ["arrow"] }
+futures.workspace = true
 log.workspace = true
 tank-clickhouse = { version = "0", path = "../tank-clickhouse" }
 tank-core.workspace = true

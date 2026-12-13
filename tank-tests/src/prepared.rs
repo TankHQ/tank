@@ -1,10 +1,8 @@
 #![allow(unused_imports)]
 use crate::silent_logs;
+use futures::stream::{StreamExt, TryStreamExt};
 use std::pin::pin;
-use tank::{
-    Entity, Executor, Query, Result, Sql, expr,
-    stream::{StreamExt, TryStreamExt},
-};
+use tank::{Entity, Executor, Query, Result, Sql, expr};
 
 #[derive(Entity, Debug, PartialEq, Clone)]
 #[tank(schema = "testing", name = "prepared_binding")]

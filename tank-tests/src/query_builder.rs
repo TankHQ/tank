@@ -3,12 +3,12 @@ use crate::{
     CREW, Crew, CrewColumnTrait, Operator, OperatorColumnTrait, RadioLog, RadioLogColumnTrait,
     crew_queries, silent_logs,
 };
+use futures::stream::{StreamExt, TryStreamExt};
 use std::sync::LazyLock;
 use tank::{
     Action, AnyQuery, AsValue, BinaryOp, BinaryOpType, BoxQueryBuilder, ColumnDef, ColumnRef,
     Driver, Entity, Executor, Expression, Order, Ordered, QueryResult, Result, Row, RowOwned, Sql,
     expr,
-    stream::{StreamExt, TryStreamExt},
 };
 use time::{Date, Month, OffsetDateTime, Time, UtcOffset, macros::date};
 use tokio::sync::Mutex;

@@ -4827,6 +4827,7 @@ checksum = "f764005d11ee5f36500a149ace24e00e3da98b0158b3e2d53a7495660d3f4d60"
 name = "tank"
 version = "0.51.0"
 dependencies = [
+ "anyhow",
  "chrono",
  "futures",
  "http 1.6.0",
@@ -4847,6 +4848,7 @@ version = "0.51.0"
 dependencies = [
  "anyhow",
  "chdb-rust",
+ "futures",
  "log",
  "tank",
  "tank-clickhouse",
@@ -4905,6 +4907,7 @@ name = "tank-duckdb"
 version = "0.51.0"
 dependencies = [
  "anyhow",
+ "futures",
  "indoc",
  "libduckdb-sys",
  "log",
@@ -4923,6 +4926,7 @@ name = "tank-macros"
 version = "0.51.0"
 dependencies = [
  "convert_case",
+ "futures",
  "proc-macro2",
  "quote",
  "syn 3.0.10",
@@ -4935,6 +4939,7 @@ version = "0.51.0"
 dependencies = [
  "anyhow",
  "async-stream",
+ "futures",
  "log",
  "mongodb",
  "regex",
@@ -4956,6 +4961,7 @@ version = "0.51.0"
 dependencies = [
  "anyhow",
  "async-stream",
+ "futures",
  "indoc",
  "log",
  "mysql_async",
@@ -4979,6 +4985,7 @@ dependencies = [
  "async-stream",
  "byteorder",
  "bytes",
+ "futures",
  "indoc",
  "log",
  "postgres-protocol",
@@ -5006,6 +5013,7 @@ version = "0.51.0"
 dependencies = [
  "anyhow",
  "async-stream",
+ "futures",
  "indoc",
  "log",
  "rust_decimal",
@@ -5027,6 +5035,7 @@ name = "tank-sqlite"
 version = "0.51.0"
 dependencies = [
  "anyhow",
+ "futures",
  "indoc",
  "libsqlite3-sys",
  "log",
@@ -5046,6 +5055,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "env_logger",
+ "futures",
  "log",
  "rcgen",
  "rust_decimal",
@@ -5062,6 +5072,7 @@ version = "0.51.0"
 dependencies = [
  "anyhow",
  "async-stream",
+ "futures",
  "log",
  "redis",
  "rustls",

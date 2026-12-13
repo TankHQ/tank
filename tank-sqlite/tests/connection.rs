@@ -1,7 +1,6 @@
+use futures::stream::TryStreamExt;
 use std::{path::Path, sync::Mutex};
-use tank::{
-    AsValue, ColumnDef, Connection, Executor, Row, Sql, describe_path, stream::TryStreamExt,
-};
+use tank::{AsValue, ColumnDef, Connection, Executor, Row, Sql, describe_path};
 use tank_sqlite::{SQLiteConnection, SQLiteDriver};
 use tank_tests::{init_logs, silent_logs};
 use tokio::fs;

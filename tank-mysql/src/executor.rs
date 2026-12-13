@@ -1,10 +1,8 @@
 use crate::{MySQLDriver, MySQLPrepared, RowWrap};
 use async_stream::try_stream;
+use futures::stream::{Stream, StreamExt, TryStreamExt};
 use std::{cmp::min, sync::Arc};
-use tank_core::{
-    AsQuery, Error, Executor, MAX_BATCH_SIZE, Query, RawQuery, Result, Row,
-    stream::{Stream, StreamExt, TryStreamExt},
-};
+use tank_core::{AsQuery, Error, Executor, MAX_BATCH_SIZE, Query, RawQuery, Result, Row};
 
 pub(crate) struct MySQLQueryable<T: mysql_async::prelude::Queryable> {
     pub(crate) executor: T,

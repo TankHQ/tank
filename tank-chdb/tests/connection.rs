@@ -1,13 +1,11 @@
+use futures::stream::{StreamExt, TryStreamExt};
 use std::{
     backtrace::{Backtrace, BacktraceStatus},
     path::Path,
     pin::pin,
     sync::Mutex,
 };
-use tank::{
-    Connection, Entity, Executor, QueryResult, expr,
-    stream::{StreamExt, TryStreamExt},
-};
+use tank::{Connection, Entity, Executor, QueryResult, expr};
 use tank_chdb::{ChDBConnection, ChDBDriver};
 use tank_tests::{init_logs, silent_logs};
 use tokio::fs;

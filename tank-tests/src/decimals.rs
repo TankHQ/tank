@@ -1,6 +1,7 @@
 #![allow(unused_imports)]
 use crate::silent_logs;
-use tank::{Entity, Executor, FixedDecimal, Result, expr, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{Entity, Executor, FixedDecimal, Result, expr};
 
 #[derive(Entity, Debug, PartialEq)]
 #[tank(schema = "testing", name = "high_scale_decimals")]

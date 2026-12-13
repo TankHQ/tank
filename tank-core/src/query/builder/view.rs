@@ -1,8 +1,8 @@
 use crate::{
     ColumnDef, CreateSchemaQuery, CreateTableQuery, Dataset, DeleteQuery, DropSchemaQuery,
     DropTableQuery, Expression, InsertIntoQuery, SelectQuery, TableRef, UpdateQuery,
-    future::Either,
 };
+use futures::future::Either;
 
 /// A create schema statement of any concrete type, borrowed for dynamic dispatch.
 pub(crate) struct CreateSchemaView<'a> {

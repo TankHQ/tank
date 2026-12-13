@@ -1,3 +1,4 @@
+use futures::stream::{StreamExt, TryStreamExt};
 use indoc::indoc;
 use rust_decimal::Decimal;
 use std::{
@@ -11,7 +12,6 @@ use tank::{
     AnyQuery, CollectionType, ColumnDef, ColumnRef, Connection, ConnectionPool, Context, Driver,
     Entity, Executor, Fragment, GenericSqlWriter, MapType, QueryResult, Row, Sql, SqlCoreWriter,
     SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value, expr,
-    stream::{StreamExt, TryStreamExt},
 };
 use tank_sqlite::{SQLiteConnection, SQLiteDriver};
 use tank_tests::{PreparedBinding, execute_tests, init_logs};

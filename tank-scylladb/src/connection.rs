@@ -1,6 +1,7 @@
 use crate::{RowWrap, ScyllaDBDriver, ScyllaDBPrepared, ScyllaDBTransaction};
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
 use async_stream::stream;
+use futures::stream::{Stream, StreamExt, TryStreamExt};
 use rustls::{
     ClientConfig, RootCertStore,
     crypto::{CryptoProvider, aws_lc_rs::default_provider},
@@ -19,10 +20,8 @@ use std::{
     sync::Arc, time::Duration,
 };
 use tank_core::{
-    AsQuery, AsValue, BinaryOp, BinaryOpType, ColumnRef, Connection, Error, ErrorContext, Executor,
-    MAX_BATCH_SIZE, Query, QueryResult, RawQuery, Result, Row, Sql, extract_number,
-    stream::{Stream, StreamExt, TryStreamExt},
-    truncate_long,
+    AsQuery, AsValue, BinaryOp, BinaryOpType, ColumnRef, Connection, Error, Executor,
+    MAX_BATCH_SIZE, Query, QueryResult, RawQuery, Result, Row, Sql, extract_number, truncate_long,
 };
 
 /// Connection wrapper for ScyllaDB/Cassandra sessions.

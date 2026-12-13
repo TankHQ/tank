@@ -3,15 +3,14 @@ use crate::{
     DropDatabasePayload, FindManyPayload, FindOnePayload, InsertManyPayload, InsertOnePayload,
     MongoDBDriver, MongoDBPrepared, MongoDBTransaction, Payload, RowWrap, UpsertPayload,
 };
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
 use async_stream::try_stream;
+use futures::stream::{Stream, TryStreamExt};
 use mongodb::{Client, ClientSession, Collection, Database, bson::Bson};
 use std::{borrow::Cow, future, hint};
 use tank_core::{
-    AsQuery, Connection, ErrorContext, Executor, Query, QueryResult, Result, Row, RowsAffected,
-    TableRef, describe_path,
-    stream::{Stream, TryStreamExt},
-    truncate_long,
+    AsQuery, Connection, Executor, Query, QueryResult, Result, Row, RowsAffected, TableRef,
+    describe_path, truncate_long,
 };
 
 /// Minimal MongoDB connection wrapper used by the driver.

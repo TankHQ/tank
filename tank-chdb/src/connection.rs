@@ -2,7 +2,7 @@ use crate::{
     ChDBDriver, ChDBPrepared, ChDBSqlWriter, ChDBTransaction,
     stream::{ChDBRowStream, ChDBStream},
 };
-use anyhow::anyhow;
+use anyhow::{Context as _, anyhow};
 use chdb_rust::{
     InsertOptions,
     arrow::{
@@ -16,6 +16,7 @@ use chdb_rust::{
     },
     insert_record_batch_direct,
 };
+use futures::stream::Stream;
 use std::{
     borrow::Cow,
     cmp::{max, min},
@@ -28,8 +29,8 @@ use std::{
 };
 use tank_core::{
     AnyQuery, AppendDefault, AsEntity, AsQuery, ColumnDef, Connection, Context, Entity, Error,
-    ErrorContext, Executor, Fragment, Interval, PrimaryKeyType, QueryResult, Result, Row,
-    RowLabels, RowsAffected, SqlCoreWriter, SqlValueWriter, Value, describe_path, stream::Stream,
+    Executor, Fragment, Interval, PrimaryKeyType, QueryResult, Result, Row, RowLabels,
+    RowsAffected, SqlCoreWriter, SqlValueWriter, Value, describe_path,
 };
 
 /// Wrapper around an embedded chDB connection.

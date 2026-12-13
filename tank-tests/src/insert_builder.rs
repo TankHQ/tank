@@ -1,7 +1,8 @@
 #![allow(unused_imports)]
 use crate::silent_logs;
+use futures::stream::TryStreamExt;
 use std::sync::{Arc, LazyLock};
-use tank::{AsValue, Entity, Executor, Result, Row, RowOwned, Sql, expr, stream::TryStreamExt};
+use tank::{AsValue, Entity, Executor, Result, Row, RowOwned, Sql, expr};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));

@@ -1,12 +1,13 @@
 use crate::IsChar;
 use anyhow::anyhow;
+use futures::future::Either;
 use indoc::indoc;
 use std::{collections::BTreeMap, fmt::Write, iter};
 use tank_core::{
     AnyQuery, ColumnDef, Context, CreateSchemaQuery, Dataset, DeleteQuery, DropSchemaQuery,
     Expression, ExpressionVisitor, Fragment, GenericSqlWriter, InsertIntoQuery, Interval, IsTrue,
     Operand, PrimaryKeyType, Result, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter,
-    SqlValueWriter, SqlWriter, Value, WriteCall, future::Either, separated_by,
+    SqlValueWriter, SqlWriter, Value, WriteCall, separated_by,
 };
 use uuid::Uuid;
 

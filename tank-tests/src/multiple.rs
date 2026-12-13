@@ -1,9 +1,9 @@
 #![allow(dead_code)]
 use crate::silent_logs;
+use futures::stream::{StreamExt, TryStreamExt};
 use std::sync::LazyLock;
 use tank::{
     AnyQuery, AsQuery, AsValue, Driver, Entity, Executor, QueryResult, Result, Row, Sql, expr,
-    stream::{StreamExt, TryStreamExt},
 };
 use tokio::sync::Mutex;
 

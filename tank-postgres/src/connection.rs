@@ -2,7 +2,9 @@ use crate::{
     PostgresDriver, PostgresPrepared, PostgresRows, PostgresStream, PostgresTransaction, ValueWrap,
     util::{stream_postgres_simple_query_message_to_tank_query_result, value_to_postgres_type},
 };
+use anyhow::{Context, anyhow};
 use async_stream::try_stream;
+use futures::stream::{Stream, StreamExt, TryStreamExt};
 use postgres_types::ToSql;
 use rustls::{
     ClientConfig, RootCertStore,
@@ -18,11 +20,9 @@ use std::{
     sync::Arc,
 };
 use tank_core::{
-    AnyQuery, AsEntity, AsQuery, Connection, Driver, Entity, Error, ErrorContext, Executor, Query,
-    QueryResult, RawQuery, Result, Row, RowLabels, RowOwned, RowsAffected, SqlCoreWriter,
-    Transaction, anyhow, describe_url,
-    stream::{Stream, StreamExt, TryStreamExt},
-    truncate_long,
+    AnyQuery, AsEntity, AsQuery, Connection, Driver, Entity, Error, Executor, Query, QueryResult,
+    RawQuery, Result, Row, RowLabels, RowOwned, RowsAffected, SqlCoreWriter, Transaction,
+    describe_url, truncate_long,
 };
 use tokio::{spawn, task::JoinHandle};
 use tokio_postgres::{NoTls, binary_copy::BinaryCopyInWriter};

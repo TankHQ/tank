@@ -14,6 +14,7 @@ bundled = ["libsqlite3-sys/bundled"]
 
 [dependencies]
 anyhow.workspace = true
+futures.workspace = true
 libsqlite3-sys = "0"
 log.workspace = true
 rust_decimal.workspace = true

@@ -6,12 +6,10 @@ mod paging;
 #[path = "prepared.rs"]
 mod prepared;
 
+use futures::future::{BoxFuture, FutureExt};
 use indoc::indoc;
 use std::{borrow::Cow, env, future, path::PathBuf, time::Duration};
-use tank::{
-    Connection, ConnectionPool, Driver, Executor,
-    future::{BoxFuture, FutureExt},
-};
+use tank::{Connection, ConnectionPool, Driver, Executor};
 use tank_scylladb::{CassandraConnection, CassandraDriver, ScyllaDBConnection, ScyllaDBDriver};
 use tank_tests::{
     ambiguity, cheat_sheet, custom, enums, generate_ssl_files, identifiers, interval, kv_storage,

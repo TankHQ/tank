@@ -2,7 +2,8 @@
 //!
 //! Debug builds run a reduced workload as a smoke test. For meaningful numbers run:
 //! `cargo test --release -p tank-sqlite --test benchmark -- --nocapture`
-use tank::{AsValue, Connection, Executor, Row, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{AsValue, Connection, Executor, Row};
 use tank_sqlite::{SQLiteConnection, SQLiteDriver};
 use tank_tests::{BenchmarkConfig, CountingAllocator, benchmark, init_logs};
 

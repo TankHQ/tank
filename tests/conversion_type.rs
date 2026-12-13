@@ -1,8 +1,9 @@
+use anyhow::Context;
 use tank::{Entity, Result, RowOwned, Value};
 
 // #region method-conversion
 use http::Method;
-use tank::{AsValue, ErrorContext};
+use tank::AsValue;
 
 #[derive(tank::Entity)]
 pub struct Request {

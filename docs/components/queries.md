@@ -394,7 +394,8 @@ LIMIT 1;
 :::
 
 ```rust [find_many.rs]
-use tank::{Entity, expr, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{Entity, expr};
 use uuid::Uuid;
 
 #[derive(Entity)]
@@ -456,7 +457,8 @@ LIMIT 50;
 :::
 
 ```rust [prepare.rs]
-use tank::{Entity, Row, expr, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{Entity, Row, expr};
 use time::PrimitiveDateTime;
 use uuid::Uuid;
 
@@ -524,7 +526,8 @@ LIMIT 50;
 :::
 
 ```rust [expr.rs]
-use tank::{Entity, expr, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{Entity, expr};
 
 #[derive(Entity)]
 #[tank(schema = "army", name = "metrics")]
@@ -604,7 +607,8 @@ WHERE `name` LIKE 'income%' AND `country` IN ('NL','UK') AND `value` > 0.0;
 :::
 
 ```rust [query_builder.rs]
-use tank::{Entity, Sql, expr, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{Entity, Sql, expr};
 
 #[derive(Entity)]
 #[tank(schema = "army", name = "readings")]
@@ -655,7 +659,8 @@ LIMIT 10;
 :::
 
 ```rust [group_by.rs]
-use tank::{Entity, Sql, expr, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{Entity, Sql, expr};
 use rust_decimal::Decimal;
 
 #[derive(Entity)]
@@ -737,7 +742,8 @@ ORDER BY `symbol` ASC;
 :::
 
 ```rust [having.rs]
-use tank::{Entity, Sql, expr, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{Entity, Sql, expr};
 
 #[derive(Entity)]
 #[tank(schema = "ops", name = "events")]
@@ -838,7 +844,8 @@ LIMIT 5;
 :::
 
 ```rust [join.rs]
-use tank::{Entity, Sql, expr, join, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{Entity, Sql, expr, join};
 
 #[derive(Entity)]
 #[tank(schema = "library", name = "books")]
@@ -886,7 +893,8 @@ FROM `library`.`books` JOIN `library`.`authors` ON `library`.`books`.`author_id`
 :::
 
 ```rust [left_join.rs]
-use tank::{Entity, Sql, expr, join, stream::TryStreamExt};
+use futures::stream::TryStreamExt;
+use tank::{Entity, Sql, expr, join};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
@@ -1025,8 +1033,8 @@ APPLY BATCH;
 :::
 
 ```rust [raw_sql.rs]
+use futures::stream::TryStreamExt;
 use indoc::indoc;
-use tank::stream::TryStreamExt;
 
 let rows = connection
     .fetch(indoc! {r#"

@@ -13,6 +13,8 @@ categories = ["database"]
 # Add backend-specific toggles, keep minimal.
 
 [dependencies]
+anyhow.workspace = true
+futures.workspace = true
 log.workspace = true
 rust_decimal.workspace = true
 tank-core.workspace = true

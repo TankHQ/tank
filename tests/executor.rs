@@ -1,4 +1,9 @@
-use futures::executor::block_on;
+use anyhow::anyhow;
+use futures::{
+    executor::block_on,
+    future::Either,
+    stream::{self, Stream, StreamExt, TryStreamExt},
+};
 use indoc::indoc;
 use std::{
     any::Any,
@@ -16,9 +21,7 @@ use tank::{
     Error, Executor, Expression, ExpressionCollection, ExpressionVisitor, Fragment,
     GenericSqlWriter, InsertIntoQuery, MAX_BATCH_SIZE, NA, OpPrecedence, PoolConfig,
     PooledConnection, Prepared, Query, QueryResult, RawQuery, Result, Row, RowOwned, RowsAffected,
-    Sql, Transaction, anyhow, describe_path, describe_url, expr,
-    future::Either,
-    stream::{self, Stream, StreamExt, TryStreamExt},
+    Sql, Transaction, describe_path, describe_url, expr,
 };
 
 #[derive(Clone, Debug, Default, Entity, PartialEq)]

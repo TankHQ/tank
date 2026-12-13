@@ -1,11 +1,10 @@
 use crate::{
     AnyQuery, ColumnDef, CreateSchemaQuery, CreateTableQuery, Dataset, DeleteQuery,
     DropSchemaQuery, DropTableQuery, Expression, Fragment, InsertIntoQuery, IsTrue, SelectQuery,
-    UpdateQuery,
-    future::Either,
-    separated_by,
+    UpdateQuery, separated_by,
     writer::{Context, SqlCoreWriter, SqlExpressionWriter, SqlFragmentWriter, SqlValueWriter},
 };
+use futures::future::Either;
 
 /// SQL dialect printer for complete statements, combining [`SqlCoreWriter`],
 /// [`SqlValueWriter`], [`SqlExpressionWriter`], and [`SqlFragmentWriter`].

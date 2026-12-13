@@ -1,5 +1,6 @@
 use crate::{MongoDBConnection, MongoDBDriver};
-use tank_core::{Result, Transaction, anyhow, impl_executor_transaction};
+use anyhow::anyhow;
+use tank_core::{Result, Transaction, impl_executor_transaction};
 
 pub struct MongoDBTransaction<'c> {
     connection: &'c mut MongoDBConnection,

@@ -1,6 +1,6 @@
+use futures::future::{BoxFuture, FutureExt};
 use mongodb::{Client, bson::doc};
 use std::{borrow::Cow, env, future, path::PathBuf, process::Command, time::Duration};
-use tank::future::{BoxFuture, FutureExt};
 use tank_tests::generate_ssl_files;
 use testcontainers_modules::testcontainers::{
     ContainerAsync, Image, ImageExt, TestcontainersError,

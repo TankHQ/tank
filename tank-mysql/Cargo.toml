@@ -29,6 +29,7 @@ name = "quoted_collections"
 [dependencies]
 anyhow.workspace = true
 async-stream.workspace = true
+futures.workspace = true
 log.workspace = true
 mysql_async = { version = "0", features = [
     "default-rustls",

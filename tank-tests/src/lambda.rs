@@ -1,8 +1,9 @@
 use crate::silent_logs;
+use futures::stream::TryStreamExt;
 use std::{pin::pin, sync::LazyLock};
 use tank::{
     AnyQuery, AsValue, Context, Driver, Entity, Executor, Expression, Fragment, Result, Row, Sql,
-    expr, stream::TryStreamExt,
+    expr,
 };
 use tokio::sync::Mutex;
 

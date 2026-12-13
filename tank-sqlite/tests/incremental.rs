@@ -1,3 +1,4 @@
+use futures::stream::{StreamExt, TryStreamExt};
 use serde_json::{Value as JsonValue, json};
 use std::{
     borrow::Cow,
@@ -9,7 +10,6 @@ use std::{
 use tank::{
     AnyQuery, AsValue, ColumnDef, Connection, Driver, Entity, Executor, QueryResult, Row, Sql,
     Transaction, Value, expr,
-    stream::{StreamExt, TryStreamExt},
 };
 use tank_sqlite::{SQLiteConnection, SQLiteDriver};
 use tank_tests::init_logs;

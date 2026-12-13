@@ -128,8 +128,9 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
 
     {
         // #region cheat-sheet-find
+        use futures::stream::TryStreamExt;
         use std::pin::pin;
-        use tank::{expr, stream::TryStreamExt};
+        use tank::expr;
         use uuid::uuid;
 
         let found = EntityExample::find_one(&mut connection, entity2.primary_key_expr()).await?;
@@ -230,10 +231,8 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
 
     {
         // #region cheat-sheet-prepared
-        use tank::{
-            expr,
-            stream::{StreamExt, TryStreamExt},
-        };
+        use futures::stream::{StreamExt, TryStreamExt};
+        use tank::expr;
 
         EntityExample::insert_one(&mut connection, &entity).await?;
         let mut query = EntityExample::prepare_find(
@@ -260,10 +259,8 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
 
     {
         // #region cheat-sheet-query-builder
-        use tank::{
-            expr,
-            stream::{StreamExt, TryStreamExt},
-        };
+        use futures::stream::{StreamExt, TryStreamExt};
+        use tank::expr;
 
         #[derive(Entity)]
         struct Slim {
@@ -296,10 +293,8 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
     {
         use crate::{Author, AuthorColumnTrait, Book, BookColumnTrait};
         // #region cheat-sheet-joins
-        use tank::{
-            expr, join,
-            stream::{StreamExt, TryStreamExt},
-        };
+        use futures::stream::{StreamExt, TryStreamExt};
+        use tank::{expr, join};
 
         #[derive(Entity)]
         struct BookWithAuthor {
@@ -356,8 +351,9 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
         EntityExample::insert_many(&mut connection, [&entity2, &entity3]).await?;
 
         // #region cheat-sheet-streams
+        use futures::stream::TryStreamExt;
         use std::{future::ready, pin::pin};
-        use tank::{Row, expr, stream::TryStreamExt};
+        use tank::{Row, expr};
 
         // You can filter inside rust instead of the database
         let casualties: Vec<EntityExample> = connection
@@ -376,7 +372,8 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
         // You can fold on a single column, read by name
         #[cfg(not(feature = "disable-groups"))]
         let total = {
-            use tank::{AsValue, stream::StreamExt};
+            use futures::stream::StreamExt;
+            use tank::AsValue;
             connection
                 .fetch(
                     tank::Sql()
@@ -516,7 +513,8 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
         EntityExample::drop_table(&mut connection, true, false).await?;
 
         // #region cheat-sheet-sql-writer
-        use tank::{Driver, SqlWriter, stream::TryStreamExt};
+        use futures::stream::TryStreamExt;
+        use tank::{Driver, SqlWriter};
 
         let writer = connection.driver().sql_writer();
         let mut query = tank::AnyQuery::default();

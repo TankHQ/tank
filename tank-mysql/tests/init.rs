@@ -1,9 +1,9 @@
 // Shared by the `mysql` and `mariadb` test binaries, so each sees the other's
 // helpers as dead code.
 #![allow(dead_code)]
+use futures::future::{BoxFuture, FutureExt};
 use indoc::indoc;
 use std::{env, future, path::PathBuf, process::Command, time::Duration};
-use tank::future::{BoxFuture, FutureExt};
 use tank_tests::generate_ssl_files;
 use testcontainers_modules::{
     mariadb::Mariadb,

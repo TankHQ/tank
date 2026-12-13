@@ -1,12 +1,12 @@
 use crate::{ValkeyConnection, ValkeyDriver};
 use anyhow::anyhow;
-use redis::{Cmd, Pipeline};
-use std::future;
-use tank_core::{
-    AsQuery, Executor, Query, QueryResult, Result, Row, Transaction,
+use futures::{
     future::Either,
     stream::{self, Stream},
 };
+use redis::{Cmd, Pipeline};
+use std::future;
+use tank_core::{AsQuery, Executor, Query, QueryResult, Result, Row, Transaction};
 
 pub struct ValkeyTransaction<'c> {
     pub(crate) connection: &'c mut ValkeyConnection,

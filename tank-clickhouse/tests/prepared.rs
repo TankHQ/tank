@@ -1,8 +1,9 @@
 #![allow(dead_code)]
+use futures::stream::TryStreamExt;
 use std::collections::HashMap;
 use tank::{
     AnyQuery, AsValue, ConnectionPool, Context, Driver, Executor, Expression, Fragment, Prepared,
-    RawQuery, Row, Value, expr, stream::TryStreamExt,
+    RawQuery, Row, Value, expr,
 };
 use tank_clickhouse::{ClickHousePrepared, ClickHouseSqlWriter};
 

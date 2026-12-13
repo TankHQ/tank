@@ -1,5 +1,5 @@
 use crate::{MySQLDriver, MySQLQueryable, MySQLTransaction};
-use anyhow::anyhow;
+use anyhow::{Context as _, anyhow};
 use mysql_async::{ClientIdentity, Conn, Opts, OptsBuilder, prelude::Queryable};
 use rustls::crypto::{CryptoProvider, aws_lc_rs::default_provider};
 use std::{
@@ -8,7 +8,7 @@ use std::{
     fmt::{self, Debug},
     path::PathBuf,
 };
-use tank_core::{Connection, Error, ErrorContext, Result, describe_url, impl_executor_transaction};
+use tank_core::{Connection, Error, Result, describe_url, impl_executor_transaction};
 use url::Url;
 
 /// Connection wrapper used by the MySQL/MariaDB driver.

@@ -1,13 +1,12 @@
 use crate::{SQLiteConnection, SQLiteDriver, SQLitePrepared, SQLiteRow};
 use anyhow::anyhow;
+use futures::stream::Stream;
 use std::{
     hint,
     pin::Pin,
     task::{Context, Poll},
 };
-use tank_core::{
-    Error, Prepared, Query, QueryResult, RawQuery, Result, stream::Stream, truncate_long,
-};
+use tank_core::{Error, Prepared, Query, QueryResult, RawQuery, Result, truncate_long};
 
 /// Row-only stream returned by `Executor::fetch`, avoiding `QueryResult` wrapping per row.
 pub(crate) struct SQLiteRowStream<'s, Q>(SQLiteStream<'s, Q>)

@@ -1,5 +1,5 @@
 use crate::{RawDb, SQLiteConnection, SQLiteRow, ensure_rc, sql_writer::SQLiteSqlWriter};
-use anyhow::anyhow;
+use anyhow::{Context as _, anyhow};
 use libsqlite3_sys::*;
 use rust_decimal::prelude::ToPrimitive;
 use std::{
@@ -10,8 +10,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tank_core::{
-    AnyQuery, AsEntity, AsValue, Context, Entity, Error, ErrorContext, Fragment, Prepared,
-    QueryResult, Result, Row, RowsAffected, SqlValueWriter, Value, truncate_long,
+    AnyQuery, AsEntity, AsValue, Context, Entity, Error, Fragment, Prepared, QueryResult, Result,
+    Row, RowsAffected, SqlValueWriter, Value, truncate_long,
 };
 
 /// Prepared statement wrapper for SQLite.

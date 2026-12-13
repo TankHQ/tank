@@ -1,3 +1,4 @@
+use futures::stream::TryStreamExt;
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     cmp::min,
@@ -9,7 +10,7 @@ use std::{
 };
 #[cfg(not(feature = "disable-transactions"))]
 use tank::Transaction;
-use tank::{AsValue, Connection, Driver, Entity, Executor, Row, Sql, expr, stream::TryStreamExt};
+use tank::{AsValue, Connection, Driver, Entity, Executor, Row, Sql, expr};
 use time::{Duration as TimeDuration, PrimitiveDateTime, macros::datetime};
 
 const SCALE: usize = if cfg!(debug_assertions) { 1 } else { 10 };

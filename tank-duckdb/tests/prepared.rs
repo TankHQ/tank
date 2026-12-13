@@ -1,6 +1,7 @@
+use futures::stream::TryStreamExt;
 use rust_decimal::Decimal;
 use serde_json::Value as JsonValue;
-use tank::{Connection, Executor, Prepared, Query, Row, Value, stream::TryStreamExt};
+use tank::{Connection, Executor, Prepared, Query, Row, Value};
 use tank_duckdb::{DuckDBConnection, DuckDBDriver};
 use tank_tests::init_logs;
 

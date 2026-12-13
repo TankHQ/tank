@@ -1,12 +1,13 @@
 use crate::{IsField, IsPKCondition, ValkeyDriver, ValkeyPrepared, ValueWrap};
 use anyhow::anyhow;
+use futures::future::Either;
 use redis::Cmd;
 use std::{borrow::Cow, fmt::Write, hint, mem};
 use tank_core::{
     AnyQuery, AsValue, Case, ColumnDef, Context, CreateSchemaQuery, CreateTableQuery, Dataset,
     DeleteQuery, DropSchemaQuery, DropTableQuery, Expression, Fragment, InsertIntoQuery,
     IsAsterisk, LiteralValue, Result, SelectQuery, SqlCoreWriter, SqlExpressionWriter,
-    SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value, future::Either,
+    SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value,
 };
 
 pub struct ValkeySqlWriter {

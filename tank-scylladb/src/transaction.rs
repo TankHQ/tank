@@ -1,12 +1,14 @@
 use crate::{ScyllaDBConnection, ScyllaDBDriver, ScyllaDBPrepared, ValueWrap};
+use anyhow::Context;
+use futures::{
+    future::Either,
+    stream::{self, Stream},
+};
 use scylla::statement::batch::Batch;
 use std::future;
 use tank_core::{
-    AnyQuery, AsEntity, AsQuery, Driver, Entity, Error, ErrorContext, Executor, Query, QueryResult,
-    RawQuery, Result, Row, RowsAffected, Sql, SqlWriter, Transaction,
-    future::Either,
-    stream::{self, Stream},
-    truncate_long,
+    AnyQuery, AsEntity, AsQuery, Driver, Entity, Error, Executor, Query, QueryResult, RawQuery,
+    Result, Row, RowsAffected, Sql, SqlWriter, Transaction, truncate_long,
 };
 
 /// Transaction abstraction for ScyllaDB/Cassandra batches.

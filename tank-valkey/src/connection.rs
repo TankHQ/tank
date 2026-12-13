@@ -1,14 +1,13 @@
 use crate::{ValkeyDriver, ValkeyTransaction, ValueWrap};
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
 use async_stream::try_stream;
+use futures::stream::{Stream, TryStreamExt};
 use redis::{Client, ClientTlsConfig, TlsCertificates, aio::MultiplexedConnection};
 use rustls::crypto::{CryptoProvider, aws_lc_rs::default_provider};
 use std::{borrow::Cow, fs, future, iter, mem};
 use tank_core::{
-    AsQuery, Connection, Error, ErrorContext, Executor, Query, QueryResult, Result, Row, RowOwned,
-    RowsAffected, describe_url,
-    stream::{Stream, TryStreamExt},
-    truncate_long,
+    AsQuery, Connection, Error, Executor, Query, QueryResult, Result, Row, RowOwned, RowsAffected,
+    describe_url, truncate_long,
 };
 
 #[derive(Debug)]

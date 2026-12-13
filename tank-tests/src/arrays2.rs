@@ -2,6 +2,7 @@
 #![allow(unused_imports)]
 #![allow(unused_variables)]
 use crate::silent_logs;
+use futures::stream::{StreamExt, TryStreamExt};
 use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
     pin::pin,
@@ -11,7 +12,6 @@ use std::{
 use tank::{
     AnyQuery, Driver, Entity, Executor, Interval, Query, QueryResult, RawQuery, Result, Sql,
     SqlWriter,
-    stream::{StreamExt, TryStreamExt},
 };
 use tokio::sync::Mutex;
 use uuid::Uuid;

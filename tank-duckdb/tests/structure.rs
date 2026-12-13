@@ -1,8 +1,8 @@
 #![allow(dead_code)]
+use futures::stream::TryStreamExt;
 use indoc::indoc;
 use tank::{
     AsValue, Connection, ConnectionPool, Driver, Executor, Row, Sql, Transaction, Value, expr,
-    stream::TryStreamExt,
 };
 
 pub(crate) async fn structure<D: Driver>(pool: &mut impl ConnectionPool<D>) {

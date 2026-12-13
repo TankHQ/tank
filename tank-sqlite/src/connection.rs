@@ -3,7 +3,8 @@ use crate::{
     stream::{SQLiteRowStream, SQLiteStream},
     yield_now,
 };
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
+use futures::stream::Stream;
 use libsqlite3_sys::*;
 use std::{
     borrow::Cow,
@@ -13,9 +14,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tank_core::{
-    AnyQuery, AsEntity, AsQuery, ColumnDef, Connection, Driver, Entity, ErrorContext, Executor,
-    Operand, QueryResult, Result, Row, RowsAffected, Sql, TableRef, Transaction, describe_path,
-    stream::Stream, truncate_long,
+    AnyQuery, AsEntity, AsQuery, ColumnDef, Connection, Driver, Entity, Executor, Operand,
+    QueryResult, Result, Row, RowsAffected, Sql, TableRef, Transaction, describe_path,
+    truncate_long,
 };
 
 /// Wrapper for a SQLite `sqlite3` connection pointer used by the SQLite driver.

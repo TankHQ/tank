@@ -1,7 +1,8 @@
 use crate::decode_column::ColumnMetadata;
+use futures::future::Either;
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
-use tank_core::{Value, future::Either, quote_btree_map, quote_option};
+use tank_core::{Value, quote_btree_map, quote_option};
 
 pub fn encode_column_def(metadata: &ColumnMetadata, column_ref: TokenStream) -> TokenStream {
     let type_override = quote_btree_map(&metadata.type_override);

@@ -51,7 +51,7 @@ Keep this file updated. Add invariants and constraints that were expensive to ob
 - Bound rows to `&'s mut self` so drivers can borrow wire/column buffers and connection-cached `RowLabels` (`Arc<[String]>`) without per-row allocations or copies.
 - Avoid `async_stream::try_stream!` in hot drivers: await execution once in a `#[cold] #[inline(never)]` init path, then step rows inline in `poll_next`.
 - Box very large stream generators if a debug build risks stack overflow.
-- Preserve `try_collect` size hints in `tank-core/src/lib.rs`: `TryStreamExt::try_collect` drains through `ReadyItems`, forwarding `Iterator::size_hint` to `self.stream.size_hint()` so `Vec` reserves in one allocation instead of reallocating per item.
+- `tank` does not re-export third party crates (`anyhow`, `futures`, or `stream`). `tank-core` re-exports `futures` and `futures::Stream` (outside `__export`, so `tank` does not expose them) for driver macros like `impl_executor_transaction!`. Drivers, tests, and docs depend on `futures` and `anyhow` directly. Generated code from `tank-macros` and exported `macro_rules!` must not require third party crates in the caller crate (use `::tank::Error::msg` in `tank-macros` and `::tank_core::futures::Stream` in `impl_executor_transaction!`).
 
 ## Entity Decoding & LLVM/ABI Constraints
 

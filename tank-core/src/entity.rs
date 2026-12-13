@@ -1,10 +1,9 @@
 use crate::{
     AnyQuery, ColumnDef, Context, Driver, Executor, Expression, Fragment, Query, RawQuery, Result,
-    Row, RowOwned, RowsAffected, Sql, TableRef, Value, future::Either, stream::Stream,
-    truncate_long, writer::SqlWriter,
+    Row, RowOwned, RowsAffected, Sql, TableRef, Value, truncate_long, writer::SqlWriter,
 };
 use anyhow::anyhow;
-use futures::{FutureExt, StreamExt};
+use futures::{FutureExt, Stream, StreamExt, future::Either};
 use log::Level;
 use std::{
     future::{self, Future},

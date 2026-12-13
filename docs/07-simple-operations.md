@@ -22,11 +22,10 @@ This is the schema we will use for every operation example that follows. All CRU
 The SQL below uses PostgreSQL syntax. Other drivers choose their own column types.
 ::: code-group
 ```rust [Rust]
+use anyhow::anyhow;
+use futures::stream::{StreamExt, TryStreamExt};
 use std::pin::pin;
-use tank::{
-    Driver, Entity, anyhow, expr,
-    stream::{StreamExt, TryStreamExt},
-};
+use tank::{Driver, Entity, expr};
 use time::{Date, OffsetDateTime, macros::date};
 use uuid::Uuid;
 

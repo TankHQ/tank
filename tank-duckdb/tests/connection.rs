@@ -1,9 +1,9 @@
+use futures::stream::{StreamExt, TryStreamExt};
 use indoc::indoc;
 use std::{path::Path, pin::pin, sync::Mutex};
 use tank::{
     AnyQuery, AsValue, Connection, Driver, Entity, Executor, QueryResult, Row, Sql, Transaction,
     Value, expr,
-    stream::{StreamExt, TryStreamExt},
 };
 use tank_duckdb::{DuckDBConnection, DuckDBDriver};
 use tank_tests::{init_logs, silent_logs};

@@ -17,6 +17,7 @@ anyhow.workspace = true
 async-stream.workspace = true
 byteorder = "1"
 bytes = "1"
+futures.workspace = true
 log.workspace = true
 postgres-protocol = "0"
 postgres-types = "0"
