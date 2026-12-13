@@ -126,7 +126,7 @@ where
 impl InsertIntoQueryBuilder<(), NA> {
     /// Insert rows of expressions following the columns order.
     ///
-    /// Eg: `.values([cols!(?, ?), cols!(?, ?)])` or `.values([[1.as_value(), "a".as_value()]])`.
+    /// Eg: `.values([expr!(?, ?), expr!(?, ?)])` or `.values([[1.as_value(), "a".as_value()]])`.
     pub fn values<Rows>(self, rows: Rows) -> InsertIntoQueryBuilder<Rows::IntoIter, NA>
     where
         Rows: IntoIterator,
@@ -139,7 +139,7 @@ impl InsertIntoQueryBuilder<(), NA> {
 
     /// Insert the rows of a SELECT, continued like any SELECT, into the columns.
     ///
-    /// Eg: `.select(User::columns())`, `.select([User::id, User::name])` or `.select(cols!(User::id, LOWER(User::name)))`.
+    /// Eg: `.select(User::columns())`, `.select([User::id, User::name])` or `.select(expr!(User::id, LOWER(User::name)))`.
     pub fn select<S: ExpressionCollection>(self, select: S) -> InsertSelectQueryBuilder<S> {
         SelectQueryBuilder {
             select,
@@ -193,7 +193,7 @@ impl InsertIntoQueryBuilder<NA, NA> {
 
     /// Insert the rows of a SELECT, continued like any SELECT, matched to the table columns by position.
     ///
-    /// Eg: `.select(User::columns())`, `.select([User::id, User::name])` or `.select(cols!(User::id, LOWER(User::name)))`.
+    /// Eg: `.select(User::columns())`, `.select([User::id, User::name])` or `.select(expr!(User::id, LOWER(User::name)))`.
     pub fn select<S: ExpressionCollection>(self, select: S) -> InsertSelectQueryBuilder<S> {
         self.with((), false).select(select)
     }

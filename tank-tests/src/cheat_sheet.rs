@@ -261,7 +261,7 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
     {
         // #region cheat-sheet-query-builder
         use tank::{
-            cols, expr,
+            expr,
             stream::{StreamExt, TryStreamExt},
         };
 
@@ -275,10 +275,10 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
         let results = connection
             .fetch(
                 tank::Sql()
-                    .select(cols!(EntityExample::callsign, EntityExample::casualties))
+                    .select(expr!(EntityExample::callsign, EntityExample::casualties))
                     .from(EntityExample::table())
                     .where_expr(expr!(EntityExample::unit_id == #uid))
-                    .order_by(cols!(EntityExample::region ASC))
+                    .order_by(expr!(EntityExample::region ASC))
                     .limit(Some(50))
                     .build(&connection.driver()),
             )
@@ -297,7 +297,7 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
         use crate::{Author, AuthorColumnTrait, Book, BookColumnTrait};
         // #region cheat-sheet-joins
         use tank::{
-            cols, expr, join,
+            expr, join,
             stream::{StreamExt, TryStreamExt},
         };
 
@@ -310,10 +310,10 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
         let rows: Vec<BookWithAuthor> = connection
             .fetch(
                 tank::Sql()
-                    .select(cols!(Book::title, Author::name as author))
+                    .select(expr!(Book::title, Author::name as author))
                     .from(join!(Book JOIN Author ON Book::author == Author::id))
                     .where_expr(expr!(Book::year > 2000))
-                    .order_by(cols!(Book::title ASC))
+                    .order_by(expr!(Book::title ASC))
                     .build(&connection.driver()),
             )
             .map_ok(BookWithAuthor::from_row)
@@ -324,7 +324,7 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
         let rows: Vec<BookWithAuthor> = connection
             .fetch(
                 tank::Sql()
-                    .select(cols!(B.title, A.name as author))
+                    .select(expr!(B.title, A.name as author))
                     .from(join!(Book B LEFT JOIN Author A ON B.author == A.author_id))
                     .where_expr(true)
                     .build(&connection.driver()),
@@ -342,7 +342,7 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
         let _ = connection
             .fetch(
                 tank::Sql()
-                    .select(cols!(B.title, A1.name as author, A2.name as co_author))
+                    .select(expr!(B.title, A1.name as author, A2.name as co_author))
                     .from(dataset)
                     .where_expr(true)
                     .build(&connection.driver()),
@@ -357,7 +357,7 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
 
         // #region cheat-sheet-streams
         use std::{future::ready, pin::pin};
-        use tank::{Row, cols, stream::TryStreamExt};
+        use tank::{Row, expr, stream::TryStreamExt};
 
         // You can filter inside rust instead of the database
         let casualties: Vec<EntityExample> = connection
@@ -380,7 +380,7 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
             connection
                 .fetch(
                     tank::Sql()
-                        .select(cols!(
+                        .select(expr!(
                             SUM(EntityExample::casualties) as total,
                             EntityExample::region
                         ))
@@ -400,7 +400,7 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
             let mut stream = pin!(
                 connection.run(
                     tank::Sql()
-                        .select(cols!(EntityExample::callsign))
+                        .select(expr!(EntityExample::callsign))
                         .from(EntityExample::table())
                         .where_expr(true)
                         .build(&connection.driver()),
@@ -443,13 +443,13 @@ pub async fn cheat_sheet(mut connection: &mut impl tank::Connection) -> tank::Re
     #[cfg(not(feature = "disable-updates"))]
     {
         // #region cheat-sheet-builder-update
-        use tank::cols;
+        use tank::expr;
 
         connection
             .execute(
                 tank::Sql()
                     .update(EntityExample::table())
-                    .set(cols!(EntityExample::casualties == 1))
+                    .set(expr!(EntityExample::casualties = 1))
                     .where_expr(entity.primary_key_expr())
                     .build(&connection.driver()),
             )

@@ -113,10 +113,10 @@ where
 }
 
 impl<F: Dataset> UpdateQueryBuilder<F, (), ()> {
-    /// Assigns the `SET` clause, each assignment written with `==` and rendered as `=`.
+    /// Assigns the `SET` clause using `=` (or compound assignments like `-=`, `*=`, ..).
     /// Targets render unqualified, as SQL requires.
     ///
-    /// Eg: `.set(cols!(Item::price == Item::price * 1.05, Item::note == "adjusted"))`.
+    /// Eg: `.set(expr!(Item::price = Item::price * 1.05, Item::note = "adjusted"))`.
     pub fn set<Set: ExpressionCollection>(self, set: Set) -> UpdateQueryBuilder<F, Set, ()> {
         UpdateQueryBuilder {
             from: self.from,

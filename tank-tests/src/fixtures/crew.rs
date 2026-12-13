@@ -37,8 +37,7 @@ pub fn crew_queries() -> [BoxQueryBuilder; 7] {
         Sql().select(Crew::columns()).from(Crew::table()).boxed(),
         Sql()
             .update(Crew::table())
-            // Stored builders must own their expressions, `cols!` borrows temporaries
-            .set([expr!(Crew::rank == 10)])
+            .set(expr!(Crew::rank = 10))
             .where_expr(expr!(Crew::id == 2))
             .boxed(),
         Sql().insert_into(Crew::table()).values(&CREW[3..]).boxed(),

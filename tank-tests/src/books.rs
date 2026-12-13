@@ -3,7 +3,7 @@ use crate::silent_logs;
 use std::{collections::HashSet, pin::pin, sync::LazyLock};
 use tank::{
     AnyQuery, AsValue, Dataset, Driver, Entity, Executor, Query, QueryResult, Result, Row, Sql,
-    Value, cols, expr, join,
+    Value, expr, join,
     stream::{StreamExt, TryStreamExt},
 };
 use tokio::sync::Mutex;
@@ -169,10 +169,10 @@ pub async fn books(executor: &mut impl Executor) -> Result<()> {
         let result = executor
             .fetch(
                 Sql()
-                    .select(cols!(B.title, A.name))
+                    .select(expr!(B.title, A.name))
                     .from(join!(Book B JOIN Author A ON B.author == A.author_id))
                     .where_expr(expr!(B.year < 2_000))
-                    .order_by(cols!(B.title DESC))
+                    .order_by(expr!(B.title DESC))
                     .build(&executor.driver()),
             )
             .map_ok(BookAuthorResult::from_row)
@@ -201,7 +201,7 @@ pub async fn books(executor: &mut impl Executor) -> Result<()> {
         let result = executor
             .fetch(
                 Sql()
-                    .select(cols!(B.title, A1.name as author, A2.name as co_author))
+                    .select(expr!(B.title, A1.name as author, A2.name as co_author))
                     .from(dataset)
                     .build(&executor.driver()),
             )
@@ -264,7 +264,7 @@ pub async fn books(executor: &mut impl Executor) -> Result<()> {
         let books = executor
             .fetch(
                 Sql()
-                    .select(cols!(Book::title, Author::name as author, Book::year))
+                    .select(expr!(Book::title, Author::name as author, Book::year))
                     .from(join!(Book JOIN Author ON Book::author == Author::id))
                     .build(&executor.driver()),
             )
@@ -326,7 +326,7 @@ pub async fn books(executor: &mut impl Executor) -> Result<()> {
                     .select([Author::name])
                     .from(Author::table())
                     .where_expr(true)
-                    .order_by(cols!(Author::name ASC))
+                    .order_by(expr!(Author::name ASC))
                     .build(&executor.driver()),
             )
             .and_then(|row| async move { AsValue::decode_value(row.value(0).unwrap()) })

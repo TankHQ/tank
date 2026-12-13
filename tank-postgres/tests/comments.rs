@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 use indoc::indoc;
 use tank::{
-    ConnectionPool, Driver, Entity, Executor, Sql, cols, expr, join,
+    ConnectionPool, Driver, Entity, Executor, Sql, expr, join,
     stream::{StreamExt, TryStreamExt},
 };
 
@@ -42,7 +42,7 @@ pub(crate) async fn comments<D: Driver>(pool: &mut impl ConnectionPool<D>) {
         .expect("Failed to create CommentedEntity table");
 
     let query = Sql()
-        .select(cols!(
+        .select(expr!(
             n.nspname as table_schema,
             c.relname as table_name,
             a.attname as column_name,
@@ -58,7 +58,7 @@ pub(crate) async fn comments<D: Driver>(pool: &mut impl ConnectionPool<D>) {
         .where_expr(expr!(
             n.nspname == "comment_schema" && c.relname == "commented_entity"
         ))
-        .order_by(cols!(a.attnum ASC))
+        .order_by(expr!(a.attnum ASC))
         .build(&connection.driver());
     let rows = connection
         .fetch(query)

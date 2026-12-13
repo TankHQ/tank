@@ -246,7 +246,7 @@ impl<S, D, F, W, G, H, O, I> SelectQueryBuilder<S, D, F, W, G, H, O, NA, NA, I> 
 impl<S, D, F, W, G, H, I> SelectQueryBuilder<S, D, F, W, G, H, NA, NA, NA, I> {
     /// Sets the `ORDER BY` expressions.
     ///
-    /// Eg: `.order_by(cols!(User::age DESC, User::name ASC))`.
+    /// Eg: `.order_by(expr!(User::age DESC, User::name ASC))`.
     pub fn order_by<OrderBy>(
         self,
         order_by: OrderBy,

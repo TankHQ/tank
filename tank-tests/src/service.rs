@@ -2,7 +2,7 @@
 use crate::silent_logs;
 use std::sync::LazyLock;
 use tank::{
-    Entity, Executor, Result, Sql, cols, expr,
+    Entity, Executor, Result, Sql, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use tokio::sync::Mutex;
@@ -153,7 +153,7 @@ pub async fn service(executor: &mut impl Executor) -> Result<()> {
                     .select(Service::columns())
                     .from(Service::table())
                     .where_expr(expr!(Service::name == "api"))
-                    .order_by(cols!(Service::addr ASC))
+                    .order_by(expr!(Service::addr ASC))
                     .build(&executor.driver()),
             )
             .map_ok(Service::from_row)

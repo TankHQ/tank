@@ -7,7 +7,7 @@ use tank::{
     Action, AnyQuery, AsQuery, AsValue, BinaryOp, BinaryOpType, BoxQueryBuilder, ColumnDef,
     ColumnRef, Context, DefaultValueType, Driver, Entity, Expression, Fragment, InsertIntoQuery,
     Operand, Order, Ordered, QueryResult, QueryResultOwned, RawQuery, RowOwned, RowsAffected, Sql,
-    cols, expr,
+    expr,
 };
 
 const WRITER: tank::GenericSqlWriter = tank::GenericSqlWriter;
@@ -21,7 +21,7 @@ fn expression_insert_upsert() {
         label: String,
     }
 
-    let row = cols!(? + 1, COALESCE(?, "unknown"));
+    let row = expr!(? + 1, COALESCE(?, "unknown"));
     let query = Sql()
         .insert_into(Item::table())
         .columns(["id", "label"])
@@ -41,7 +41,7 @@ fn expression_insert_upsert() {
 
     // Iterator closures are not evaluated or collected by the builder.
     let visited = Cell::new(0);
-    let row = cols!(?, ?);
+    let row = expr!(?, ?);
     let rows = (0..2).map(|_| {
         visited.set(visited.get() + 1);
         row
@@ -198,7 +198,7 @@ fn query_3() {
         status: String,
     }
     let sql = Sql()
-        .select(cols!(Orders::customer_id, SUM(Orders::amount)))
+        .select(expr!(Orders::customer_id, SUM(Orders::amount)))
         .from(Orders::table())
         .where_expr(expr!(Orders::status == "completed"))
         .group_by([Orders::customer_id])
@@ -215,9 +215,9 @@ fn query_3() {
     );
 
     let sql = Sql()
-        .select(cols!(Orders::customer_id as cid, SUM(Orders::amount)))
+        .select(expr!(Orders::customer_id as cid, SUM(Orders::amount)))
         .from(Orders::table())
-        .group_by(cols!(Orders::customer_id as cid))
+        .group_by(expr!(Orders::customer_id as cid))
         .build(&DRIVER);
     assert_eq!(
         sql.as_str(),
@@ -239,7 +239,7 @@ fn query_4() {
         revenue: f64,
     }
     let sql = Sql()
-        .select(cols!(Sales::region, SUM(Sales::revenue)))
+        .select(expr!(Sales::region, SUM(Sales::revenue)))
         .from(Sales::table())
         .where_expr(expr!(Sales::revenue > 0))
         .group_by([Sales::region])
@@ -270,7 +270,7 @@ fn query_5() {
         .select(Products::columns())
         .from(Products::table())
         .where_expr(expr!(Products::category == "electronics"))
-        .order_by(cols!(Products::price ASC))
+        .order_by(expr!(Products::price ASC))
         .build(&DRIVER);
     assert_eq!(
         sql.as_str(),
@@ -295,7 +295,7 @@ fn query_6() {
     let sql = Sql()
         .select(Events::columns())
         .from(Events::table())
-        .order_by(cols!(Events::timestamp DESC))
+        .order_by(expr!(Events::timestamp DESC))
         .limit(Some(50))
         .build(&DRIVER);
     assert_eq!(
@@ -321,7 +321,7 @@ fn query_7() {
     let sql = Sql()
         .select(Employees::columns())
         .from(Employees::table())
-        .order_by(cols!(Employees::department ASC, Employees::salary DESC))
+        .order_by(expr!(Employees::department ASC, Employees::salary DESC))
         .build(&DRIVER);
     assert_eq!(
         sql.as_str(),
@@ -344,7 +344,7 @@ fn query_8() {
         created_at: i64,
     }
     let sql = Sql()
-        .select(cols!(
+        .select(expr!(
             Transactions::account_id,
             Transactions::category,
             SUM(Transactions::amount),
@@ -352,9 +352,9 @@ fn query_8() {
         ))
         .from(Transactions::table())
         .where_expr(expr!(Transactions::created_at > 1700000000))
-        .group_by(cols!(Transactions::account_id, Transactions::category))
+        .group_by(expr!(Transactions::account_id, Transactions::category))
         .having(expr!(COUNT(*) > 5))
-        .order_by(cols!(SUM(Transactions::amount) DESC))
+        .order_by(expr!(SUM(Transactions::amount) DESC))
         .limit(Some(100))
         .build(&DRIVER);
     assert_eq!(
@@ -381,7 +381,7 @@ fn query_9() {
         latency_ms: f64,
     }
     let sql = Sql()
-        .select(cols!(
+        .select(expr!(
             Metrics::region,
             Metrics::service,
             AVG(Metrics::latency_ms)
@@ -571,7 +571,7 @@ fn query_update() {
     }
     let sql = Sql()
         .update(Item::table())
-        .set(cols!(Item::price == Item::price * 1.001))
+        .set(expr!(Item::price = Item::price * 1.001))
         .where_expr(expr!(Item::id == 7))
         .build(&DRIVER);
     assert_eq!(
@@ -585,7 +585,7 @@ fn query_update() {
     );
     let sql = Sql()
         .update(Item::table())
-        .set(cols!(Item::price == 0.0, Item::note == "none"))
+        .set(expr!(Item::price = 0.0, Item::note = "none"))
         .where_expr(true)
         .build(&DRIVER);
     assert_eq!(
@@ -599,7 +599,7 @@ fn query_update() {
     );
     let sql = Sql()
         .update(Item::table())
-        .set(cols!(Item::note == "none"))
+        .set(expr!(Item::note = "none"))
         .where_expr(true)
         .build(&DRIVER);
     assert_eq!(
@@ -607,6 +607,26 @@ fn query_update() {
         indoc! {r#"
             UPDATE "item"
             SET "note" = 'none';
+        "#}
+        .trim()
+    );
+    let sql = Sql()
+        .update(Item::table())
+        .set(expr!(
+            Item::price *= 1.0 + 0.05,
+            Item::note = Item::id == 7,
+            Item::price = Item::price + ?,
+        ))
+        .where_expr(expr!(Item::id == 7))
+        .build(&DRIVER);
+    assert_eq!(
+        sql.as_str(),
+        indoc! {r#"
+            UPDATE "item"
+            SET "price" = "price" * (1.0 + 0.05),
+            "note" = "id" = 7,
+            "price" = "price" + ?
+            WHERE "id" = 7;
         "#}
         .trim()
     );
@@ -762,7 +782,7 @@ fn query_insert_forms() {
     let sql = Sql()
         .insert_into(Item::table())
         .columns(["id", "label"])
-        .values([cols!(?, ?)])
+        .values([expr!(?, ?)])
         .build(&DRIVER);
     assert_eq!(
         sql.as_str(),
@@ -772,7 +792,7 @@ fn query_insert_forms() {
         "#}
         .trim()
     );
-    let placeholders = [cols!(?, ?), cols!(?, ?)];
+    let placeholders = [expr!(?, ?), expr!(?, ?)];
     let sql = Sql()
         .insert_into(Item::table())
         .columns(["id", "label"])
@@ -833,14 +853,14 @@ fn query_limit() {
     let sql = Sql()
         .select(Limitable::columns())
         .from(Limitable::table())
-        .order_by(cols!(Limitable::x ASC))
+        .order_by(expr!(Limitable::x ASC))
         .limit(Some(10))
         .build(&DRIVER);
     assert!(sql.as_str().contains("LIMIT 10"));
     let sql = Sql()
         .select(Limitable::columns())
         .from(Limitable::table())
-        .order_by(cols!(Limitable::x ASC))
+        .order_by(expr!(Limitable::x ASC))
         .limit(None)
         .build(&DRIVER);
     assert!(!sql.as_str().contains("LIMIT"));
@@ -872,7 +892,7 @@ fn query_offset() {
     struct Offsettable {
         x: u32,
     }
-    let order = cols!(Offsettable::x ASC);
+    let order = expr!(Offsettable::x ASC);
     let query = Sql()
         .select(Offsettable::columns())
         .from(Offsettable::table())
@@ -907,8 +927,8 @@ fn query_18() {
         col_a: u32,
         col_b: String,
     }
-    let gb = cols!(Tbl::col_a);
-    let ob = cols!(Tbl::col_a ASC);
+    let gb = expr!(Tbl::col_a);
+    let ob = expr!(Tbl::col_a ASC);
     let q = Sql()
         .select(Tbl::columns())
         .from(Tbl::table())
@@ -954,7 +974,7 @@ fn query_builder_getters() {
             .update()
             .get_update()
     );
-    let assignments = [&expr!(Foo::id == 1) as &dyn Expression];
+    let assignments = [&expr!(Foo::id = 1) as &dyn Expression];
     let update = Sql().update(Foo::table()).set(assignments.as_slice());
     assert_eq!(update.get_from().name, "foo");
     assert_eq!(update.get_set().count(), 1);
@@ -1223,7 +1243,7 @@ fn query_insert_iterators() {
     let sql = Sql()
         .insert_into(Signal::table())
         .columns([Signal::id, Signal::strength])
-        .values([cols!(?, ?)])
+        .values([expr!(?, ?)])
         .build(&DRIVER);
     assert_eq!(
         sql.as_str(),
@@ -1307,10 +1327,10 @@ fn query_dynamic_expressions() {
         .trim()
     );
 
-    // Cloned owned expression in `.set([expr!(...)])` boxes cleanly.
+    // Single owned expression in `.set(expr!(...))` boxes cleanly.
     let boxed = Sql()
         .update(Unit::table())
-        .set([expr!(Unit::strength == 100)])
+        .set(expr!(Unit::strength = 100))
         .where_expr(expr!(Unit::id == 1))
         .boxed();
     assert_eq!(

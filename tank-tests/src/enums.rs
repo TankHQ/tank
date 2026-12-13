@@ -10,7 +10,7 @@ use std::{
 };
 use tank::{
     AnyQuery, AsValue, Driver, Entity, Error, Executor, FixedDecimal, Query, QueryResult, RawQuery,
-    Result, RowsAffected, Sql, SqlWriter, Value, ValueOwned, anyhow, cols, expr,
+    Result, RowsAffected, Sql, SqlWriter, Value, ValueOwned, anyhow, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use time::{Date, Time, macros::date};
@@ -147,10 +147,10 @@ pub async fn enums(executor: &mut impl Executor) -> Result<()> {
     let entries = executor
         .fetch(
             Sql()
-                .select(cols!(*))
+                .select(expr!(*))
                 .from(Entry::table())
                 .where_expr(expr!(id == 1))
-                .order_by(cols!(Entry::another_enum ASC))
+                .order_by(expr!(Entry::another_enum ASC))
                 .build(&executor.driver()),
         )
         .map_ok(Entry::from_row)

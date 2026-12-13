@@ -8,7 +8,7 @@ use std::{
 };
 use tank::{
     AnyQuery, AsValue, ColumnDef, Connection, Driver, Entity, Executor, QueryResult, Row, Sql,
-    Transaction, Value, cols,
+    Transaction, Value, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use tank_sqlite::{SQLiteConnection, SQLiteDriver};
@@ -32,7 +32,7 @@ async fn prepared_expression_upsert() {
         .await
         .unwrap();
 
-    let row = cols!(? + 1, COALESCE(?, "unknown"));
+    let row = expr!(? + 1, COALESCE(?, "unknown"));
     let sql = Sql()
         .insert_into(Item::table())
         .columns(["id", "label"])
@@ -176,7 +176,7 @@ async fn late_step_reusable() {
         assert!(rows.next().await.is_none());
     }
     let rows = connection
-        .fetch(Sql().select(cols!(42)).build(&connection.driver()))
+        .fetch(Sql().select(expr!(42)).build(&connection.driver()))
         .map_ok(|v| v.into_values().collect::<Vec<_>>())
         .try_collect::<Vec<_>>()
         .await
@@ -341,9 +341,9 @@ async fn abandoned_returning_write() {
     let ids = connection
         .fetch(
             Sql()
-                .select(cols!(id))
+                .select(expr!(id))
                 .from("items")
-                .order_by(cols!(id ASC))
+                .order_by(expr!(id ASC))
                 .build(&connection.driver()),
         )
         .map(|row| row.unwrap().value(0).unwrap().into_owned().into_owned())
@@ -379,10 +379,10 @@ async fn late_prepare_errors() {
     {
         let mut query = AnyQuery::default();
         Sql()
-            .select(cols!(1))
+            .select(expr!(1))
             .write_into(&connection.driver().sql_writer(), &mut query);
         Sql()
-            .select(cols!(*))
+            .select(expr!(*))
             .from("missing_table")
             .write_into(&connection.driver().sql_writer(), &mut query);
         let mut rows = pin!(connection.fetch(query));
@@ -401,7 +401,7 @@ async fn late_prepare_errors() {
         connection
             .execute(
                 Sql()
-                    .select(cols!(*))
+                    .select(expr!(*))
                     .from("missing_table")
                     .build(&connection.driver()),
             )
@@ -409,7 +409,7 @@ async fn late_prepare_errors() {
             .is_err()
     );
     connection
-        .execute(Sql().select(cols!(1)).build(&connection.driver()))
+        .execute(Sql().select(expr!(1)).build(&connection.driver()))
         .await
         .unwrap();
 }
@@ -450,7 +450,7 @@ async fn skipping_write_errors() {
     let rows = connection
         .fetch(
             Sql()
-                .select(cols!(id))
+                .select(expr!(id))
                 .from("items")
                 .build(&connection.driver()),
         )
@@ -529,7 +529,7 @@ async fn select_cancel_drop() {
     let rows = connection
         .fetch(
             Sql()
-                .select(cols!(id))
+                .select(expr!(id))
                 .from("reused")
                 .build(&connection.driver()),
         )

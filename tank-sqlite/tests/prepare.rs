@@ -1,6 +1,6 @@
 use indoc::indoc;
 use std::thread;
-use tank::{AsValue, Connection, Executor, Row, Sql, cols, stream::TryStreamExt};
+use tank::{AsValue, Connection, Executor, Row, Sql, expr, stream::TryStreamExt};
 use tank_sqlite::{SQLiteConnection, SQLiteDriver};
 use tank_tests::{init_logs, silent_logs};
 
@@ -270,7 +270,7 @@ async fn prepared_outlives_connection() {
         SQLiteConnection::connect(&SQLiteDriver::new(), "sqlite://:memory:".into())
             .await
             .unwrap();
-    let sql = Sql().select(cols!(? as value)).build(&connection.driver());
+    let sql = Sql().select(expr!(? as value)).build(&connection.driver());
     let expected = sql.as_str().into_owned();
     let mut prepared = connection.prepare(sql).await.unwrap();
     prepared.bind(41_i64).unwrap();
@@ -290,7 +290,7 @@ async fn concurrent_prepared_connection() {
             .await
             .unwrap();
     let mut prepared = connection
-        .prepare(Sql().select(cols!(? as value)).build(&connection.driver()))
+        .prepare(Sql().select(expr!(? as value)).build(&connection.driver()))
         .await
         .unwrap();
     let handle = tokio::runtime::Handle::current();
@@ -307,7 +307,7 @@ async fn concurrent_prepared_connection() {
             handle.block_on(async move {
                 for i in 0..200_i64 {
                     connection
-                        .execute(Sql().select(cols!(#i)).build(&connection.driver()))
+                        .execute(Sql().select(expr!(#i)).build(&connection.driver()))
                         .await
                         .unwrap();
                 }

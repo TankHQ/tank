@@ -8,7 +8,7 @@ use std::{
     sync::{Arc, LazyLock},
 };
 use tank::{
-    AsValue, Dataset, Entity, Executor, FixedDecimal, Result, Row, Sql, cols, expr, join,
+    AsValue, Dataset, Entity, Executor, FixedDecimal, Result, Row, Sql, expr, join,
     stream::{StreamExt, TryStreamExt},
 };
 use time::{Date, Month, PrimitiveDateTime, Time};
@@ -111,7 +111,7 @@ pub async fn shopping(executor: &mut impl Executor) -> Result<()> {
                 .select([Product::id, Product::name, Product::price])
                 .from(Product::table())
                 .where_expr(expr!(Product::stock > 0))
-                .order_by(cols!(Product::price ASC))
+                .order_by(expr!(Product::price ASC))
                 .build(&executor.driver()),
         )
         .map(|r| r.and_then(Product::from_row))
@@ -178,7 +178,7 @@ pub async fn shopping(executor: &mut impl Executor) -> Result<()> {
         let row = pin!(
             executor.fetch(
                 Sql()
-                    .select(cols!(COUNT(*)))
+                    .select(expr!(COUNT(*)))
                     .from(User::table())
                     .where_expr(true)
                     .limit(Some(1))
@@ -265,7 +265,7 @@ pub async fn shopping(executor: &mut impl Executor) -> Result<()> {
         let carts: Vec<Carts> = executor
             .fetch(
                 Sql()
-                    .select(cols!(
+                    .select(expr!(
                         Product::name as product,
                         User::name as user,
                         Cart::price
@@ -275,7 +275,7 @@ pub async fn shopping(executor: &mut impl Executor) -> Result<()> {
                             JOIN Product ON Cart::product == Product::id
                     ))
                     .where_expr(true)
-                    .order_by(cols!(Product::name ASC, User::name ASC))
+                    .order_by(expr!(Product::name ASC, User::name ASC))
                     .build(&executor.driver()),
             )
             .map_ok(Carts::from_row)

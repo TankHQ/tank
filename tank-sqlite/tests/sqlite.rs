@@ -10,7 +10,7 @@ use std::{
 use tank::{
     AnyQuery, CollectionType, ColumnDef, ColumnRef, Connection, ConnectionPool, Context, Driver,
     Entity, Executor, Fragment, GenericSqlWriter, MapType, QueryResult, Row, Sql, SqlCoreWriter,
-    SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value, cols, expr,
+    SqlFragmentWriter, SqlValueWriter, SqlWriter, TableRef, Value, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use tank_sqlite::{SQLiteConnection, SQLiteDriver};
@@ -554,7 +554,7 @@ async fn affected_id_dml() {
         .execute(
             Sql()
                 .update("items")
-                .set(cols!(label == "updated"))
+                .set(expr!(label = "updated"))
                 .where_expr(expr!(id == 1))
                 .build(&driver),
         )

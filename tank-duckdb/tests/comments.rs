@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 use indoc::indoc;
 use tank::{
-    ConnectionPool, Driver, Entity, Executor, Sql, cols, expr,
+    ConnectionPool, Driver, Entity, Executor, Sql, expr,
     stream::{StreamExt, TryStreamExt},
 };
 
@@ -50,7 +50,7 @@ pub(crate) async fn comments<D: Driver>(pool: &mut impl ConnectionPool<D>) {
                 && DuckDBColumn::table_name == "commented_entity"
                 && DuckDBColumn::comment != NULL
         ))
-        .order_by(cols!(DuckDBColumn::column_index ASC))
+        .order_by(expr!(DuckDBColumn::column_index ASC))
         .build(&connection.driver());
     let rows = connection
         .fetch(query)

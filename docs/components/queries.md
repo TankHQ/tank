@@ -604,7 +604,7 @@ WHERE `name` LIKE 'income%' AND `country` IN ('NL','UK') AND `value` > 0.0;
 :::
 
 ```rust [query_builder.rs]
-use tank::{Entity, Sql, cols, expr, stream::TryStreamExt};
+use tank::{Entity, Sql, expr, stream::TryStreamExt};
 
 #[derive(Entity)]
 #[tank(schema = "army", name = "readings")]
@@ -619,10 +619,10 @@ struct Reading {
 let hottest = connection
     .fetch(
         Sql()
-            .select(cols!(Reading::sensor, Reading::celsius))
+            .select(expr!(Reading::sensor, Reading::celsius))
             .from(Reading::table())
             .where_expr(expr!(Reading::celsius > 30.0))
-            .order_by(cols!(Reading::celsius DESC))
+            .order_by(expr!(Reading::celsius DESC))
             .limit(Some(10))
             .build(&connection.driver()),
     )
@@ -655,7 +655,7 @@ LIMIT 10;
 :::
 
 ```rust [group_by.rs]
-use tank::{Entity, Sql, cols, stream::TryStreamExt};
+use tank::{Entity, Sql, expr, stream::TryStreamExt};
 use rust_decimal::Decimal;
 
 #[derive(Entity)]
@@ -672,14 +672,14 @@ struct Trade {
 let by_symbol = connection
     .fetch(
         Sql()
-            .select(cols!(
+            .select(expr!(
                 Trade::symbol,
                 COUNT(*) as fills,
                 SUM(Trade::quantity) as volume,
             ))
             .from(Trade::table())
             .group_by([Trade::symbol])
-            .order_by(cols!(Trade::symbol ASC))
+            .order_by(expr!(Trade::symbol ASC))
             .build(&connection.driver()),
     )
     .try_collect::<Vec<_>>()
@@ -737,7 +737,7 @@ ORDER BY `symbol` ASC;
 :::
 
 ```rust [having.rs]
-use tank::{Entity, Sql, cols, expr, stream::TryStreamExt};
+use tank::{Entity, Sql, expr, stream::TryStreamExt};
 
 #[derive(Entity)]
 #[tank(schema = "ops", name = "events")]
@@ -752,12 +752,12 @@ struct Event {
 let noisy = connection
     .fetch(
         Sql()
-            .select(cols!(Event::level, SUM(Event::count) as total))
+            .select(expr!(Event::level, SUM(Event::count) as total))
             .from(Event::table())
             .where_expr(expr!(Event::source != "internal"))
             .group_by([Event::level])
             .having(expr!(SUM(Event::count) > 1000))
-            .order_by(cols!(Event::level ASC))
+            .order_by(expr!(Event::level ASC))
             .limit(Some(5))
             .build(&connection.driver()),
     )
@@ -838,7 +838,7 @@ LIMIT 5;
 :::
 
 ```rust [join.rs]
-use tank::{Entity, Sql, cols, join, stream::TryStreamExt};
+use tank::{Entity, Sql, expr, join, stream::TryStreamExt};
 
 #[derive(Entity)]
 #[tank(schema = "library", name = "books")]
@@ -859,7 +859,7 @@ struct Author {
 let rows = connection
     .fetch(
         Sql()
-            .select(cols!(Book::title, Author::name))
+            .select(expr!(Book::title, Author::name))
             .from(join!(
                 Book JOIN Author
                     ON Book::author_id == Author::id
@@ -886,7 +886,7 @@ FROM `library`.`books` JOIN `library`.`authors` ON `library`.`books`.`author_id`
 :::
 
 ```rust [left_join.rs]
-use tank::{Entity, Sql, cols, expr, join, stream::TryStreamExt};
+use tank::{Entity, Sql, expr, join, stream::TryStreamExt};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
@@ -909,13 +909,13 @@ struct Customer {
 let rows = connection
     .fetch(
         Sql()
-            .select(cols!(O.total, C.name as customer))
+            .select(expr!(O.total, C.name as customer))
             .from(join!(
                 Order O LEFT JOIN Customer C
                     ON O.customer_id == C.id
             ))
             .where_expr(expr!(O.total > 100.0))
-            .order_by(cols!(O.total DESC))
+            .order_by(expr!(O.total DESC))
             .build(&connection.driver()),
     )
     .try_collect::<Vec<_>>()

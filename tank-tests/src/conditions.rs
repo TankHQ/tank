@@ -1,6 +1,6 @@
 use crate::silent_logs;
 use std::sync::LazyLock;
-use tank::{Entity, Executor, Result, Sql, cols, expr, stream::StreamExt};
+use tank::{Entity, Executor, Result, Sql, expr, stream::StreamExt};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -207,7 +207,7 @@ pub async fn conditions(executor: &mut impl Executor) -> Result<()> {
             ConditionEntry::active,
             ConditionEntry::verified,
         ])
-        .values([cols!(5, "line1\nline2", true, NULL)])
+        .values([expr!(5, "line1\nline2", true, NULL)])
         .build(&executor.driver());
     executor.execute(insert).await?;
 

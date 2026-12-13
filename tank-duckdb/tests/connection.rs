@@ -2,7 +2,7 @@ use indoc::indoc;
 use std::{path::Path, pin::pin, sync::Mutex};
 use tank::{
     AnyQuery, AsValue, Connection, Driver, Entity, Executor, QueryResult, Row, Sql, Transaction,
-    Value, cols, expr,
+    Value, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use tank_duckdb::{DuckDBConnection, DuckDBDriver};
@@ -141,7 +141,7 @@ async fn advance_drains_rows() {
             .values(&[Ordered { id: 1, value: 7 }, Ordered { id: 2, value: 7 }])
             .write_into(&DRIVER.sql_writer(), &mut query);
         Sql()
-            .select(cols!(Ordered::value))
+            .select(expr!(Ordered::value))
             .from(Ordered::table())
             .write_into(&DRIVER.sql_writer(), &mut query);
         Sql()
@@ -150,12 +150,12 @@ async fn advance_drains_rows() {
             .update()
             .write_into(&DRIVER.sql_writer(), &mut query);
         Sql()
-            .select(cols!(Ordered::value))
+            .select(expr!(Ordered::value))
             .from(Ordered::table())
             .where_expr(expr!(Ordered::id == 1))
             .write_into(&DRIVER.sql_writer(), &mut query);
         Sql()
-            .select(cols!(Ordered::value))
+            .select(expr!(Ordered::value))
             .from(Ordered::table())
             .where_expr(false)
             .write_into(&DRIVER.sql_writer(), &mut query);
@@ -187,7 +187,7 @@ async fn advance_drains_rows() {
     {
         let mut query = AnyQuery::default();
         Sql()
-            .select(cols!(Ordered::value))
+            .select(expr!(Ordered::value))
             .from(Ordered::table())
             .write_into(&DRIVER.sql_writer(), &mut query);
         Sql()
@@ -204,7 +204,7 @@ async fn advance_drains_rows() {
         connection
             .fetch(
                 Sql()
-                    .select(cols!(Ordered::value))
+                    .select(expr!(Ordered::value))
                     .from(Ordered::table())
                     .build(&DRIVER)
             )
@@ -437,7 +437,7 @@ async fn create_database() {
     assert_eq!(
         c2.fetch(
             Sql()
-                .select(cols!(SharedDb::v))
+                .select(expr!(SharedDb::v))
                 .from(SharedDb::table())
                 .build(&DRIVER)
         )

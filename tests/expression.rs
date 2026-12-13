@@ -1,11 +1,12 @@
+use indoc::indoc;
 use quote::ToTokens;
 use rust_decimal::Decimal;
 use std::{borrow::Cow, sync::Arc, time::Duration};
 use tank::{
     AnyQuery, BinaryOp, BinaryOpType, Case, ColumnRef, Context, DefaultValueType, Entity,
     Expression, ExpressionVisitor, FixedDecimal, Fragment, GenericSqlWriter, Interval,
-    LiteralValue, OpPrecedence, Operand, Order, Ordered, SqlWriter, UnaryOp, UnaryOpType, Value,
-    expr,
+    LiteralValue, NA, OpPrecedence, Operand, Order, Ordered, Sql, SqlWriter, TableRef, UnaryOp,
+    UnaryOpType, Value, expr,
 };
 use time::{Date, Month, PrimitiveDateTime, Time, UtcDateTime};
 use uuid::Uuid;
@@ -105,15 +106,48 @@ fn literal_value_visitor() {
 
 #[test]
 fn simple_expressions() {
-    let expr = expr!();
-    assert!(matches!(expr, Operand::LitBool(false)));
+    let empty = expr!();
+    assert_eq!(empty, NA);
     let mut query = AnyQuery::default();
-    expr.write_query(
+    empty.write_query(
         &WRITER,
-        &mut Context::new(Fragment::SqlSelect, false),
+        &mut Context::new(Fragment::SqlSelectWhere, false),
         &mut query,
     );
     assert_eq!(query.as_str(), "false");
+
+    let mut select_empty = AnyQuery::default();
+    Sql()
+        .select(expr!())
+        .from(TableRef::new("items".into()))
+        .where_expr(expr!())
+        .order_by(expr!())
+        .write_into(&WRITER, &mut select_empty);
+    assert_eq!(
+        select_empty.as_str(),
+        indoc! {r#"
+            SELECT *
+            FROM "items"
+            WHERE false;
+        "#}
+        .trim()
+    );
+
+    let mut multi = AnyQuery::default();
+    Sql()
+        .select(expr!(*, COUNT(*) as total))
+        .from(TableRef::new("items".into()))
+        .order_by(expr!(a ASC, b DESC))
+        .write_into(&WRITER, &mut multi);
+    assert_eq!(
+        multi.as_str(),
+        indoc! {r#"
+            SELECT *, COUNT(*) AS "total"
+            FROM "items"
+            ORDER BY a ASC, b DESC;
+        "#}
+        .trim()
+    );
 
     let expr = expr!(1 + 2);
     assert!(matches!(
@@ -757,6 +791,30 @@ fn op_precedence() {
         Operand::Lambda(&["x"], &Operand::LitInt(1)).precedence(&WRITER)
             < BinaryOpType::Or.precedence(&WRITER)
     );
+    assert!(
+        BinaryOpType::Assignment.precedence(&WRITER)
+            < Operand::Lambda(&["x"], &Operand::LitInt(1)).precedence(&WRITER)
+    );
+    assert!(matches!(
+        expr!(a = 1),
+        BinaryOp {
+            op: BinaryOpType::Assignment,
+            lhs: Operand::LitIdent("a"),
+            rhs: Operand::LitInt(1),
+        }
+    ));
+    assert!(matches!(
+        expr!(a += 2),
+        BinaryOp {
+            op: BinaryOpType::Assignment,
+            lhs: Operand::LitIdent("a"),
+            rhs: BinaryOp {
+                op: BinaryOpType::Addition,
+                lhs: Operand::LitIdent("a"),
+                rhs: Operand::LitInt(2),
+            },
+        }
+    ));
 
     let mut out = AnyQuery::default();
     let mut ctx = Context::new(Fragment::SqlSelectWhere, false);

@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS operations.radio_log (
 | Affirmative, engaging.                   | Alpha-1       | 2025-11-03T23:11:54+00 | -54  |
 
 ## Selecting & Ordering
-The [`tank::cols!()`](https://docs.rs/tank/latest/tank/macro.cols.html) macro supports aliasing and ordering. When you only need raw columns, prefer the terse array `[Operator::callsign, Operator::service_rank, Operator::enlisted]` or `Operator::columns()` syntax.
+The [`tank::expr!()`](https://docs.rs/tank/latest/tank/macro.expr.html) macro supports expressions, aliasing, and ordering. When you only need raw columns, prefer the terse array `[Operator::callsign, Operator::service_rank, Operator::enlisted]` or `Operator::columns()` syntax.
 
 Objective: strongest certified transmissions excluding routine radio checks.
 
@@ -56,22 +56,27 @@ Objective: strongest certified transmissions excluding routine radio checks.
 The select builder also supports `distinct()`, `group_by(expressions)`, `having(expression)` and `offset(n)`. An offset works with or without a limit: drivers whose syntax requires one add their own unbounded placeholder (SQLite, MySQL), and drivers that cannot express the clause ignore it. See [Field Manual Section 9 - Fire Control](09-query-builder.md) for the complete query builder reference.
 
 ## Expr
-[`expr!()`](https://docs.rs/tank/latest/tank/macro.expr.html) parses a Rust-like expression into a typed AST that drivers translate into backend-specific queries. Use it for query conditions and, through [`cols!`](#cols), for projections.
+[`expr!()`](https://docs.rs/tank/latest/tank/macro.expr.html) parses one or more comma-separated Rust-like expressions into a typed AST that drivers translate into backend-specific queries. Use a single item for conditions, projections, assignments, or ordering, and comma-separated items for multi-column projections, `GROUP BY`, `ORDER BY`, `SET`, or `VALUES` clauses.
 
 It accepts a subset of Rust syntax with additional sentinel tokens for SQL semantics:
 - `42`, `1.2`, `"Alpha"`, `true`, `NULL`, `[1, 2, 3]`, `(1, 2, 3)` literal values
 - `#value` variable evaluation
 - `RadioLog::signal_strength` column reference
+- `operations.radio_log.rssi` raw db identifier (no Entity needed)
+- `*` wildcard
 - `Operator::id == #some_uuid` comparison: `==`, `!=`, `>`, `>=`, `<`, `<=`
 - `!Operator::is_certified || RadioLog::signal_strength < -20` logical: `&&`, `||`, `!`
 - `(a + b) * (c - d)` math operations: `+`, `-`, `*`, `/`, `%`
 - `(flags >> 1) & 3` bitwise operations: `|`, `&`, `<<`, `>>`
-- `[1, 2, 3][0]` array or map indexing
+- `[1, 2, 3][0]` array or list indexing (0-based)
+- `User::settings["theme"] as theme` map key access
 - `User::metadata -> "address" ->> "city"` JSON access (`->` value, `->>` scalar text, 0-based indices)
 - `User::profile.age` struct field access
 - `alpha == ? && beta > ?` prepared statement parameters
 - `COUNT(*)`, `SUM(RadioLog::signal_strength)` function calls and aggregates
 - `Operator::id as op_id` aliasing (column renaming)
+- `RadioLog::signal_strength = -40`, `RadioLog::signal_strength += 5` assignments for `UPDATE ... SET`
+- `Operator::enlisted DESC`, `Operator::callsign ASC` column ordering
 - `PI` identifiers
 - `col == NULL`, `col != NULL` null check, becomes `IS NULL`/`IS NOT NULL`
 - `value != "ab%" as LIKE` pattern matching: becomes `value NOT LIKE 'ab%'` in SQL. Also supports `IN`, `REGEXP`, and `GLOB` (actual support depends on the driver)
@@ -82,26 +87,9 @@ It accepts a subset of Rust syntax with additional sentinel tokens for SQL seman
 - `match Operator::service_rank { "Pvt" => "recruit", "Cpl" | "Sgt" => "veteran", _ => "officer" }` conditional: becomes `CASE rank WHEN 'Pvt' THEN 'recruit' WHEN 'Cpl' THEN 'veteran' WHEN 'Sgt' THEN 'veteran' ELSE 'officer' END`.
 - `|x, y| 2 * x + y` lambda expressions for higher-order functions such as `FILTER` and `TRANSFORM`.
 - `CURRENT_TIMESTAMP_MS()` milliseconds since epoch. Each driver renders it in its own dialect: `CAST(EXTRACT(EPOCH FROM NOW()) * 1000 AS BIGINT)`, `(unixepoch('subsec') * 1000)`, `epoch_ms(current_timestamp)`, ...
+- `AVG(ABS(Operator::enlisted - operations.radio_log.tx_time)) as difference DESC` combination of expressions, aliasing, and ordering
 
-Parentheses obey standard Rust precedence. Empty invocation (`expr!()`) yields `false`. Ultimately, the drivers decide if and how these expressions are translated into the specific query language.
-
-## Cols
-[`tank::cols!()`](https://docs.rs/tank/latest/tank/macro.cols.html) builds a slice of projection expressions (optionally ordered). Each item is an expression (parsed via [`expr!`](#expr)) or an ordered expression when followed by `ASC` or `DESC`.
-
-Example of valid syntax
-- `RadioLog::transmission_time`
-- `Operator::service_rank as rank` aliasing
-- `RadioLog::signal_strength + 10` expressions
-- `AVG(RadioLog::signal_strength)` function calls
-- `Order::tags[0] as first_tag` array or list indexing (0-based)
-- `User::settings["theme"] as theme` map key access
-- `User::profile.age` struct field access
-- `User::metadata -> "address" ->> "city" as city` JSON key extraction
-- `*` wildcard
-- `COUNT(*)` counting
-- `operations.radio_log.rssi` raw database identifier
-- `Operator::enlisted DESC` ordering
-- `AVG(ABS(Operator::enlisted - operations.radio_log.tx_time)) as difference DESC` combination of the previous
+Parentheses obey standard Rust precedence. Empty invocation (`expr!()`) yields `tank::NA`, which acts as an empty collection in clauses like `select` and `order_by`, and evaluates to `false` in `WHERE` and `HAVING` predicates. Ultimately, the drivers decide if and how these expressions are translated into the specific query language.
 
 ## Portable Functions
 
@@ -137,7 +125,7 @@ Only the functions below are accepted by the query builder. Names are matched ca
 
 ## Structured Data Access
 
-Structured column types each have their own accessor syntax in `expr!`, `cols!`, and `join!`:
+Structured column types each have their own accessor syntax in `expr!` and `join!`:
 - **Arrays and lists** (`[index]`): `Order::tags[0]`. Indexing is always 0-based across all drivers (translated to 1-based on PostgreSQL, DuckDB, and ClickHouse).
 - **Maps** (`["key"]`): `User::settings["theme"]` on databases with map types (such as DuckDB, ClickHouse, MySQL, MariaDB, and MongoDB).
 - **Structs and composites** (`.field`): `User::profile.age` on engines with struct or composite columns (emits `"profile"."age"` on DuckDB and `("profile")."age"` on PostgreSQL).

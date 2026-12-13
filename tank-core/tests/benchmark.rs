@@ -9,9 +9,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::Instant,
 };
-use tank::{
-    AnyQuery, Context, Entity, GenericSqlWriter, Interval, Sql, SqlWriter, cols, expr, join,
-};
+use tank::{AnyQuery, Context, Entity, GenericSqlWriter, Interval, Sql, SqlWriter, expr, join};
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use uuid::Uuid;
 
@@ -222,7 +220,7 @@ fn sql_writer_benchmark() {
             WRITER.write_select(
                 out,
                 Sql()
-                    .select(cols!(
+                    .select(expr!(
                         Trade::symbol,
                         COUNT(*),
                         SUM(Trade::quantity) as total,
@@ -230,9 +228,9 @@ fn sql_writer_benchmark() {
                     ))
                     .from(Trade::table())
                     .where_expr(expr!(Trade::buy == true && Trade::price >= 75.25))
-                    .group_by(cols!(Trade::symbol))
+                    .group_by(expr!(Trade::symbol))
                     .having(expr!(COUNT(*) > 5))
-                    .order_by(cols!(SUM(Trade::quantity) DESC, Trade::symbol ASC))
+                    .order_by(expr!(SUM(Trade::quantity) DESC, Trade::symbol ASC))
                     .limit(Some(100)),
             )
         }),
@@ -240,13 +238,13 @@ fn sql_writer_benchmark() {
             WRITER.write_select(
                 out,
                 Sql()
-                    .select(cols!(Trade::id, Account::name, Trade::price))
+                    .select(expr!(Trade::id, Account::name, Trade::price))
                     .from(join!(Trade LEFT JOIN Account ON Trade::account == Account::id))
                     .where_expr(expr!(
                         Trade::symbol == ("AAPL", "MSFT", "NVDA") as IN
                             && Account::name != "closed"
                     ))
-                    .order_by(cols!(Trade::price DESC)),
+                    .order_by(expr!(Trade::price DESC)),
             )
         }),
         measure("insert_one", |out| {

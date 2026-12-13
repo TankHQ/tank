@@ -1,4 +1,4 @@
-use tank::{AnyQuery, AsValue, Driver, Entity, Sql, Value, cols, expr};
+use tank::{AnyQuery, AsValue, Driver, Entity, Sql, Value, expr};
 use tank_mongodb::{BatchPayload, InsertManyPayload, MongoDBDriver, Payload};
 use tank_tests::{init_logs, silent_logs};
 
@@ -86,7 +86,7 @@ fn insert_plain_values() {
         Sql()
             .insert_into(Item::table())
             .columns(["id", "name"])
-            .values([cols!(?, ?)])
+            .values([expr!(?, ?)])
             .write_into(&DRIVER.sql_writer(), &mut query);
     }
     assert!(query.is_empty());

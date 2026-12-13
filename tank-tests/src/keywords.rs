@@ -1,6 +1,6 @@
 use crate::silent_logs;
 use std::{pin::pin, sync::LazyLock};
-use tank::{AsValue, Entity, Executor, Result, Row, Sql, cols, expr, stream::TryStreamExt};
+use tank::{AsValue, Entity, Executor, Result, Row, Sql, expr, stream::TryStreamExt};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -56,9 +56,9 @@ pub async fn keywords(executor: &mut impl Executor) -> Result<()> {
         let mut stream = pin!(
             executor.fetch(
                 Sql()
-                    .select(cols!(ReservedWords::group_field, COUNT(*)))
+                    .select(expr!(ReservedWords::group_field, COUNT(*)))
                     .from(ReservedWords::table())
-                    .group_by(cols!(ReservedWords::group_field))
+                    .group_by(expr!(ReservedWords::group_field))
                     .build(&executor.driver())
             )
         );
@@ -78,7 +78,7 @@ pub async fn keywords(executor: &mut impl Executor) -> Result<()> {
                 Sql()
                     .select(ReservedWords::columns())
                     .from(ReservedWords::table())
-                    .order_by(cols!(ReservedWords::order_field ASC))
+                    .order_by(expr!(ReservedWords::order_field ASC))
                     .limit(Some(1))
                     .build(&executor.driver())
             )
@@ -102,10 +102,10 @@ pub async fn keywords(executor: &mut impl Executor) -> Result<()> {
         let mut stream_group = pin!(
             executor.fetch(
                 Sql()
-                    .select(cols!(ReservedWords::group_field, COUNT(*)))
+                    .select(expr!(ReservedWords::group_field, COUNT(*)))
                     .from(ReservedWords::table())
-                    .group_by(cols!(ReservedWords::group_field))
-                    .order_by(cols!(ReservedWords::group_field ASC))
+                    .group_by(expr!(ReservedWords::group_field))
+                    .order_by(expr!(ReservedWords::group_field ASC))
                     .build(&executor.driver())
             )
         );

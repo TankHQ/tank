@@ -1,7 +1,7 @@
 #![allow(unused_imports)]
 use std::{pin::pin, sync::LazyLock};
 use tank::{
-    Driver, Entity, Executor, Result, anyhow, cols, expr, join,
+    Driver, Entity, Executor, Result, anyhow, expr, join,
     stream::{StreamExt, TryStreamExt},
 };
 use time::{Date, Month, OffsetDateTime, Time, UtcOffset, macros::date};
@@ -297,7 +297,7 @@ pub async fn advanced_operations(executor: &mut impl Executor) -> Result<()> {
         let messages = executor
             .fetch(
                 tank::Sql()
-                    .select(cols!(
+                    .select(expr!(
                         RadioLog::signal_strength as strength,
                         Operator::callsign,
                         RadioLog::message,
@@ -307,7 +307,7 @@ pub async fn advanced_operations(executor: &mut impl Executor) -> Result<()> {
                         // X != Y as LIKE => X NOT LIKE Y
                         Operator::is_certified && RadioLog::message != "Radio check%" as LIKE
                     ))
-                    .order_by(cols!(RadioLog::signal_strength DESC, Operator::callsign ASC))
+                    .order_by(expr!(RadioLog::signal_strength DESC, Operator::callsign ASC))
                     .limit(Some(100))
                     .build(&executor.driver()),
             )

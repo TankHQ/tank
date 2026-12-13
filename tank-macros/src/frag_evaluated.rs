@@ -122,10 +122,15 @@ fn do_flagging(input: TokenStream) -> TokenStream {
                 }
             }
 
-            // Asterisk preceded by `.` or `,`, or alone as the entire stream
+            // Asterisk alone, starting a list (`*, ...`), or preceded by `.` or `,`
             TokenTree::Punct(p)
                 if p.as_char() == '*'
-                    && ((i == 0 && tokens.len() == 1)
+                    && ((i == 0
+                        && (tokens.len() == 1
+                            || matches!(
+                                tokens.get(1),
+                                Some(TokenTree::Punct(next)) if next.as_char() == ','
+                            )))
                         || (i > 0
                             && matches!(
                                 &tokens[i - 1],

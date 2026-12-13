@@ -1,6 +1,6 @@
 use crate::silent_logs;
 use std::sync::LazyLock;
-use tank::{AsValue, Entity, Executor, Result, Row, Sql, cols, expr, stream::TryStreamExt};
+use tank::{AsValue, Entity, Executor, Result, Row, Sql, expr, stream::TryStreamExt};
 use time::Month;
 use tokio::sync::Mutex;
 
@@ -63,7 +63,7 @@ pub async fn times(executor: &mut impl Executor) -> Result<()> {
                 .select([Times::timestamp_1])
                 .from(Times::table())
                 .where_expr(expr!(Times::timestamp_2 > ?))
-                .order_by(cols!(Times::timestamp_1 DESC))
+                .order_by(expr!(Times::timestamp_1 DESC))
                 .build(&executor.driver()),
         )
         .await?;
@@ -120,7 +120,7 @@ pub async fn times(executor: &mut impl Executor) -> Result<()> {
                 .select([Times::timestamp_2])
                 .from(Times::table())
                 .where_expr(expr!(Times::timestamp_1 <= ?))
-                .order_by(cols!(Times::timestamp_2 ASC))
+                .order_by(expr!(Times::timestamp_2 ASC))
                 .build(&executor.driver()),
         )
         .await?;
@@ -151,7 +151,7 @@ pub async fn times(executor: &mut impl Executor) -> Result<()> {
                 .select([Times::time_1])
                 .from(Times::table())
                 .where_expr(true)
-                .order_by(cols!(Times::time_1 DESC))
+                .order_by(expr!(Times::time_1 DESC))
                 .build(&executor.driver()),
         )
         .await?;
@@ -177,7 +177,7 @@ pub async fn times(executor: &mut impl Executor) -> Result<()> {
     let [(ts_ms, ts, date, sample_ms, y, mo, d, h, mi, s)] = executor
         .fetch(
             Sql()
-                .select(cols!(
+                .select(expr!(
                     CURRENT_TIMESTAMP_MS(),
                     CURRENT_TIMESTAMP(),
                     CURRENT_DATE(),

@@ -1,8 +1,8 @@
 #![allow(dead_code)]
 use indoc::indoc;
 use tank::{
-    AsValue, Connection, ConnectionPool, Driver, Executor, Row, Sql, Transaction, Value, cols,
-    expr, stream::TryStreamExt,
+    AsValue, Connection, ConnectionPool, Driver, Executor, Row, Sql, Transaction, Value, expr,
+    stream::TryStreamExt,
 };
 
 pub(crate) async fn structure<D: Driver>(pool: &mut impl ConnectionPool<D>) {
@@ -37,10 +37,10 @@ pub(crate) async fn structure<D: Driver>(pool: &mut impl ConnectionPool<D>) {
         let users = connection
             .fetch(
                 Sql()
-                    .select(cols!(id, info, info.name as name))
+                    .select(expr!(id, info, info.name as name))
                     .from("users")
                     .where_expr(expr!(info.age >= 30))
-                    .order_by(cols!(id ASC))
+                    .order_by(expr!(id ASC))
                     .build(&driver),
             )
             .try_collect::<Vec<_>>()
@@ -104,7 +104,7 @@ pub(crate) async fn structure<D: Driver>(pool: &mut impl ConnectionPool<D>) {
         let items = connection
             .fetch(
                 Sql()
-                    .select(cols!(
+                    .select(expr!(
                         data,
                         data.tags[0] as first_tag,
                         data.meta.label as label
@@ -170,9 +170,9 @@ pub(crate) async fn structure<D: Driver>(pool: &mut impl ConnectionPool<D>) {
         let null_rows = connection
             .fetch(
                 Sql()
-                    .select(cols!(id, info))
+                    .select(expr!(id, info))
                     .from("null_checks")
-                    .order_by(cols!(id ASC))
+                    .order_by(expr!(id ASC))
                     .build(&driver),
             )
             .try_collect::<Vec<_>>()
@@ -219,7 +219,7 @@ pub(crate) async fn structure<D: Driver>(pool: &mut impl ConnectionPool<D>) {
         let ts_rows = connection
             .fetch(
                 Sql()
-                    .select(cols!(ts_s, ts_ms, ts_ns))
+                    .select(expr!(ts_s, ts_ms, ts_ns))
                     .from("ts_resolution")
                     .where_expr(expr!(id == 1))
                     .build(&driver),

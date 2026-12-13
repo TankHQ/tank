@@ -661,7 +661,6 @@ impl SqlWriter for ClickHouseSqlWriter {
         out.push_str("\nUPDATE ");
         {
             let mut set = context.switch_fragment(Fragment::SqlUpdateSet);
-            set.current.qualify_columns = false;
             separated_by(
                 out,
                 assignments,

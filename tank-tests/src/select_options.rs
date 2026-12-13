@@ -1,7 +1,7 @@
 use crate::silent_logs;
 use std::sync::LazyLock;
 use tank::{
-    AsValue, Entity, Executor, Result, Row, Sql, cols,
+    AsValue, Entity, Executor, Result, Row, Sql, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use tokio::sync::Mutex;
@@ -26,8 +26,8 @@ struct OptionTarget {
 
 pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
     let _lock = MUTEX.lock().await;
-    let bucket_order = cols!(OptionRow::bucket ASC);
-    let seq_order = cols!(OptionRow::seq ASC);
+    let bucket_order = expr!(OptionRow::bucket ASC);
+    let seq_order = expr!(OptionRow::seq ASC);
 
     silent_logs! {
         OptionTarget::drop_table(executor, true, false).await?;
@@ -48,10 +48,10 @@ pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
     let buckets = executor
         .fetch(
             Sql()
-                .select(cols!(OptionRow::bucket))
+                .select(expr!(OptionRow::bucket))
                 .distinct()
                 .from(OptionRow::table())
-                .order_by(bucket_order)
+                .order_by(&bucket_order)
                 .build(&executor.driver()),
         )
         .map(|row| u32::decode_value(row?.value(0).unwrap()))
@@ -63,10 +63,10 @@ pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
     let buckets = executor
         .fetch(
             Sql()
-                .select(cols!(OptionRow::bucket))
+                .select(expr!(OptionRow::bucket))
                 .distinct()
                 .from(OptionRow::table())
-                .order_by(bucket_order)
+                .order_by(&bucket_order)
                 .limit(Some(2))
                 .offset(Some(1))
                 .build(&executor.driver()),
@@ -80,10 +80,10 @@ pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
     let buckets = executor
         .fetch(
             Sql()
-                .select(cols!(OptionRow::bucket))
+                .select(expr!(OptionRow::bucket))
                 .distinct()
                 .from(OptionRow::table())
-                .order_by(bucket_order)
+                .order_by(&bucket_order)
                 .offset(Some(2))
                 .build(&executor.driver()),
         )
@@ -96,9 +96,9 @@ pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
     let seqs = executor
         .fetch(
             Sql()
-                .select(cols!(OptionRow::seq))
+                .select(expr!(OptionRow::seq))
                 .from(OptionRow::table())
-                .order_by(seq_order)
+                .order_by(&seq_order)
                 .limit(Some(2))
                 .offset(Some(2))
                 .build(&executor.driver()),
@@ -112,9 +112,9 @@ pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
     let seqs = executor
         .fetch(
             Sql()
-                .select(cols!(OptionRow::seq))
+                .select(expr!(OptionRow::seq))
                 .from(OptionRow::table())
-                .order_by(seq_order)
+                .order_by(&seq_order)
                 .limit(Some(1))
                 .offset(Some(3))
                 .build(&executor.driver()),
@@ -128,9 +128,9 @@ pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
     let seqs = executor
         .fetch(
             Sql()
-                .select(cols!(OptionRow::seq))
+                .select(expr!(OptionRow::seq))
                 .from(OptionRow::table())
-                .order_by(seq_order)
+                .order_by(&seq_order)
                 .offset(Some(4))
                 .build(&executor.driver()),
         )
@@ -149,7 +149,7 @@ pub async fn select_options(executor: &mut impl Executor) -> Result<()> {
                     .insert_into(OptionTarget::table())
                     .select(OptionRow::columns())
                     .from(OptionRow::table())
-                    .order_by(seq_order)
+                    .order_by(&seq_order)
                     .offset(Some(4))
                     .build(&executor.driver()),
             )

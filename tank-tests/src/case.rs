@@ -1,6 +1,6 @@
 use crate::silent_logs;
 use std::{collections::BTreeSet, sync::LazyLock};
-use tank::{AsValue, Entity, Executor, Result, Row, Sql, cols, expr, stream::TryStreamExt};
+use tank::{AsValue, Entity, Executor, Result, Row, Sql, expr, stream::TryStreamExt};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -136,7 +136,7 @@ pub async fn case(executor: &mut impl Executor) -> Result<()> {
     let mut labels = executor
         .fetch(
             Sql()
-                .select(cols!(
+                .select(expr!(
                     CaseOrder::id,
                     if CaseOrder::amount >= 100.0 {
                         "large"

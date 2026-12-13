@@ -1,6 +1,6 @@
 use crate::silent_logs;
 use std::sync::LazyLock;
-use tank::{AsValue, Entity, Executor, Result, Row, Sql, cols, expr, stream::TryStreamExt};
+use tank::{AsValue, Entity, Executor, Result, Row, Sql, expr, stream::TryStreamExt};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -31,7 +31,7 @@ pub async fn projections(executor: &mut impl Executor) -> Result<()> {
         let rows = executor
             .fetch(
                 Sql()
-                    .select(cols!(ProjectionRow::value))
+                    .select(expr!(ProjectionRow::value))
                     .from(ProjectionRow::table())
                     .where_expr(expr!(ProjectionRow::id == 1))
                     .build(&executor.driver()),
@@ -47,7 +47,7 @@ pub async fn projections(executor: &mut impl Executor) -> Result<()> {
         let rows = executor
             .fetch(
                 Sql()
-                    .select(cols!(*))
+                    .select(expr!(*))
                     .from(ProjectionRow::table())
                     .where_expr(expr!(ProjectionRow::id == 1))
                     .build(&executor.driver()),

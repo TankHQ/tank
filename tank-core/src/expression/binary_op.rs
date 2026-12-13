@@ -98,6 +98,7 @@ pub enum BinaryOpType {
     And,
     Or,
     Alias,
+    Assignment,
 }
 
 impl OpPrecedence for BinaryOpType {

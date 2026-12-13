@@ -1,7 +1,7 @@
 use crate::silent_logs;
 use std::{pin::pin, sync::LazyLock};
 use tank::{
-    AnyQuery, AsValue, Driver, Entity, Executor, Result, Row, Sql, cols, expr, stream::TryStreamExt,
+    AnyQuery, AsValue, Driver, Entity, Executor, Result, Row, Sql, expr, stream::TryStreamExt,
 };
 use tokio::sync::Mutex;
 
@@ -40,7 +40,7 @@ pub async fn other(executor: &mut impl Executor) -> Result<()> {
     let stream = executor
         .fetch(
             Sql()
-                .select(cols!(NULL))
+                .select(expr!(NULL))
                 .from(ATable::table())
                 .where_expr(true)
                 .build(&executor.driver()),

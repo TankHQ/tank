@@ -16,7 +16,7 @@ use tank::{
     Error, Executor, Expression, ExpressionCollection, ExpressionVisitor, Fragment,
     GenericSqlWriter, InsertIntoQuery, MAX_BATCH_SIZE, NA, OpPrecedence, PoolConfig,
     PooledConnection, Prepared, Query, QueryResult, RawQuery, Result, Row, RowOwned, RowsAffected,
-    Sql, Transaction, anyhow, cols, describe_path, describe_url, expr,
+    Sql, Transaction, anyhow, describe_path, describe_url, expr,
     future::Either,
     stream::{self, Stream, StreamExt, TryStreamExt},
 };
@@ -579,7 +579,7 @@ fn insert_without_entities() {
     assert_eq!(
         Sql()
             .insert_into(("analytics", "archive"))
-            .select(cols!(id, name))
+            .select(expr!(id, name))
             .from(("analytics", "events"))
             .where_expr(expr!(score == NULL))
             .build(&TestDriver)

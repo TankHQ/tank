@@ -2,7 +2,7 @@
 use crate::silent_logs;
 use std::{future, sync::LazyLock};
 use tank::{
-    Entity, Executor, Result, Sql, cols, expr,
+    Entity, Executor, Result, Sql, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use time::{Date, macros::date};
@@ -335,7 +335,7 @@ pub async fn metrics(executor: &mut impl Executor) -> Result<()> {
                         && Metric::country == "IT"
                         && Metric::value >= #height
                 ))
-                .order_by(cols!(Metric::value DESC, Metric::date DESC))
+                .order_by(expr!(Metric::value DESC, Metric::date DESC))
                 .build(&executor.driver()),
         )
         .map(|v| MetricValue::from_row(v?).map(|v| v.value))
@@ -352,7 +352,7 @@ pub async fn metrics(executor: &mut impl Executor) -> Result<()> {
                 .where_expr(expr!(
                     Metric::name == "income_eur" && Metric::country == "IT"
                 ))
-                .order_by(cols!(Metric::value ASC))
+                .order_by(expr!(Metric::value ASC))
                 .build(&executor.driver()),
         )
         .map(|v| MetricValue::from_row(v?).map(|v| v.value))
@@ -364,7 +364,7 @@ pub async fn metrics(executor: &mut impl Executor) -> Result<()> {
     let latest_income = executor
         .fetch(
             Sql()
-                .select(cols!(MAX(Metric::value) as value))
+                .select(expr!(MAX(Metric::value) as value))
                 .from(Metric::table())
                 .where_expr(expr!(
                     Metric::name == "income_eur" && Metric::country == "UK"
@@ -383,7 +383,7 @@ pub async fn metrics(executor: &mut impl Executor) -> Result<()> {
                 .select([Metric::value, Metric::date])
                 .from(Metric::table())
                 .where_expr(expr!(Metric::country == ? && Metric::name == ?))
-                .order_by(cols!(Metric::value DESC, Metric::date DESC))
+                .order_by(expr!(Metric::value DESC, Metric::date DESC))
                 .build(&executor.driver()),
         )
         .await?;
@@ -423,14 +423,14 @@ pub async fn metrics(executor: &mut impl Executor) -> Result<()> {
         let averages = executor
             .fetch(
                 Sql()
-                    .select(cols!(
+                    .select(expr!(
                         Metric::name,
                         Metric::country,
                         AVG(Metric::value) as avg,
                     ))
                     .from(Metric::table())
                     .group_by([Metric::name, Metric::country])
-                    .order_by(cols!(Metric::name ASC, avg DESC))
+                    .order_by(expr!(Metric::name ASC, avg DESC))
                     .build(&executor.driver()),
             )
             .map(|row| AverageMetrics::from_row(row?))
@@ -534,11 +534,11 @@ pub async fn metrics(executor: &mut impl Executor) -> Result<()> {
         let max_incomes = executor
             .fetch(
                 Sql()
-                    .select(cols!(Metric::country, MAX(value) as max_income,))
+                    .select(expr!(Metric::country, MAX(value) as max_income,))
                     .from(Metric::table())
                     .where_expr(expr!(name == "income_eur"))
                     .group_by([Metric::country])
-                    .order_by(cols!(max_income DESC, Metric::country ASC))
+                    .order_by(expr!(max_income DESC, Metric::country ASC))
                     .build(&executor.driver()),
             )
             .map(|row| CountryMaxIncome::from_row(row?))
@@ -589,7 +589,7 @@ pub async fn metrics(executor: &mut impl Executor) -> Result<()> {
         let global_stats = executor
             .fetch(
                 Sql()
-                    .select(cols!(
+                    .select(expr!(
                         Metric::name,
                         MIN(Metric::value) as min_val,
                         MAX(Metric::value) as max_val,
@@ -597,7 +597,7 @@ pub async fn metrics(executor: &mut impl Executor) -> Result<()> {
                     ))
                     .from(Metric::table())
                     .group_by([Metric::name])
-                    .order_by(cols!(name ASC))
+                    .order_by(expr!(name ASC))
                     .build(&executor.driver()),
             )
             .map(|row| MetricGlobalStats::from_row(row?))
@@ -631,7 +631,7 @@ pub async fn metrics(executor: &mut impl Executor) -> Result<()> {
         let heavy_stats = executor
             .fetch(
                 Sql()
-                    .select(cols!(
+                    .select(expr!(
                         Metric::name,
                         MIN(Metric::value) as min_val,
                         MAX(Metric::value) as max_val,
@@ -640,7 +640,7 @@ pub async fn metrics(executor: &mut impl Executor) -> Result<()> {
                     .from(Metric::table())
                     .group_by([Metric::name])
                     .having(expr!(SUM(Metric::value) > 1000.0))
-                    .order_by(cols!(name ASC))
+                    .order_by(expr!(name ASC))
                     .build(&executor.driver()),
             )
             .map(|row| MetricGlobalStats::from_row(row?))

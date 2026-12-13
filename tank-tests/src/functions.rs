@@ -1,8 +1,6 @@
 use crate::silent_logs;
 use std::sync::LazyLock;
-#[cfg(not(feature = "disable-log10"))]
-use tank::expr;
-use tank::{Entity, Executor, Result, Sql, cols, stream::TryStreamExt};
+use tank::{Entity, Executor, Result, Sql, expr, stream::TryStreamExt};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -81,7 +79,7 @@ pub async fn functions(executor: &mut impl Executor) -> Result<()> {
     let mut rows = executor
         .fetch(
             Sql()
-                .select(cols!(
+                .select(expr!(
                     FnItem::id,
                     COALESCE(FnItem::note, "fallback") as note,
                     NULLIF(FnItem::label, "none") as filtered_label,
@@ -146,7 +144,7 @@ pub async fn functions(executor: &mut impl Executor) -> Result<()> {
         let rows = executor
             .fetch(
                 Sql()
-                    .select(cols!(
+                    .select(expr!(
                         CEIL(FnItem::ratio) as c,
                         FLOOR(FnItem::ratio) as f,
                         SQRT(16.0) as s,

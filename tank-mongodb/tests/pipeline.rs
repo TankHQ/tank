@@ -1,6 +1,6 @@
 use mongodb::bson::{Bson, Regex, doc};
 use std::borrow::Cow;
-use tank::{Entity, Sql, cols, expr};
+use tank::{Entity, Sql, expr};
 use tank_mongodb::{AggregatePayload, FindManyPayload, MongoDBDriver, Payload};
 use tank_tests::init_logs;
 
@@ -18,7 +18,7 @@ fn pipeline_1() {
         pub third_column: String,
     }
     let mut query = Sql()
-        .select(cols!(
+        .select(expr!(
             MyType::first_column,
             MAX(MyType::second_column),
             AVG(MyType::second_column)
@@ -107,7 +107,7 @@ fn pipeline_2() {
         pub country: Cow<'static, str>,
     }
     let mut query = Sql()
-        .select(cols!(
+        .select(expr!(
             Cart::user_id,
             COUNT(Cart::id),
             SUM(Cart::total_price),
@@ -255,7 +255,7 @@ fn pipeline_3() {
         pub amount: f64,
     }
     let mut query = Sql()
-        .select(cols!(Transaction::id, ABS(Transaction::amount),))
+        .select(expr!(Transaction::id, ABS(Transaction::amount),))
         .from(Transaction::table())
         .build(&DRIVER)
         .into_any();
@@ -325,7 +325,7 @@ fn pipeline_4() {
             "avg_fee_sq",
             "peak_weighted",
         ])
-        .select(cols!(
+        .select(expr!(
             Telemetry::region,
             (if Telemetry::priority >= 8 {
                 "critical"
@@ -366,7 +366,7 @@ fn pipeline_4() {
                 && Telemetry::currency != ?
                 && peak_weighted - net_volume < ?
         ))
-        .order_by(cols!(
+        .order_by(expr!(
             SUM(ABS(Telemetry::gross - Telemetry::discount)) DESC,
             (if Telemetry::priority >= 8 {
                 "critical"

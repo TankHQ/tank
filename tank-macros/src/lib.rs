@@ -1,4 +1,3 @@
-mod cols;
 mod column_trait;
 mod decode_column;
 mod decode_expression;
@@ -11,10 +10,9 @@ mod frag_evaluated;
 mod from_row_trait;
 
 use crate::{
-    cols::ColList,
     column_trait::column_trait,
     decode_column::ColumnMetadata,
-    decode_expression::decode_expression,
+    decode_expression::{ExprList, decode_expression},
     decode_join::JoinParsed,
     decode_table::{TableMetadata, decode_table},
     encode_column_def::encode_column_def,
@@ -26,7 +24,7 @@ use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::{
-    Error, Expr, Ident, Index, ItemStruct, parse_macro_input, parse2, punctuated::Punctuated,
+    Error, Ident, Index, ItemStruct, parse_macro_input, parse2, punctuated::Punctuated,
     token::AndAnd,
 };
 
@@ -219,7 +217,7 @@ pub fn derive_entity(input: TokenStream) -> TokenStream {
 /// let books = join!(Book JOIN Author ON Book::author == Author::id)
 ///     .select(
 ///         executor,
-///         cols!(Book::title, Author::name as author, Book::year),
+///         expr!(Book::title, Author::name as author, Book::year),
 ///         true,
 ///         None,
 ///     )
@@ -233,7 +231,7 @@ pub fn join(input: TokenStream) -> TokenStream {
 }
 
 #[proc_macro]
-/// Parse a Rust expression into a typed SQL expression tree.
+/// Parse one or more comma-separated Rust expressions into typed SQL expression trees.
 ///
 /// The macro accepts a subset of Rust syntax with additional sentinel tokens for SQL semantics:
 /// - `42`, `1.2`, `"Alpha"`, `true`, `NULL`, `[1, 2, 3]` literal values
@@ -251,14 +249,20 @@ pub fn join(input: TokenStream) -> TokenStream {
 /// - `COUNT(*)`, `SUM(RadioLog::signal_strength)` function calls and aggregates
 /// - `CURRENT_TIMESTAMP_MS()` milliseconds since Unix epoch (translated per driver)
 /// - `|x, y| 2 * x + y` lambda expressions for higher-order functions (`FILTER`, `TRANSFORM`)
-/// - `1 as u128` type casting
+/// - `1 as alias` aliasing, `CAST(1 as u128)` type casting
+/// - `User::age = 30`, `User::score += 5` assignments for `UPDATE ... SET`
+/// - `User::age DESC`, `User::name ASC` ordering for `ORDER BY`
 /// - `PI` identifiers
 /// - `value != "ab%" as LIKE` pattern matching, it becomes `value NOT LIKE 'ab%'`,
 ///   it also supports `REGEXP` and `GLOB` (actual support depends on the driver)
 /// - `-(-PI) + 2 * (5 % (2 + 1)) == 7 && !(4 < 2)` combination of the previous
 ///
+/// Return type by arity:
+/// - Empty (`expr!()`): yields [`tank::NA`], which is an empty collection in `select`/`group_by`/`order_by`/`set` and `false` in `WHERE`/`HAVING`.
+/// - Single item (`expr!(x)` or `expr!(x ASC)`): yields the concrete expression type (implements both `Expression` and `ExpressionCollection`).
+/// - Multiple items (`expr!(a, b)`): yields `&[&dyn Expression]` (implements `ExpressionCollection` and `IntoIterator`).
+///
 /// Parentheses obey standard Rust precedence.
-/// Empty invocation (`expr!()`) yields `false`.
 /// Ultimately, the drivers decide if and how these expressions are translated into the specific query language.
 ///
 /// *Examples:*
@@ -266,28 +270,12 @@ pub fn join(input: TokenStream) -> TokenStream {
 /// use tank::expr;
 /// let condition = expr!(User::age > 18 && User::active == true);
 /// let rust_articles = expr!(Post::title == "Rust%" as LIKE);
-/// let first_user = expr!(CAST(User::active as i32) == 1);
+/// let projection = expr!(User::city, COUNT(*) as population);
+/// let ordering = expr!(User::age DESC, User::name ASC);
 /// ```
 pub fn expr(input: TokenStream) -> TokenStream {
-    let mut input: TokenStream = flag_evaluated(input.into()).into();
-    if input.is_empty() {
-        input = quote!(false).into();
-    }
-    let expr = parse_macro_input!(input as Expr);
-    decode_expression(&expr)
-        .unwrap_or_else(Error::into_compile_error)
-        .into()
-}
-
-#[proc_macro]
-/// Build a slice of column expressions (optionally ordered) suitable for a `SELECT` projection.
-/// Each comma separated item becomes either an expression (parsed via [`expr!`]) or an ordered expression when followed by `ASC` or `DESC`.
-///
-/// Returns `&[&dyn Expression]` allowing direct passing to APIs expecting a
-/// heterogeneous list of column expressions.
-pub fn cols(input: TokenStream) -> TokenStream {
     let input = flag_evaluated(input.into());
-    let ColList { cols: items } = match parse2(input) {
+    let ExprList { items } = match parse2(input) {
         Ok(list) => list,
         Err(error) => return error.into_compile_error().into(),
     };
@@ -314,7 +302,10 @@ pub fn cols(input: TokenStream) -> TokenStream {
         let error = error.into_compile_error();
         return quote!({ #error }).into();
     }
-    TokenStream::from(quote! {
-        &[ #( &#generated as &dyn ::tank::Expression ),* ]
-    })
+    match generated.as_slice() {
+        [] => quote!(::tank::NA),
+        [single] => quote!(#single),
+        many => quote!(&[ #( &#many as &dyn ::tank::Expression ),* ]),
+    }
+    .into()
 }

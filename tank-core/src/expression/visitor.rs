@@ -602,11 +602,17 @@ impl ExpressionVisitor for WriteBinaryOp {
             writer.expression_binary_op_fragments(context, value.op);
         let precedence = writer.expression_binary_op_precedence(&value.op);
         out.push_str(prefix);
+        // An assignment target is a bare column name, never table-qualified.
+        let qualify_columns = context.qualify_columns;
+        if value.op == BinaryOpType::Assignment {
+            context.qualify_columns = false;
+        }
         possibly_parenthesized!(
             out,
             !lhs_parenthesized && value.lhs.precedence(writer) < precedence,
             value.lhs.write_query(writer, context, out)
         );
+        context.qualify_columns = qualify_columns;
         out.push_str(infix);
         let mut switched;
         let context = match value.op {

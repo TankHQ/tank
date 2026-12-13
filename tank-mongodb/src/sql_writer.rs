@@ -279,6 +279,7 @@ impl MongoDBSqlWriter {
             BinaryOpType::And => "$and",
             BinaryOpType::Or => "$or",
             BinaryOpType::Alias => "",
+            BinaryOpType::Assignment => "",
         };
         if result.is_empty() {
             log::error!("MongoDB does not support {value:?} binary operator");

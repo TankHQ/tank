@@ -4,7 +4,7 @@ use tank::{Entity, Executor, Result, expr};
 #[cfg(not(feature = "disable-json-access"))]
 use {
     std::collections::{BTreeSet, HashMap},
-    tank::{AsValue, Row, Sql, cols, stream::TryStreamExt},
+    tank::{AsValue, Row, Sql, stream::TryStreamExt},
 };
 
 #[derive(Entity, Debug, PartialEq)]
@@ -214,7 +214,7 @@ pub async fn structured_data(executor: &mut impl Executor) -> Result<()> {
         // #region structured-data-access
         // JSON extraction (keys, nested objects, 0-based array indices, typed CAST)
         let query = Sql()
-            .select(cols!(
+            .select(expr!(
                 Record::id,
                 Record::document ->> "name" as name,
                 CAST(Record::document -> "nested" -> "numbers" ->> 0 as i32) as first_num,
@@ -222,12 +222,12 @@ pub async fn structured_data(executor: &mut impl Executor) -> Result<()> {
             ))
             .from(Record::table())
             .where_expr(expr!(Record::document -> "nested" ->> "active" != NULL))
-            .order_by(cols!(Record::document ->> "name" ASC))
+            .order_by(expr!(Record::document ->> "name" ASC))
             .build(&executor.driver());
 
         // Array/list indexing (0-based), map lookup, and struct field access
         let _structured = Sql()
-            .select(cols!(
+            .select(expr!(
                 Shipment::tags[0] as first_tag,
                 Shipment::settings["theme"] as theme,
                 Shipment::profile.age as age
@@ -329,13 +329,13 @@ pub async fn structured_data(executor: &mut impl Executor) -> Result<()> {
 
             // 0-based array indexing in SELECT projections
             let query = Sql()
-                .select(cols!(
+                .select(expr!(
                     TaggedItem::id,
                     TaggedItem::tags[0] as first_tag,
                     TaggedItem::tags[1] as second_tag
                 ))
                 .from(TaggedItem::table())
-                .order_by(cols!(TaggedItem::id ASC))
+                .order_by(expr!(TaggedItem::id ASC))
                 .build(&executor.driver());
             let projected = executor
                 .fetch(query)

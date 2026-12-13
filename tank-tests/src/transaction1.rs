@@ -1,7 +1,7 @@
 use crate::silent_logs;
 use std::sync::LazyLock;
 use tank::{
-    Connection, Entity, Result, Sql, Transaction, cols,
+    Connection, Entity, Result, Sql, Transaction, expr,
     stream::{StreamExt, TryStreamExt},
 };
 use tokio::sync::Mutex;
@@ -84,7 +84,7 @@ pub async fn transaction1(connection: &mut impl Connection) -> Result<()> {
         let entities = connection
             .fetch(
                 Sql()
-                    .select(cols!(*))
+                    .select(expr!(*))
                     .from(EntityA::table())
                     .where_expr(true)
                     .build(&connection.driver()),
@@ -98,7 +98,7 @@ pub async fn transaction1(connection: &mut impl Connection) -> Result<()> {
         let entities = connection
             .fetch(
                 Sql()
-                    .select(cols!(*))
+                    .select(expr!(*))
                     .from(EntityB::table())
                     .where_expr(true)
                     .build(&connection.driver()),

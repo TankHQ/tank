@@ -10,8 +10,9 @@ mod update;
 mod view;
 
 use crate::{
-    AnyQuery, ColumnDef, ColumnRef, Context, Dataset, Driver, Expression, ExpressionVisitor,
-    OpPrecedence, Query, SqlWriter, TableRef,
+    AnyQuery, BinaryOp, Case, ColumnDef, ColumnRef, Context, Dataset, Driver, Expression,
+    ExpressionVisitor, Fragment, OpPrecedence, Operand, Ordered, Query, SqlWriter, TableRef,
+    UnaryOp,
 };
 use std::{borrow::Cow, iter, marker::PhantomData};
 
@@ -33,7 +34,7 @@ impl Sql {
     /// Create a SELECT query builder. Finalize it by calling either: `.build(&driver)`, `.write_into(&driver.sql_writer(), &mut out)` or `.boxed()`.
     ///
     /// Eg: `Sql().select(User::columns())`, `Sql().select([User::id, User::name])`,
-    /// `Sql().select(User::name)` or `Sql().select(cols!(User::city, COUNT(*) as population), MAX(User::rank), ..)`.
+    /// `Sql().select(User::name)` or `Sql().select(expr!(User::city, COUNT(*) as population, MAX(User::rank)))`.
     pub fn select<Select: ExpressionCollection>(
         self,
         select: Select,
@@ -168,7 +169,7 @@ impl BoxQueryBuilder {
 
 /// Collection of SQL expressions accepted by clauses such as `select`, `group_by`, `order_by`, and `set`.
 ///
-/// Implemented for `cols!(..)`, slices, arrays, cloneable iterators of expressions, single `ColumnRef`/`ColumnDef`, and `NA`.
+/// Implemented for `expr!(..)`, slices, arrays, cloneable iterators of expressions, single expressions, and `NA`.
 pub trait ExpressionCollection {
     /// Returns a cloneable iterator over the expressions in this collection.
     fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone;
@@ -193,14 +194,88 @@ impl ExpressionCollection for ColumnRef {
     }
 }
 
+impl ExpressionCollection for &ColumnRef {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(*self)
+    }
+}
+
 impl ExpressionCollection for ColumnDef {
     fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
         iter::once(self)
     }
 }
 
-/// Placeholder marker for omitted optional builder clauses (and empty wildcard projections in `Sql().select(NA)`).
-#[derive(Default, Debug)]
+impl ExpressionCollection for &ColumnDef {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(*self)
+    }
+}
+
+impl ExpressionCollection for Operand<'_> {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(self)
+    }
+}
+
+impl ExpressionCollection for &Operand<'_> {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(*self)
+    }
+}
+
+impl ExpressionCollection for Case<'_> {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(self)
+    }
+}
+
+impl ExpressionCollection for &Case<'_> {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(*self)
+    }
+}
+
+impl<A: Expression> ExpressionCollection for UnaryOp<A> {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(self)
+    }
+}
+
+impl<A: Expression> ExpressionCollection for &UnaryOp<A> {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(*self)
+    }
+}
+
+impl<A: Expression, B: Expression> ExpressionCollection for BinaryOp<A, B> {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(self)
+    }
+}
+
+impl<A: Expression, B: Expression> ExpressionCollection for &BinaryOp<A, B> {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(*self)
+    }
+}
+
+impl<E: Expression> ExpressionCollection for Ordered<E> {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(self)
+    }
+}
+
+impl<E: Expression> ExpressionCollection for &Ordered<E> {
+    fn expr_iter(&self) -> impl Iterator<Item = impl Expression> + Clone {
+        iter::once(*self)
+    }
+}
+
+/// Placeholder marker for omitted optional builder clauses and empty `expr!()`.
+///
+/// Acts as an empty collection in `select`/`group_by`/`order_by`/`set`, and evaluates to `false` in `WHERE`/`HAVING` predicates.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NA;
 
 impl Dataset for NA {
@@ -222,16 +297,36 @@ impl Dataset for NA {
 }
 
 impl Expression for NA {
-    fn write_query(&self, _writer: &dyn SqlWriter, _context: &mut Context, _out: &mut AnyQuery) {}
+    fn write_query(&self, writer: &dyn SqlWriter, context: &mut Context, out: &mut AnyQuery) {
+        if matches!(
+            context.fragment,
+            Fragment::SqlSelectWhere
+                | Fragment::SqlSelectHaving
+                | Fragment::SqlDeleteFromWhere
+                | Fragment::SqlUpdateWhere
+        ) {
+            writer.write_bool(context, out, false);
+        }
+    }
 
     fn accept_visitor(
         &self,
-        _matcher: &mut dyn ExpressionVisitor,
-        _writer: &dyn SqlWriter,
-        _context: &mut Context,
-        _out: &mut AnyQuery,
+        matcher: &mut dyn ExpressionVisitor,
+        writer: &dyn SqlWriter,
+        context: &mut Context,
+        out: &mut AnyQuery,
     ) -> bool {
-        false
+        if matches!(
+            context.fragment,
+            Fragment::SqlSelectWhere
+                | Fragment::SqlSelectHaving
+                | Fragment::SqlDeleteFromWhere
+                | Fragment::SqlUpdateWhere
+        ) {
+            matcher.visit_operand(writer, context, out, &Operand::LitBool(false))
+        } else {
+            false
+        }
     }
 }
 

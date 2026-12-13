@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use tank::{
     Action, AnyQuery, AsValue, BinaryOp, BinaryOpType, BoxQueryBuilder, ColumnDef, ColumnRef,
     Driver, Entity, Executor, Expression, Order, Ordered, QueryResult, Result, Row, RowOwned, Sql,
-    cols, expr,
+    expr,
     stream::{StreamExt, TryStreamExt},
 };
 use time::{Date, Month, OffsetDateTime, Time, UtcOffset, macros::date};
@@ -412,7 +412,7 @@ pub async fn query_builder(executor: &mut impl Executor<Driver: 'static>) -> Res
         let summaries: Vec<UnitSummary> = executor
             .fetch(
                 Sql()
-                    .select(cols!(
+                    .select(expr!(
                         RadioLog::unit_callsign,
                         COUNT(*) as transmissions,
                     ))
@@ -420,7 +420,7 @@ pub async fn query_builder(executor: &mut impl Executor<Driver: 'static>) -> Res
                     .where_expr(expr!(RadioLog::signal_strength > -70))
                     .group_by(RadioLog::unit_callsign)
                     .having(expr!(COUNT(*) >= 2))
-                    .order_by(cols!(COUNT(*) DESC, RadioLog::unit_callsign ASC))
+                    .order_by(expr!(COUNT(*) DESC, RadioLog::unit_callsign ASC))
                     .limit(Some(10))
                     .offset(Some(0))
                     .build(&driver),
@@ -443,7 +443,7 @@ pub async fn query_builder(executor: &mut impl Executor<Driver: 'static>) -> Res
                     .select(RadioLog::unit_callsign)
                     .distinct()
                     .from(RadioLog::table())
-                    .order_by(cols!(RadioLog::unit_callsign ASC))
+                    .order_by(expr!(RadioLog::unit_callsign ASC))
                     .build(&driver),
             )
             .map_ok(|row| String::decode_value(row.get_column(RadioLog::unit_callsign)))
@@ -516,9 +516,9 @@ pub async fn query_builder(executor: &mut impl Executor<Driver: 'static>) -> Res
             .execute(
                 Sql()
                     .update(RadioLog::table())
-                    .set(cols!(
-                        RadioLog::signal_strength == RadioLog::signal_strength + 5,
-                        RadioLog::message == "Signal boosted",
+                    .set(expr!(
+                        RadioLog::signal_strength = RadioLog::signal_strength + 5,
+                        RadioLog::message = "Signal boosted",
                     ))
                     .where_expr(expr!(RadioLog::unit_callsign == "Bravo-2"))
                     .build(&driver),

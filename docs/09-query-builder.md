@@ -29,7 +29,7 @@ Every complete builder ends in one of three ways:
 - `.boxed()`: Erases the concrete builder and driver into a [`BoxQueryBuilder`](https://docs.rs/tank/latest/tank/struct.BoxQueryBuilder.html). Store it in a struct, slice, or `Vec`, then pass `&query` (reusable) or `query` (one-shot) directly to any executor. The executor's driver renders it before sending to the database.
 
 > [!NOTE]
-> `.boxed()` requires `Self: 'static`. Owned values, `Entity::table()`, `Entity::columns()`, `[expr!(...)]`, and lazy iterators over owned data all satisfy `'static`. `cols!(...)` borrows stack temporaries, so use `[expr!(...)]` or arrays of `ColumnRef` when boxing a query.
+> `.boxed()` requires `Self: 'static`. Owned values, `Entity::table()`, `Entity::columns()`, single-item `expr!(...)`, and lazy iterators over owned data all satisfy `'static`. Multi-item `expr!(a, b)` borrows stack temporaries, so use `[expr!(a), expr!(b)]` or arrays of `ColumnRef` when boxing a query.
 
 ## Naming Targets
 
@@ -63,9 +63,9 @@ Every clause after `select` is optional, may be skipped, and can be called at mo
 - **Typed column array**: `[Operator::callsign, Operator::service_rank]`
 - **Single column without brackets**: `RadioLog::unit_callsign`
 - **Filtered column iterator**: `Operator::columns().iter().filter(|c| c.name() != "enlistment_date")`
-- **Expressions, aggregates, and aliases**: `cols!(RadioLog::signal_strength as rssi, COUNT(*) as total)`
-- **Wildcard**: `cols!(*)` or `tank::NA`
-- **Scalar query without `FROM`**: `Sql().select(cols!(1 + 1, CURRENT_TIMESTAMP())).build(&driver)`
+- **Expressions, aggregates, and aliases**: `expr!(RadioLog::signal_strength as rssi, COUNT(*) as total)`
+- **Wildcard**: `expr!(*)`, `expr!()`, or `tank::NA`
+- **Scalar query without `FROM`**: `Sql().select(expr!(1 + 1, CURRENT_TIMESTAMP())).build(&driver)`
 
 <<< @/../tank-tests/src/query_builder.rs#select-projections [Rust]
 
@@ -115,20 +115,20 @@ The same form handles prepared placeholders, per-cell SQL expressions, re-insert
 
 ```rust
 use std::iter;
-use tank::{Operand, Row, Sql, cols};
+use tank::{Operand, Row, Sql, expr};
 
 // Prepared statement with two placeholder rows
 let prepared_sql = Sql()
     .insert_into(("operations", "radio_log"))
     .columns([RadioLog::id, RadioLog::message])
-    .values([cols!(?, ?), cols!(?, ?)])
+    .values([expr!(?, ?), expr!(?, ?)])
     .build(&driver);
 
 // SQL expressions inside VALUES, with upsert on the table primary key
 let expr_upsert = Sql()
     .insert_into(RadioLog::table())
     .columns([RadioLog::id, RadioLog::message])
-    .values([cols!(?, COALESCE(?, "no traffic"))])
+    .values([expr!(?, COALESCE(?, "no traffic"))])
     .update()
     .build(&driver);
 
@@ -156,11 +156,11 @@ When re-inserting decoded or forwarded [`Row`](https://docs.rs/tank/latest/tank/
 
 `Sql().update(dataset)` builds an `UPDATE` statement. Both `.set(...)` and `.where_expr(...)` are enforced by the type system before `.build()`, `.write_into()`, or `.boxed()` becomes available, preventing accidental full-table updates.
 
-Each assignment in `.set(...)` is written with `==` and rendered as `=`. Targets render unqualified as SQL requires. Values can be literals, `#variable` captures, `?` placeholders, or column expressions:
+Each assignment in `.set(...)` is written with `=` (or compound: `-=`, `*=`, ..). Targets render unqualified as SQL requires. Values can be literals, `#variable` captures, `?` placeholders, or column expressions:
 
 <<< @/../tank-tests/src/query_builder.rs#update [Rust]
 
-For a single entity, target its row with `.where_expr(entity.primary_key_expr())`. To intentionally update every row, call `.where_expr(true)`. When boxing an update or assembling assignments dynamically, pass owned expressions such as `.set([expr!(RadioLog::signal_strength == -40)])` or a `&Vec<Box<dyn Expression>>`.
+For a single entity, target its row with `.where_expr(entity.primary_key_expr())`. To intentionally update every row, call `.where_expr(true)`. When boxing an update or assembling assignments dynamically, pass a single owned expression such as `.set(expr!(RadioLog::signal_strength = -40))`, an owned array, or a `&Vec<Box<dyn Expression>>`.
 
 > [!WARNING]
 > Passing `.where_expr(true)` updates **every row** in the table. Engines that require a primary key predicate (ScyllaDB/Cassandra) reject unkeyed updates.

@@ -9,9 +9,7 @@ use std::{
 };
 #[cfg(not(feature = "disable-transactions"))]
 use tank::Transaction;
-use tank::{
-    AsValue, Connection, Driver, Entity, Executor, Row, Sql, cols, expr, stream::TryStreamExt,
-};
+use tank::{AsValue, Connection, Driver, Entity, Executor, Row, Sql, expr, stream::TryStreamExt};
 use time::{Duration as TimeDuration, PrimitiveDateTime, macros::datetime};
 
 const SCALE: usize = if cfg!(debug_assertions) { 1 } else { 10 };
@@ -318,7 +316,7 @@ async fn round<C: Connection>(
 
     // Aggregation decoded through the raw row interface.
     let agg_query = Sql()
-        .select(cols!(
+        .select(expr!(
             BenchTrade::symbol,
             COUNT(*),
             SUM(BenchTrade::quantity),
@@ -326,7 +324,7 @@ async fn round<C: Connection>(
         ))
         .from(BenchTrade::table())
         .where_expr(expr!(BenchTrade::buy == true))
-        .group_by(cols!(BenchTrade::symbol))
+        .group_by(expr!(BenchTrade::symbol))
         .build(&connection.driver());
     let agg_sql = agg_query.as_str();
     let m = Measurement::start();
@@ -413,7 +411,7 @@ async fn round<C: Connection>(
             .execute(
                 Sql()
                     .update(BenchTrade::table())
-                    .set(cols!(BenchTrade::price == BenchTrade::price * 1.001))
+                    .set(expr!(BenchTrade::price = BenchTrade::price * 1.001))
                     .where_expr(expr!(BenchTrade::buy == true))
                     .build(&tx.driver()),
             )
@@ -432,7 +430,7 @@ async fn round<C: Connection>(
             .execute(
                 Sql()
                     .update(BenchTrade::table())
-                    .set(cols!(BenchTrade::price == BenchTrade::price * 1.001))
+                    .set(expr!(BenchTrade::price = BenchTrade::price * 1.001))
                     .where_expr(expr!(BenchTrade::buy == true))
                     .build(&connection.driver()),
             )

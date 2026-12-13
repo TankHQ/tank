@@ -392,8 +392,6 @@ pub trait SqlWriter:
         out.push_str("\nSET ");
         {
             let mut set = context.switch_fragment(Fragment::SqlUpdateSet);
-            // A SET target is a bare column name, never a qualified one.
-            set.current.qualify_columns = false;
             separated_by(
                 out,
                 assignments,

@@ -2,7 +2,7 @@
 use crate::silent_logs;
 use std::pin::pin;
 use tank::{
-    Entity, Executor, Query, Result, Sql, cols, expr,
+    Entity, Executor, Query, Result, Sql, expr,
     stream::{StreamExt, TryStreamExt},
 };
 
@@ -123,7 +123,7 @@ pub async fn prepared_abandoned_stream(executor: &mut impl Executor) -> Result<(
     let mut query = Sql()
         .select([PreparedBinding::id, PreparedBinding::value])
         .from(PreparedBinding::table())
-        .order_by(cols!(PreparedBinding::id))
+        .order_by(expr!(PreparedBinding::id))
         .build(&executor.driver());
     let sql = format!("{query}");
 

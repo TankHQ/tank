@@ -3,7 +3,7 @@
 use crate::silent_logs;
 use std::{borrow::Cow, pin::pin, sync::LazyLock};
 use tank::{
-    AnyQuery, Driver, Entity, Executor, Query, QueryResult, RawQuery, Result, Sql, SqlWriter, cols,
+    AnyQuery, Driver, Entity, Executor, Query, QueryResult, RawQuery, Result, Sql, SqlWriter, expr,
     stream::TryStreamExt,
 };
 use tokio::sync::Mutex;
@@ -142,7 +142,7 @@ pub async fn arrays1(executor: &mut impl Executor) -> Result<()> {
             .values([value].iter())
             .write_into(&driver.sql_writer(), &mut query);
         Sql()
-            .select(cols!(*))
+            .select(expr!(*))
             .from(Arrays1::table())
             .where_expr(true)
             .write_into(&driver.sql_writer(), &mut query);

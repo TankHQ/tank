@@ -1,10 +1,56 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{
-    BinOp, Block, Error, Expr, ExprGroup, ExprLit, ExprMacro, ExprPath, Lit, LitStr, Macro, Member,
-    Pat, Result, ReturnType, Stmt, Type, TypePath, UnOp, spanned::Spanned,
+    BinOp, Block, Error, Expr, ExprGroup, ExprLit, ExprMacro, ExprPath, Ident, Lit, LitStr, Macro,
+    Member, Pat, Result, ReturnType, Stmt, Token, Type, TypePath, UnOp,
+    parse::{Parse, ParseStream},
+    spanned::Spanned,
 };
-use tank_core::{decode_type, matches_path};
+use tank_core::{Order, decode_type, matches_path};
+
+pub(crate) struct ExprList {
+    pub(crate) items: Vec<ExprItem>,
+}
+
+impl Parse for ExprList {
+    fn parse(input: ParseStream) -> Result<Self> {
+        Ok(Self {
+            items: input
+                .parse_terminated(ExprItem::parse, Token![,])?
+                .into_iter()
+                .collect(),
+        })
+    }
+}
+
+pub(crate) struct ExprItem {
+    pub(crate) expr: Expr,
+    pub(crate) order: Option<Order>,
+}
+
+impl Parse for ExprItem {
+    fn parse(input: ParseStream) -> Result<Self> {
+        let expr = input.parse::<Expr>()?;
+        let order = if input.peek(Ident) {
+            let ident = input.parse::<Ident>()?;
+            if ident == "ASC" {
+                Some(Order::ASC)
+            } else if ident == "DESC" {
+                Some(Order::DESC)
+            } else {
+                return Err(Error::new(
+                    ident.span(),
+                    format!(
+                        "Unexpected keyword `{ident}` after expression, use either `ASC` or `DESC`"
+                    ),
+                ));
+            }
+        } else {
+            None
+        };
+        Ok(Self { expr, order })
+    }
+}
 
 fn unwrap_group(expr: &Expr) -> &Expr {
     match expr {
@@ -179,6 +225,40 @@ pub fn decode_expression(expr: &Expr) -> Result<TokenStream> {
                 BinOp::Le(..) => quote! { ::tank::BinaryOpType::LessEqual },
                 BinOp::Ge(..) => quote! { ::tank::BinaryOpType::GreaterEqual },
                 BinOp::Gt(..) => quote! { ::tank::BinaryOpType::Greater },
+                BinOp::AddAssign(..)
+                | BinOp::SubAssign(..)
+                | BinOp::MulAssign(..)
+                | BinOp::DivAssign(..)
+                | BinOp::RemAssign(..)
+                | BinOp::BitAndAssign(..)
+                | BinOp::BitOrAssign(..)
+                | BinOp::ShlAssign(..)
+                | BinOp::ShrAssign(..) => {
+                    let inner_op = match expr_binary.op {
+                        BinOp::AddAssign(..) => quote! { ::tank::BinaryOpType::Addition },
+                        BinOp::SubAssign(..) => quote! { ::tank::BinaryOpType::Subtraction },
+                        BinOp::MulAssign(..) => quote! { ::tank::BinaryOpType::Multiplication },
+                        BinOp::DivAssign(..) => quote! { ::tank::BinaryOpType::Division },
+                        BinOp::RemAssign(..) => quote! { ::tank::BinaryOpType::Remainder },
+                        BinOp::BitAndAssign(..) => quote! { ::tank::BinaryOpType::BitwiseAnd },
+                        BinOp::BitOrAssign(..) => quote! { ::tank::BinaryOpType::BitwiseOr },
+                        BinOp::ShlAssign(..) => quote! { ::tank::BinaryOpType::ShiftLeft },
+                        _ => quote! { ::tank::BinaryOpType::ShiftRight },
+                    };
+                    let lhs = decode_expression(lhs)?;
+                    let rhs = decode_expression(rhs)?;
+                    return Ok(quote! {
+                        ::tank::BinaryOp {
+                            op: ::tank::BinaryOpType::Assignment,
+                            lhs: #lhs,
+                            rhs: ::tank::BinaryOp {
+                                op: #inner_op,
+                                lhs: #lhs,
+                                rhs: #rhs,
+                            },
+                        }
+                    });
+                }
                 other => return Err(Error::new_spanned(other, "Unexpected binary operator")),
             };
             let lhs = decode_expression(lhs)?;
@@ -186,6 +266,17 @@ pub fn decode_expression(expr: &Expr) -> Result<TokenStream> {
             quote! {
                 ::tank::BinaryOp {
                     op: #op,
+                    lhs: #lhs,
+                    rhs: #rhs,
+                }
+            }
+        }
+        Expr::Assign(v) => {
+            let lhs = decode_expression(&v.left)?;
+            let rhs = decode_expression(&v.right)?;
+            quote! {
+                ::tank::BinaryOp {
+                    op: ::tank::BinaryOpType::Assignment,
                     lhs: #lhs,
                     rhs: #rhs,
                 }

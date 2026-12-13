@@ -53,6 +53,7 @@ pub trait SqlExpressionWriter: SqlValueWriter {
     /// Precedence table for binary operators.
     fn expression_binary_op_precedence(&self, value: &BinaryOpType) -> i32 {
         match value {
+            BinaryOpType::Assignment => 25,
             BinaryOpType::Or => 100,
             BinaryOpType::And => 200,
             BinaryOpType::Equal => 300,
@@ -128,6 +129,7 @@ pub trait SqlExpressionWriter: SqlValueWriter {
             BinaryOpType::And => ("", " AND ", "", false, false),
             BinaryOpType::Or => ("", " OR ", "", false, false),
             BinaryOpType::Alias => ("", " AS ", "", false, false),
+            BinaryOpType::Assignment => ("", " = ", "", false, false),
         }
     }
 

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use tank::{
     AnyQuery, CollectionType, Context, Entity, Expression, ExpressionVisitor, FindOrder, Fragment,
     GenericSqlWriter, IsAggregateFunction, IsAlias, IsAsterisk, IsConstant, IsFalse, IsLambda,
-    IsQuestionMark, IsTrue, Operand, Order, Value, ValueOwned, WriteCall, WriteInList, cols, expr,
+    IsQuestionMark, IsTrue, Operand, Order, Value, ValueOwned, WriteCall, WriteInList, expr,
 };
 
 #[derive(Entity)]
@@ -125,15 +125,13 @@ fn visitor_find_order() {
     let mut ctx = Default::default();
     {
         let mut finder = FindOrder::default();
-        let binding = cols!(Table::col_a ASC);
-        let ordered = &binding[0];
+        let ordered = expr!(Table::col_a ASC);
         assert!(ordered.accept_visitor(&mut finder, &WRITER, &mut ctx, &mut out));
         assert_eq!(finder.order, Order::ASC);
     }
     {
         let mut finder = FindOrder::default();
-        let binding = cols!(Table::col_b DESC);
-        let ordered = &binding[0];
+        let ordered = expr!(Table::col_b DESC);
         assert!(ordered.accept_visitor(&mut finder, &WRITER, &mut ctx, &mut out));
         assert_eq!(finder.order, Order::DESC);
     }
@@ -155,8 +153,8 @@ fn visitor_default_impls() {
     assert!(!expr!(Table::col_a).accept_visitor(&mut visitor, &WRITER, &mut ctx, &mut out));
     assert!(!expr!(1 + 2).accept_visitor(&mut visitor, &WRITER, &mut ctx, &mut out));
     assert!(!expr!(!true).accept_visitor(&mut visitor, &WRITER, &mut ctx, &mut out));
-    let binding = cols!(Table::col_a ASC);
-    assert!(!binding[0].accept_visitor(&mut visitor, &WRITER, &mut ctx, &mut out));
+    let ordered = expr!(Table::col_a ASC);
+    assert!(!ordered.accept_visitor(&mut visitor, &WRITER, &mut ctx, &mut out));
 }
 
 #[test]

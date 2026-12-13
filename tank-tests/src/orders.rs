@@ -1,7 +1,7 @@
 use crate::silent_logs;
 use rust_decimal::Decimal;
 use std::sync::LazyLock;
-use tank::{Entity, Executor, FixedDecimal, Result, Sql, cols, expr, stream::TryStreamExt};
+use tank::{Entity, Executor, FixedDecimal, Result, Sql, expr, stream::TryStreamExt};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -111,7 +111,7 @@ pub async fn orders(executor: &mut impl Executor) -> Result<()> {
                         && Order::total >= ?
                         && Order::country == (?, ?) as IN
                 ))
-                .order_by(cols!(Order::total DESC))
+                .order_by(expr!(Order::total DESC))
                 .build(&executor.driver()),
         )
         .await?;
@@ -182,7 +182,7 @@ pub async fn orders(executor: &mut impl Executor) -> Result<()> {
                 ])
                 .from(Order::table())
                 .where_expr(true)
-                .order_by(cols!(Order::total DESC))
+                .order_by(expr!(Order::total DESC))
                 .limit(Some(1))
                 .build(&executor.driver()),
         )

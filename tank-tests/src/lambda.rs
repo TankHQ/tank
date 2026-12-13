@@ -2,7 +2,7 @@ use crate::silent_logs;
 use std::{pin::pin, sync::LazyLock};
 use tank::{
     AnyQuery, AsValue, Context, Driver, Entity, Executor, Expression, Fragment, Result, Row, Sql,
-    cols, expr, stream::TryStreamExt,
+    expr, stream::TryStreamExt,
 };
 use tokio::sync::Mutex;
 
@@ -52,7 +52,7 @@ pub async fn lambda(executor: &mut impl Executor) -> Result<()> {
         executor
             .fetch(
                 Sql()
-                    .select(cols!(FILTER(LambdaItem::values, |x| x >= #min)))
+                    .select(expr!(FILTER(LambdaItem::values, |x| x >= #min)))
                     .from(LambdaItem::table())
                     .where_expr(expr!(LambdaItem::id == 1))
                     .build(&executor.driver()),
@@ -68,7 +68,7 @@ pub async fn lambda(executor: &mut impl Executor) -> Result<()> {
     let mut query = executor
         .prepare(
             Sql()
-                .select(cols!(FILTER(LambdaItem::values, |x| x >= ?)))
+                .select(expr!(FILTER(LambdaItem::values, |x| x >= ?)))
                 .from(LambdaItem::table())
                 .where_expr(expr!(LambdaItem::id == ?))
                 .build(&executor.driver()),
@@ -138,7 +138,7 @@ pub async fn lambda(executor: &mut impl Executor) -> Result<()> {
             executor
                 .fetch(
                     Sql()
-                        .select(cols!(TRANSFORM(LambdaItem::values, |v| LambdaItem::factor
+                        .select(expr!(TRANSFORM(LambdaItem::values, |v| LambdaItem::factor
                             * if v < 0 { -v } else { v })))
                         .from(LambdaItem::table())
                         .where_expr(expr!(LambdaItem::id == 1))
@@ -157,7 +157,7 @@ pub async fn lambda(executor: &mut impl Executor) -> Result<()> {
         executor
             .fetch(
                 Sql()
-                    .select(cols!(
+                    .select(expr!(
                         LambdaItem::factor,
                         TRANSFORM(
                             FILTER(LambdaItem::values, |v| v >= 3),
