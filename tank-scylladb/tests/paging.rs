@@ -1,12 +1,6 @@
-mod init;
-
-use crate::init::init_scylladb;
+#![allow(dead_code)]
 use std::pin::pin;
-use tank::{
-    ConnectionPool, Driver, Entity, Executor, PoolConfig, QueryResult, expr, stream::TryStreamExt,
-};
-use tank_scylladb::ScyllaDBDriver;
-use tank_tests::init_logs;
+use tank::{ConnectionPool, Driver, Entity, Executor, QueryResult, expr, stream::TryStreamExt};
 
 #[derive(Entity, Debug, PartialEq)]
 #[tank(name = "paged_items", primary_key = (Self::partition, Self::seq))]
@@ -16,22 +10,16 @@ struct PagedItem {
     payload: String,
 }
 
-#[tokio::test]
-async fn paged_prepared_run() {
-    init_logs();
-
-    let (url, container) = init_scylladb(false).await;
-    let driver = ScyllaDBDriver::new();
-    let pool = driver
-        .connect_pool(url, PoolConfig::new())
+pub(crate) async fn paging<D: Driver>(pool: &mut impl ConnectionPool<D>) {
+    let mut connection = pool
+        .get()
         .await
-        .expect("Failed to connect");
-    let mut conn = pool.get().await.expect("Failed to get connection");
+        .expect("Could not get a connection from the pool");
 
-    PagedItem::drop_table(conn.as_mut(), true, false)
+    PagedItem::drop_table(&mut connection, true, false)
         .await
         .unwrap();
-    PagedItem::create_table(conn.as_mut(), true, true)
+    PagedItem::create_table(&mut connection, true, true)
         .await
         .unwrap();
     let padding = "x".repeat(1_024);
@@ -42,16 +30,18 @@ async fn paged_prepared_run() {
             payload: padding.clone(),
         })
         .collect();
-    PagedItem::insert_many(conn.as_mut(), &rows).await.unwrap();
+    PagedItem::insert_many(&mut connection, &rows)
+        .await
+        .unwrap();
 
     let mut prepared =
-        PagedItem::prepare_find(conn.as_mut(), expr!(PagedItem::partition == ?), None)
+        PagedItem::prepare_find(&mut connection, expr!(PagedItem::partition == ?), None)
             .await
             .unwrap();
     prepared.bind(1_i32).unwrap();
 
     let mut count = 0usize;
-    let mut stream = pin!(conn.run(&mut prepared));
+    let mut stream = pin!(connection.run(&mut prepared));
     while let Some(item) = stream
         .try_next()
         .await
@@ -63,5 +53,4 @@ async fn paged_prepared_run() {
         }
     }
     assert_eq!(count, 1_500);
-    drop(container);
 }

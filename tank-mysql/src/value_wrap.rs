@@ -1,3 +1,4 @@
+use crate::MySQLSqlWriter;
 use anyhow::anyhow;
 use mysql_async::{
     Column, Value as MyValue,
@@ -5,7 +6,7 @@ use mysql_async::{
 };
 use rust_decimal::Decimal;
 use std::borrow::Cow;
-use tank_core::{AsValue, Interval};
+use tank_core::{AnyQuery, AsValue, Context, Fragment, Interval, SqlValueWriter};
 use time::{Date, Duration, Month, PrimitiveDateTime, Time};
 
 pub(crate) struct ValueWrap<'a>(pub(crate) Cow<'a, tank_core::Value<'a>>);
@@ -312,6 +313,18 @@ impl<'a> TryFrom<ValueWrap<'a>> for mysql_async::Value {
             }
             tank_core::Value::Uuid(Some(v), ..) => MySQLValue::from(v.to_string()),
             tank_core::Value::IpAddr(Some(v), ..) => MySQLValue::from(v.to_string()),
+            tank_core::Value::Json(Some(v), ..) => MySQLValue::from(v.to_string()),
+            v @ (tank_core::Value::Array(Some(..), ..)
+            | tank_core::Value::List(Some(..), ..)
+            | tank_core::Value::Map(Some(..), ..)) => {
+                let mut out = AnyQuery::with_capacity(32);
+                MySQLSqlWriter::mysql().write_value(
+                    &mut Context::fragment(Fragment::Json),
+                    &mut out,
+                    &v,
+                );
+                MySQLValue::from(String::from(out))
+            }
             tank_core::Value::Unknown(Some(v), ..) => match v {
                 Cow::Borrowed(v) => MySQLValue::from(v),
                 Cow::Owned(v) => MySQLValue::from(v),

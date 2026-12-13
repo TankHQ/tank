@@ -50,12 +50,28 @@ impl ToSql for ValueWrap<'_> {
             Value::Int16(v) => v.to_sql(t, out),
             Value::Int32(v) => v.to_sql(t, out),
             Value::Int64(v) => v.to_sql(t, out),
-            Value::Int128(v) => v.as_deref().map(|v| Decimal::from_i128(*v)).to_sql(t, out),
+            Value::Int128(v) => v
+                .as_deref()
+                .map(|v| {
+                    Decimal::from_i128(*v).ok_or_else(|| {
+                        anyhow!("Value {v}: i128 does not fit into Postgres NUMERIC")
+                    })
+                })
+                .transpose()?
+                .to_sql(t, out),
             Value::UInt8(v) => v.map(|v| v as i16).to_sql(t, out),
             Value::UInt16(v) => v.map(|v| v as i32).to_sql(t, out),
             Value::UInt32(v) => v.map(|v| v as i64).to_sql(t, out),
-            Value::UInt64(v) => v.map(|v| Decimal::from_u64(v)).to_sql(t, out),
-            Value::UInt128(v) => v.as_deref().map(|v| Decimal::from_u128(*v)).to_sql(t, out),
+            Value::UInt64(v) => v.map(Decimal::from).to_sql(t, out),
+            Value::UInt128(v) => v
+                .as_deref()
+                .map(|v| {
+                    Decimal::from_u128(*v).ok_or_else(|| {
+                        anyhow!("Value {v}: u128 does not fit into Postgres NUMERIC")
+                    })
+                })
+                .transpose()?
+                .to_sql(t, out),
             Value::Float32(v) => v.to_sql(t, out),
             Value::Float64(v) => v.to_sql(t, out),
             Value::Decimal(v, _, _) => v.to_sql(t, out),

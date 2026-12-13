@@ -1,7 +1,8 @@
 mod comments;
 mod init;
+mod prepared;
 
-use crate::{comments::comments, init::init_mysql};
+use crate::{comments::comments, init::init_mysql, prepared::prepared};
 use std::sync::Mutex;
 use tank::{Connection, Driver, PoolConfig};
 use tank_mysql::{MySQLConnection, MySQLDriver};
@@ -24,6 +25,7 @@ pub async fn mysql() {
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
     comments(&mut pool).await;
+    prepared(&mut pool).await;
     drop(container);
 
     // SSL
@@ -58,5 +60,6 @@ pub async fn mysql() {
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
     comments(&mut pool).await;
+    prepared(&mut pool).await;
     drop(container);
 }

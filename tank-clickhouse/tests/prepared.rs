@@ -1,12 +1,10 @@
-mod init;
-
-use crate::init::init_clickhouse;
+#![allow(dead_code)]
 use std::collections::HashMap;
 use tank::{
-    AnyQuery, AsValue, ConnectionPool, Context, Driver, Executor, Expression, Fragment, PoolConfig,
-    Prepared, RawQuery, Row, Value, expr, stream::TryStreamExt,
+    AnyQuery, AsValue, ConnectionPool, Context, Driver, Executor, Expression, Fragment, Prepared,
+    RawQuery, Row, Value, expr, stream::TryStreamExt,
 };
-use tank_clickhouse::{ClickHouseDriver, ClickHousePrepared, ClickHouseSqlWriter};
+use tank_clickhouse::{ClickHousePrepared, ClickHouseSqlWriter};
 
 fn render(expression: &dyn Expression) -> RawQuery {
     let writer = ClickHouseSqlWriter::new();
@@ -132,17 +130,12 @@ fn bind_composite_types() {
     assert!(built.contains("{p1:Map(String,Int32)}"), "{built}");
 }
 
-#[tokio::test]
-async fn bind_composite_live() {
-    let (url, container) = init_clickhouse().await;
-    let container = container.expect("Could not launch the ClickHouse container");
-    let driver = ClickHouseDriver::new();
-    let pool = driver
-        .connect_pool(url, PoolConfig::new())
+pub(crate) async fn bind_composite_live<D: Driver>(pool: &mut impl ConnectionPool<D>) {
+    let mut connection = pool
+        .get()
         .await
-        .expect("Failed to connect");
-    let mut conn = pool.get().await.expect("Failed to get connection");
-    let mut prepared = conn
+        .expect("Could not get a connection from the pool");
+    let mut prepared = connection
         .prepare("SELECT {p0:Nullable(String)}, {p1:Nullable(String)}")
         .await
         .expect("Failed to prepare composite param query");
@@ -150,7 +143,7 @@ async fn bind_composite_live() {
     prepared
         .bind(vec!["a".to_string(), "b".to_string()])
         .unwrap();
-    let rows: Vec<_> = conn
+    let rows: Vec<_> = connection
         .fetch(&mut prepared)
         .and_then(|row| async move {
             Ok((
@@ -165,5 +158,4 @@ async fn bind_composite_live() {
         rows,
         vec![(vec![1, 2], vec!["a".to_string(), "b".to_string()])]
     );
-    drop(container);
 }

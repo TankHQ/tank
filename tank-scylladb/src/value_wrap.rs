@@ -83,7 +83,7 @@ impl SerializeValue for ValueWrap {
                 NativeType::Ascii => do_serialize::<String>(value, ty, writer),
                 NativeType::Boolean => do_serialize::<bool>(value, ty, writer),
                 NativeType::Blob => do_serialize::<Vec<u8>>(value, ty, writer),
-                NativeType::Counter => do_serialize::<Vec<u8>>(value, ty, writer),
+                NativeType::Counter => do_serialize::<i64>(value, ty, writer),
                 NativeType::Date => do_serialize::<Date>(value, ty, writer),
                 NativeType::Decimal => {
                     if self.0.is_null() {
@@ -113,10 +113,14 @@ impl SerializeValue for ValueWrap {
                 NativeType::Float => do_serialize::<f32>(value, ty, writer),
                 NativeType::Int => do_serialize::<i32>(value, ty, writer),
                 NativeType::BigInt => do_serialize::<i64>(value, ty, writer),
-                NativeType::Text => do_serialize::<String>(value, ty, writer),
-                NativeType::Timestamp => Option::<PrimitiveDateTime>::decode_value(value)
+                NativeType::Text => match value {
+                    Value::Json(Some(v)) if !v.is_null() => v.to_string().serialize(ty, writer),
+                    Value::Json(..) => Ok(writer.set_null()),
+                    _ => do_serialize::<String>(value, ty, writer),
+                },
+                NativeType::Timestamp => Option::<OffsetDateTime>::decode_value(value)
                     .map_err(conversion_error)?
-                    .map(|v| CqlTimestamp::from(v.assume_utc()))
+                    .map(CqlTimestamp::from)
                     .serialize(ty, writer),
                 NativeType::Inet => Option::<IpAddr>::decode_value(value)
                     .map_err(conversion_error)?

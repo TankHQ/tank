@@ -16,9 +16,6 @@ name = "cassandra"
 name = "connection"
 
 [[test]]
-name = "paging"
-
-[[test]]
 name = "scylladb"
 
 [features]
@@ -39,6 +36,7 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 tank.workspace = true
 tank-tests = { path = "../tank-tests", features = [
     "disable-case",

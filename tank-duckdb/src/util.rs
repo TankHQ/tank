@@ -116,7 +116,10 @@ impl From<&Value<'_>> for CBox<duckdb_logical_type> {
     fn from(value: &Value<'_>) -> Self {
         unsafe {
             CBox(match value {
-                Value::Decimal(_, w, s) => duckdb_create_decimal_type(*w, *s),
+                Value::Decimal(_, w, s) => {
+                    let (width, scale) = if *w == 0 { (38, min(*s, 38)) } else { (*w, *s) };
+                    duckdb_create_decimal_type(width, scale)
+                }
                 Value::Array(_, t) => duckdb_create_array_type(*Self::from(&t.element), t.len as _),
                 Value::List(_, t) => duckdb_create_list_type(*Self::from(&t.element)),
                 Value::Map(_, t) => {
@@ -240,31 +243,25 @@ impl TryFrom<&Value<'_>> for CBox<duckdb_value> {
                     let address = v.to_string();
                     duckdb_create_varchar_length(address.as_ptr() as _, address.len() as _)
                 }
-                Value::Json(Some(v)) => {
+                Value::Json(Some(v)) if !v.is_null() => {
                     let json = v.to_string();
                     duckdb_create_varchar_length(json.as_ptr() as _, json.len() as _)
                 }
                 Value::Array(Some(v), t) | Value::List(Some(v), t) => {
-                    let mut values = v.iter().map(Self::try_from).collect::<Result<Box<[_]>>>()?;
+                    let (element_type, mut values) = collection_elements(v.iter(), &t.element)?;
                     let create = if matches!(value, Value::Array(..)) {
                         duckdb_create_array_value
                     } else {
                         duckdb_create_list_value
                     };
-                    create(
-                        *CBox::<duckdb_logical_type>::from(&t.element),
-                        values.as_mut_ptr() as _,
-                        v.len() as _,
-                    )
+                    create(*element_type, values.as_mut_ptr() as _, v.len() as _)
                 }
-                Value::Map(Some(v), ..) => {
-                    let mut keys = v.keys().map(Self::try_from).collect::<Result<Box<[_]>>>()?;
-                    let mut values = v
-                        .values()
-                        .map(Self::try_from)
-                        .collect::<Result<Box<[_]>>>()?;
+                Value::Map(Some(v), t) => {
+                    let (key_type, mut keys) = collection_elements(v.keys(), &t.key)?;
+                    let (value_type, mut values) = collection_elements(v.values(), &t.value)?;
+                    let map_type = CBox(duckdb_create_map_type(*key_type, *value_type));
                     duckdb_create_map_value(
-                        *CBox::<duckdb_logical_type>::from(value),
+                        *map_type,
                         keys.as_mut_ptr() as _,
                         values.as_mut_ptr() as _,
                         v.len() as _,
@@ -292,6 +289,44 @@ impl TryFrom<&Value<'_>> for CBox<duckdb_value> {
         }
         Ok(result)
     }
+}
+
+/// Builds DuckDB values and their shared logical type for collection elements.
+/// Unparameterized `Decimal` elements must share one `(width, scale)` to satisfy DuckDB's C API.
+fn collection_elements<'a>(
+    elements: impl ExactSizeIterator<Item = &'a Value<'a>> + Clone,
+    element_type: &Value<'_>,
+) -> Result<(CBox<duckdb_logical_type>, Box<[CBox<duckdb_value>]>)> {
+    if let Value::Decimal(_, width, scale) = element_type {
+        let scale = if *width == 0 && *scale == 0 {
+            elements
+                .clone()
+                .filter_map(|v| match v {
+                    Value::Decimal(Some(d), ..) => Some(d.scale() as u8),
+                    _ => None,
+                })
+                .fold(0, max)
+        } else {
+            *scale
+        };
+        let scale = min(scale, 38);
+        let width = if *width == 0 { 38 } else { min(*width, 38) };
+        let logical = CBox(unsafe { duckdb_create_decimal_type(width, scale) });
+        let values = elements
+            .map(|v| match v {
+                Value::Decimal(Some(d), ..) => Ok(CBox(unsafe {
+                    duckdb_create_decimal(to_duckdb_decimal(d, width, scale))
+                })),
+                _ => CBox::<duckdb_value>::try_from(v),
+            })
+            .collect::<Result<Box<[_]>>>()?;
+        return Ok((logical, values));
+    }
+    let logical = CBox::<duckdb_logical_type>::from(element_type);
+    let values = elements
+        .map(CBox::<duckdb_value>::try_from)
+        .collect::<Result<Box<[_]>>>()?;
+    Ok((logical, values))
 }
 
 #[inline(always)]

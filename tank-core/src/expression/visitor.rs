@@ -140,6 +140,41 @@ impl ExpressionVisitor for LiteralValue {
         });
         true
     }
+
+    fn visit_unary_op(
+        &mut self,
+        writer: &dyn SqlWriter,
+        context: &mut Context,
+        out: &mut AnyQuery,
+        value: &UnaryOp<&dyn Expression>,
+    ) -> bool {
+        let mut literal = Self::default();
+        if value.op != UnaryOpType::Negative
+            || !value.arg.accept_visitor(&mut literal, writer, context, out)
+        {
+            return false;
+        }
+        let negated = match literal.0 {
+            Some(Value::Int8(Some(v))) => v.checked_neg().map(|n| Value::Int8(Some(n))),
+            Some(Value::Int16(Some(v))) => v.checked_neg().map(|n| Value::Int16(Some(n))),
+            Some(Value::Int32(Some(v))) => v.checked_neg().map(|n| Value::Int32(Some(n))),
+            Some(Value::Int64(Some(v))) => v.checked_neg().map(|n| Value::Int64(Some(n))),
+            Some(Value::Int128(Some(v))) => {
+                v.checked_neg().map(|n| Value::Int128(Some(Box::new(n))))
+            }
+            Some(Value::Float32(Some(v))) => Some(Value::Float32(Some(-v))),
+            Some(Value::Float64(Some(v))) => Some(Value::Float64(Some(-v))),
+            Some(Value::Decimal(Some(v), p, s)) => Some(Value::Decimal(Some(-v), p, s)),
+            Some(Value::Interval(Some(v))) => Some(Value::Interval(Some(-v))),
+            _ => None,
+        };
+        if let Some(negated) = negated {
+            self.0 = Some(negated);
+            true
+        } else {
+            false
+        }
+    }
 }
 
 #[derive(Default, Debug)]

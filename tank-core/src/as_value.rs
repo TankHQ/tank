@@ -1265,11 +1265,15 @@ impl_as_value! { @copy Decimal {
                 Value::Int16(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
                 Value::Int32(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
                 Value::Int64(Some(v), ..) => Ok(Decimal::new(v, 0)),
+                Value::Int128(Some(v), ..) => Decimal::from_i128(*v)
+                    .ok_or_else(|| anyhow!("Value {v}: i128 does not fit into Decimal")),
                 Value::UInt8(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
                 Value::UInt16(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
                 Value::UInt32(Some(v), ..) => Ok(Decimal::new(v as i64, 0)),
                 Value::UInt64(Some(v), ..) => Decimal::from_u64(v)
                     .ok_or_else(|| anyhow!("Value {v}: u64 does not fit into Decimal")),
+                Value::UInt128(Some(v), ..) => Decimal::from_u128(*v)
+                    .ok_or_else(|| anyhow!("Value {v}: u128 does not fit into Decimal")),
                 Value::Float32(Some(v), ..) => Decimal::from_f32(v)
                     .ok_or_else(|| anyhow!("Cannot convert {value:?} to Decimal")),
                 Value::Float64(Some(v), ..) => Decimal::from_f64(v)

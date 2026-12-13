@@ -1,6 +1,11 @@
 // Shared by the `scylladb`, `cassandra` and `connection` test binaries, so
 // each sees the others' helpers as dead code.
 #![allow(dead_code)]
+#[path = "paging.rs"]
+mod paging;
+#[path = "prepared.rs"]
+mod prepared;
+
 use indoc::indoc;
 use std::{borrow::Cow, env, future, path::PathBuf, time::Duration};
 use tank::{
@@ -58,6 +63,9 @@ pub async fn execute_tests<D: Driver>(pool: &mut impl ConnectionPool<D>) {
     do_test!(interval);
     do_test!(cheat_sheet);
     do_test!(limits);
+    drop(connection);
+    paging::paging(pool).await;
+    prepared::prepared(pool).await;
 }
 
 struct TestcontainersLogConsumer;

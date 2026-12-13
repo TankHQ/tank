@@ -53,6 +53,10 @@ fn literal_value_visitor() {
         Value::Int128(Some(Box::new(42)))
     );
     assert_eq!(
+        LiteralValue::new(expr!(-42)).unwrap(),
+        Value::Int128(Some(Box::new(-42)))
+    );
+    assert_eq!(
         LiteralValue::new(expr!("text")).unwrap(),
         Value::Varchar(Some("text".into()))
     );
@@ -64,6 +68,10 @@ fn literal_value_visitor() {
     assert_eq!(
         LiteralValue::new(expr!(1.5)).unwrap(),
         Value::Float64(Some(1.5))
+    );
+    assert_eq!(
+        LiteralValue::new(expr!(-1.5)).unwrap(),
+        Value::Float64(Some(-1.5))
     );
     let text = String::from("borrowed");
     assert_eq!(

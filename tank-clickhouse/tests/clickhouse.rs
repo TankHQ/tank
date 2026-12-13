@@ -1,6 +1,7 @@
 mod init;
+mod prepared;
 
-use crate::init::init_clickhouse;
+use crate::{init::init_clickhouse, prepared::bind_composite_live};
 use std::sync::Mutex;
 use tank::{Driver, PoolConfig};
 use tank_clickhouse::ClickHouseDriver;
@@ -21,5 +22,6 @@ pub async fn clickhouse() {
         .await
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
+    bind_composite_live(&mut pool).await;
     drop(container);
 }
