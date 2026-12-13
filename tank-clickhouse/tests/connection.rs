@@ -16,9 +16,10 @@ pub async fn prepared_null_reuse(url: &str) {
         value: Option<i64>,
     }
 
-    let mut connection = ClickHouseConnection::connect(&ClickHouseDriver::new(), url.into())
-        .await
-        .expect("Could not connect");
+    let mut connection =
+        ClickHouseConnection::connect(&ClickHouseDriver::new(), url.to_owned().into())
+            .await
+            .expect("Could not connect");
     PreparedNullable::drop_table(&mut connection, true, true)
         .await
         .unwrap();
@@ -113,9 +114,10 @@ pub async fn url_parameters(url: &str) {
 }
 
 pub async fn statement_results(url: &str) {
-    let mut connection = ClickHouseConnection::connect(&ClickHouseDriver::new(), url.into())
-        .await
-        .unwrap();
+    let mut connection =
+        ClickHouseConnection::connect(&ClickHouseDriver::new(), url.to_owned().into())
+            .await
+            .unwrap();
     assert!(!connection.accepts_multiple_statements());
     for sql in [
         "/* not a SQL prefix */ SELECT number FROM numbers(0)",
@@ -147,9 +149,10 @@ pub async fn statement_results(url: &str) {
 }
 
 pub async fn connection_settings(url: &str) {
-    let mut connection = ClickHouseConnection::connect(&ClickHouseDriver::new(), url.into())
-        .await
-        .expect("Could not connect");
+    let mut connection =
+        ClickHouseConnection::connect(&ClickHouseDriver::new(), url.to_owned().into())
+            .await
+            .expect("Could not connect");
 
     // The driver sets these session settings on connect.
     for (name, expected) in [("join_use_nulls", "1"), ("final", "1")] {
