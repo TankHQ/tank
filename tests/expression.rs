@@ -1506,3 +1506,56 @@ fn negated_negative_operand() {
     };
     assert_eq!(render(&lit), "-(-7)");
 }
+
+#[test]
+fn negated_cast_operators() {
+    let render = |e: &dyn Expression| {
+        let mut out = AnyQuery::default();
+        e.write_query(
+            &WRITER,
+            &mut Context::new(Fragment::SqlSelectWhere, false),
+            &mut out,
+        );
+        out.as_str().into_owned()
+    };
+
+    let not_like = expr!(a != "%x%" as LIKE);
+    assert!(matches!(
+        not_like,
+        BinaryOp {
+            op: BinaryOpType::NotLike,
+            ..
+        }
+    ));
+    assert_eq!(render(&not_like), "a NOT LIKE '%x%'");
+
+    let not_in = expr!(a != (1, 2) as IN);
+    assert!(matches!(
+        not_in,
+        BinaryOp {
+            op: BinaryOpType::NotIn,
+            ..
+        }
+    ));
+    assert_eq!(render(&not_in), "a NOT IN (1,2)");
+
+    let not_regexp = expr!(a != "^a" as REGEXP);
+    assert!(matches!(
+        not_regexp,
+        BinaryOp {
+            op: BinaryOpType::NotRegexp,
+            ..
+        }
+    ));
+    assert_eq!(render(&not_regexp), "a NOT REGEXP '^a'");
+
+    let not_glob = expr!(a != "a*" as GLOB);
+    assert!(matches!(
+        not_glob,
+        BinaryOp {
+            op: BinaryOpType::NotGlob,
+            ..
+        }
+    ));
+    assert_eq!(render(&not_glob), "a NOT GLOB 'a*'");
+}

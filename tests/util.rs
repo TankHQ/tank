@@ -607,12 +607,40 @@ fn write_json_string() {
         (
             Fragment::Json,
             Value::Interval(Some(Interval::from_secs(1))),
-            "INTERVAL \"1 SECOND\"",
+            "\"1 SECOND\"",
         ),
+        (
+            Fragment::Json,
+            Value::Json(Some(serde_json::json!({"a": 1}))),
+            "{\"a\":1}",
+        ),
+        (Fragment::Json, Value::Float64(Some(f64::NAN)), "null"),
+        (Fragment::Json, Value::Float64(Some(f64::INFINITY)), "null"),
+        (
+            Fragment::Json,
+            Value::Map(
+                Some(Box::new(HashMap::from([(
+                    Value::Int32(Some(1)),
+                    Value::Boolean(Some(true)),
+                )]))),
+                Box::new(MapType {
+                    key: Value::Int32(None),
+                    value: Value::Boolean(None),
+                }),
+            ),
+            "{\"1\":true}",
+        ),
+        (Fragment::JsonKey, Value::Null, "\"null\""),
         (Fragment::JsonKey, Value::Boolean(Some(true)), "\"true\""),
         (Fragment::JsonKey, Value::Boolean(Some(false)), "\"false\""),
         (Fragment::JsonKey, Value::Int32(Some(3)), "\"3\""),
         (Fragment::JsonKey, Value::Float64(Some(1.5)), "\"1.5\""),
+        (Fragment::JsonKey, Value::Float64(Some(f64::NAN)), "\"NaN\""),
+        (
+            Fragment::JsonKey,
+            Value::Float64(Some(f64::NEG_INFINITY)),
+            "\"-inf\"",
+        ),
     ] {
         let mut out = AnyQuery::default();
         writer.write_value(&mut Context::new(fragment, false), &mut out, &value);

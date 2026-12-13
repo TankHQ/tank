@@ -871,6 +871,8 @@ fn temporal_from_value() {
     .unwrap();
     assert_eq!(t, time::Time::from_hms(2, 30, 0).unwrap());
     assert!(time::Time::decode_value(Value::Interval(Some(Interval::from_mins(-30)))).is_err());
+    assert!(time::Time::decode_value(Value::Interval(Some(Interval::from_hours(256)))).is_err());
+    assert!(time::Time::decode_value(Value::Interval(Some(Interval::from_days(11)))).is_err());
 
     let d = time::Date::from_calendar_date(2024, time::Month::January, 1).unwrap();
     let ts = time::PrimitiveDateTime::new(d, time::Time::MIDNIGHT);

@@ -157,19 +157,6 @@ fn do_flagging(input: TokenStream) -> TokenStream {
                 i += 1;
             }
 
-            // `NOT LIKE` / `NOT IN`
-            TokenTree::Ident(cur)
-                if i > 0
-                    && cur == "NOT"
-                    && matches!(
-                        tokens.get(i + 1),
-                        Some(TokenTree::Ident(next))
-                            if matches!(next.to_string().as_str(), "LIKE" | "IN")
-                    ) =>
-            {
-                i += 1;
-            }
-
             tt => {
                 out.push(tt.clone());
                 i += 1;

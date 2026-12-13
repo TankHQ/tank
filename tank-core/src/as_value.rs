@@ -930,7 +930,12 @@ impl_as_value!(
                 "Cannot convert negative interval `{v:?}` to `time::Time`"
             ));
         }
-        time::Time::from_hms_nano(h as _, m as _, s as _, ns as _)
+        let Ok(h) = u8::try_from(h) else {
+            return Err(anyhow!(
+                "Cannot convert interval `{v:?}` to `time::Time`: hours out of range"
+            ));
+        };
+        time::Time::from_hms_nano(h, m as _, s as _, ns as _)
             .map_err(|e| anyhow!("Cannot convert interval `{v:?}` to time: {e:?}"))
     },
 );

@@ -626,11 +626,7 @@ fn write_parse_roundtrip() {
             &interval.as_value(),
         );
         let rendered = out.as_str().into_owned();
-        let body = rendered
-            .strip_prefix("INTERVAL ")
-            .unwrap_or(&rendered)
-            .to_string();
-        let parsed = Interval::decode_value(Value::Varchar(Some(body.into())))
+        let parsed = Interval::decode_value(Value::Varchar(Some(rendered.clone().into())))
             .unwrap_or_else(|e| panic!("Could not parse `{rendered}`: {e:#}"));
         assert_eq!(parsed, interval, "Round-trip failed for `{rendered}`");
     }

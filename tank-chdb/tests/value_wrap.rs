@@ -1,6 +1,6 @@
 use std::{pin::pin, sync::Mutex};
 use tank::{
-    Connection, Executor, QueryResult, Row, Value,
+    AsValue, Connection, Executor, QueryResult, Row, Value,
     stream::{StreamExt, TryStreamExt},
 };
 use tank_chdb::{ChDBConnection, ChDBDriver};
@@ -125,4 +125,35 @@ async fn native_complex_types() {
         assert!(matches!(row.value(3).unwrap().as_ref(), Value::List(Some(v), _) if v.len() == 2));
         assert!(matches!(row.value(4).unwrap().as_ref(), Value::Map(Some(m), _) if m.len() == 1));
     }
+}
+
+#[tokio::test]
+async fn bind_composite_params() {
+    let _guard = MUTEX.lock().unwrap();
+    let mut connection = ChDBConnection::connect(&ChDBDriver::new(), "chdb://".into())
+        .await
+        .unwrap();
+    let mut prepared = connection
+        .prepare("SELECT {p0:Nullable(String)}, {p1:Nullable(String)}")
+        .await
+        .expect("Failed to prepare composite param query");
+    prepared.bind(vec![1_i32, 2]).unwrap();
+    prepared
+        .bind(vec!["a".to_string(), "b".to_string()])
+        .unwrap();
+    let rows: Vec<_> = connection
+        .fetch(&mut prepared)
+        .and_then(|row| async move {
+            Ok((
+                Vec::<i32>::decode_value(row.value(0))?,
+                Vec::<String>::decode_value(row.value(1))?,
+            ))
+        })
+        .try_collect()
+        .await
+        .expect("Composite parameter binding failed on chDB");
+    assert_eq!(
+        rows,
+        vec![(vec![1, 2], vec!["a".to_string(), "b".to_string()])]
+    );
 }

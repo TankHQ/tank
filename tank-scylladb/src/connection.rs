@@ -394,6 +394,10 @@ impl Executor for ScyllaDBConnection {
         let context = Arc::new(format!("While running the query:\n{}", query.as_mut()));
         stream! {
             let mut paging_state = PagingState::start();
+            let params = match query.as_mut() {
+                Query::Raw(..) => None,
+                Query::Prepared(prepared) => Some(prepared.take_params()?),
+            };
             loop {
                 let (query_result, paging_state_response) = match query.as_mut() {
                     Query::Raw(RawQuery(sql)) => {
@@ -402,9 +406,9 @@ impl Executor for ScyllaDBConnection {
                             .await?
                     }
                     Query::Prepared(prepared) => {
-                        let params = prepared.take_params()?;
+                        let params = params.as_deref().unwrap_or(&[]);
                         self.session
-                            .execute_single_page(&prepared.statement.clone(), params, paging_state)
+                            .execute_single_page(&prepared.statement, params, paging_state)
                             .await?
                     }
                 };

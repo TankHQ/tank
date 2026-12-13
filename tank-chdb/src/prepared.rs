@@ -136,13 +136,11 @@ impl ChDBPrepared {
             Value::IpAddr(..) => Cow::Borrowed("Nullable(IPv6)"),
             other => {
                 let mut out = AnyQuery::with_capacity(24);
-                out.push_str("Nullable(");
                 Self::WRITER.write_column_type(
-                    &mut Context::fragment(Fragment::SqlCreateTable),
+                    &mut Context::fragment(Fragment::ParameterBinding),
                     &mut out,
                     other,
                 );
-                out.push(')');
                 Cow::Owned(out.into())
             }
         }
@@ -183,11 +181,14 @@ impl ChDBPrepared {
                 Value::Json(Some(ref j)) => break 'simple_value QueryParam::Text(j.to_string()),
                 ref other => {
                     let mut out = AnyQuery::with_capacity(32);
-                    Self::WRITER.write_value(
-                        &mut Context::fragment(Fragment::None),
-                        &mut out,
-                        other,
-                    );
+                    // chDB expects raw text for scalar params, but SQL literals inside composite params.
+                    let fragment =
+                        if matches!(other, Value::Array(..) | Value::List(..) | Value::Map(..)) {
+                            Fragment::SqlInsertIntoValues
+                        } else {
+                            Fragment::ParameterBinding
+                        };
+                    Self::WRITER.write_value(&mut Context::fragment(fragment), &mut out, other);
                     break 'simple_value QueryParam::Raw(out.into());
                 }
             };

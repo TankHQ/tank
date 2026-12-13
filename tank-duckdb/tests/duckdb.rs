@@ -150,6 +150,14 @@ fn duckdb_interval_units() {
         duckdb_render(Value::Interval(Some(Interval::from_micros(5)))),
         "INTERVAL '5 MICROSECONDS'"
     );
+    assert_eq!(
+        duckdb_render(Value::Interval(Some(Interval::from_nanos(5_001)))),
+        "INTERVAL '5 MICROSECONDS'"
+    );
+    assert_eq!(
+        duckdb_render(Value::Interval(Some(Interval::from_nanos(500)))),
+        "INTERVAL '0 SECONDS'"
+    );
 }
 
 #[test]

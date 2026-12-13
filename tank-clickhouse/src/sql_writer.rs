@@ -83,13 +83,11 @@ impl ClickHouseSqlWriter {
                 Some(value) if !value.is_null() => {
                     let mut ty = AnyQuery::with_capacity(16);
                     self.write_column_type(
-                        &mut Context::fragment(Fragment::SqlCreateTable),
+                        &mut Context::fragment(Fragment::ParameterBinding),
                         &mut ty,
                         value,
                     );
-                    out.push_str("Nullable(");
                     out.push_str(ty.as_str().as_ref());
-                    out.push(')');
                 }
                 // `Nullable(Nothing)` accepts a NULL parameter against any column type.
                 _ => out.push_str("Nullable(Nothing)"),
@@ -168,8 +166,11 @@ impl SqlCoreWriter for ClickHouseSqlWriter {
     }
 
     fn write_column_type(&self, context: &mut Context, out: &mut AnyQuery, value: &Value) {
-        let wrap_nullable = context.fragment == Fragment::Casting
-            && !matches!(value, Value::Array(..) | Value::List(..) | Value::Map(..));
+        let wrap_nullable =
+            matches!(
+                context.fragment,
+                Fragment::Casting | Fragment::ParameterBinding
+            ) && !matches!(value, Value::Array(..) | Value::List(..) | Value::Map(..));
         if wrap_nullable {
             out.push_str("Nullable(");
         }
@@ -208,7 +209,13 @@ impl SqlCoreWriter for ClickHouseSqlWriter {
             Value::IpAddr(..) => out.push_str("IPv6"),
             Value::Array(_, t) | Value::List(_, t) => {
                 out.push_str("Array(");
-                self.write_column_type(context, out, &t.element);
+                let mut context =
+                    context.switch_fragment(if context.fragment == Fragment::ParameterBinding {
+                        Fragment::SqlCreateTable
+                    } else {
+                        context.fragment
+                    });
+                self.write_column_type(&mut context.current, out, &t.element);
                 out.push(')');
             }
             Value::Map(_, t) => {
@@ -218,7 +225,13 @@ impl SqlCoreWriter for ClickHouseSqlWriter {
                     self.write_column_type(&mut key_ctx.current, out, &t.key);
                 }
                 out.push(',');
-                self.write_column_type(context, out, &t.value);
+                let mut context =
+                    context.switch_fragment(if context.fragment == Fragment::ParameterBinding {
+                        Fragment::SqlCreateTable
+                    } else {
+                        context.fragment
+                    });
+                self.write_column_type(&mut context.current, out, &t.value);
                 out.push(')');
             }
             _ => log::error!("Unexpected tank::Value, ClickHouse does not support {value:?}"),
@@ -491,17 +504,14 @@ impl SqlFragmentWriter for ClickHouseSqlWriter {
         let overridden = out.len() > len;
 
         if !overridden {
-            let can_be_nullable = !matches!(
-                &column.value,
-                Value::Array(..) | Value::List(..) | Value::Map(..)
+            let mut context = context.switch_fragment(
+                if column.nullable && column.primary_key == PrimaryKeyType::None {
+                    Fragment::ParameterBinding
+                } else {
+                    context.fragment
+                },
             );
-            if column.nullable && column.primary_key == PrimaryKeyType::None && can_be_nullable {
-                out.push_str("Nullable(");
-                self.write_column_type(context, out, &column.value);
-                out.push(')');
-            } else {
-                self.write_column_type(context, out, &column.value);
-            }
+            self.write_column_type(&mut context.current, out, &column.value);
         }
     }
 

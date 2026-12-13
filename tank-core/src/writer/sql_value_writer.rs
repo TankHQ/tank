@@ -27,37 +27,27 @@ macro_rules! write_float_fn {
     ($fn_name:ident, $ty:ty, $value_ty:expr) => {
         fn $fn_name(&self, context: &mut Context, out: &mut AnyQuery, value: $ty) {
             let mut buffer = ryu::Buffer::new();
-            if value.is_infinite() {
-                self.as_dyn().write_binary_op(
-                    context,
-                    out,
-                    &BinaryOp {
-                        op: BinaryOpType::Cast,
-                        lhs: &Operand::LitStr(buffer.format(if value.is_sign_negative() {
-                            f64::NEG_INFINITY
-                        } else {
-                            f64::INFINITY
-                        })),
-                        rhs: &Operand::Type($value_ty),
-                    },
-                );
-            } else if value.is_nan() {
-                self.as_dyn().write_binary_op(
-                    context,
-                    out,
-                    &BinaryOp {
-                        op: BinaryOpType::Cast,
-                        lhs: &Operand::LitStr(buffer.format(f64::NAN)),
-                        rhs: &Operand::Type($value_ty),
-                    },
-                );
-            } else {
+            if value.is_finite() {
                 if context.fragment == Fragment::JsonKey {
                     out.push('"');
                 }
-                out.push_str(buffer.format(value));
+                out.push_str(buffer.format_finite(value));
                 if context.fragment == Fragment::JsonKey {
                     out.push('"');
+                }
+            } else {
+                match context.fragment {
+                    Fragment::Json => self.write_null(context, out),
+                    Fragment::JsonKey => self.write_string(context, out, buffer.format(value)),
+                    _ => self.as_dyn().write_binary_op(
+                        context,
+                        out,
+                        &BinaryOp {
+                            op: BinaryOpType::Cast,
+                            lhs: &Operand::LitStr(buffer.format(value)),
+                            rhs: &Operand::Type($value_ty),
+                        },
+                    ),
                 }
             }
         }
@@ -114,10 +104,10 @@ pub trait SqlValueWriter: SqlCoreWriter {
     }
 
     fn write_null(&self, context: &mut Context, out: &mut AnyQuery) {
-        out.push_str(if context.fragment == Fragment::Json {
-            "null"
-        } else {
-            "NULL"
+        out.push_str(match context.fragment {
+            Fragment::Json => "null",
+            Fragment::JsonKey => r#""null""#,
+            _ => "NULL",
         });
     }
 
@@ -146,35 +136,32 @@ pub trait SqlValueWriter: SqlCoreWriter {
     write_float_fn!(write_value_f64, f64, Value::Float64(None));
 
     fn write_decimal(&self, context: &mut Context, out: &mut AnyQuery, value: &Decimal) {
-        let b = if context.fragment == Fragment::JsonKey {
+        let delimiter = if context.fragment == Fragment::JsonKey {
             "\""
         } else {
             ""
         };
-        out.push_str(b);
+        out.push_str(delimiter);
         let _ = write!(out, "{value}");
-        out.push_str(b);
+        out.push_str(delimiter);
     }
 
     fn write_string(&self, context: &mut Context, out: &mut AnyQuery, value: &str) {
-        if matches!(context.fragment, Fragment::Json | Fragment::JsonKey) {
-            let buffer = unsafe { out.buffer().as_mut_vec() };
-            if let Err(e) = serde_json::to_writer(buffer, value) {
-                let error = Error::new(e).context("Failed to serialize string as JSON");
-                log::error!("{error:#}");
+        match context.fragment {
+            Fragment::Json | Fragment::JsonKey => {
+                // `serde_json::to_writer` always writes valid UTF-8.
+                let buffer = unsafe { out.buffer().as_mut_vec() };
+                if let Err(e) = serde_json::to_writer(buffer, value) {
+                    let error = Error::new(e).context("Failed to serialize string as JSON");
+                    log::error!("{error:#}");
+                }
             }
-            return;
-        }
-        let (b, escaped) = match context.fragment {
-            Fragment::None | Fragment::ParameterBinding => (None, ""),
-            _ => (Some('\''), "''"),
-        };
-        if let Some(b) = b {
-            out.push(b);
-            write_escaped(out, value, b, escaped);
-            out.push(b);
-        } else {
-            out.push_str(value);
+            Fragment::None | Fragment::ParameterBinding => out.push_str(value),
+            _ => {
+                out.push('\'');
+                write_escaped(out, value, '\'', "''");
+                out.push('\'');
+            }
         }
     }
 
@@ -182,6 +169,8 @@ pub trait SqlValueWriter: SqlCoreWriter {
         const HEX: &[u8; 16] = b"0123456789ABCDEF";
         if matches!(context.fragment, Fragment::Json | Fragment::JsonKey) {
             // JSON has no binary type, a hex string round-trips through `Box<[u8]>`.
+            out.buffer()
+                .reserve(value.len().saturating_mul(2).saturating_add(2));
             out.push('"');
             for &v in value {
                 out.push(HEX[(v >> 4) as usize] as char);
@@ -190,7 +179,7 @@ pub trait SqlValueWriter: SqlCoreWriter {
             out.push('"');
             return;
         }
-        let b = match context.fragment {
+        let delimiter = match context.fragment {
             Fragment::None | Fragment::ParameterBinding => "",
             _ => "'",
         };
@@ -198,25 +187,25 @@ pub trait SqlValueWriter: SqlCoreWriter {
             value
                 .len()
                 .saturating_mul(4)
-                .saturating_add(b.len().saturating_mul(2)),
+                .saturating_add(delimiter.len().saturating_mul(2)),
         );
-        out.push_str(b);
+        out.push_str(delimiter);
         for &v in value {
             out.push_str("\\x");
             out.push(HEX[(v >> 4) as usize] as char);
             out.push(HEX[(v & 0xF) as usize] as char);
         }
-        out.push_str(b);
+        out.push_str(delimiter);
     }
 
     fn write_date(&self, context: &mut Context, out: &mut AnyQuery, value: &Date) {
-        let b = match context.fragment {
+        let delimiter = match context.fragment {
             Fragment::None | Fragment::ParameterBinding | Fragment::Timestamp => "",
             Fragment::Json | Fragment::JsonKey => "\"",
             _ => "'",
         };
         let (year, month, day) = value.to_calendar_date();
-        out.push_str(b);
+        out.push_str(delimiter);
         if year < 0 {
             out.push('-');
         }
@@ -225,11 +214,11 @@ pub trait SqlValueWriter: SqlCoreWriter {
         write_zero_padded(out, month as u32, 2);
         out.push('-');
         write_zero_padded(out, day as u32, 2);
-        out.push_str(b);
+        out.push_str(delimiter);
     }
 
     fn write_time(&self, context: &mut Context, out: &mut AnyQuery, value: &Time) {
-        let b = match context.fragment {
+        let delimiter = match context.fragment {
             Fragment::None | Fragment::ParameterBinding | Fragment::Timestamp => "",
             Fragment::Json | Fragment::JsonKey => "\"",
             _ => "'",
@@ -240,7 +229,7 @@ pub trait SqlValueWriter: SqlCoreWriter {
             subsecond /= 10;
             width -= 1;
         }
-        out.push_str(b);
+        out.push_str(delimiter);
         write_zero_padded(out, hour as u32, 2);
         out.push(':');
         write_zero_padded(out, min as u32, 2);
@@ -248,7 +237,7 @@ pub trait SqlValueWriter: SqlCoreWriter {
         write_zero_padded(out, sec as u32, 2);
         out.push('.');
         write_zero_padded(out, subsecond, width);
-        out.push_str(b);
+        out.push_str(delimiter);
     }
 
     fn write_timestamp(
@@ -257,27 +246,27 @@ pub trait SqlValueWriter: SqlCoreWriter {
         out: &mut AnyQuery,
         value: &PrimitiveDateTime,
     ) {
-        let b = match context.fragment {
+        let delimiter = match context.fragment {
             Fragment::None | Fragment::ParameterBinding | Fragment::Timestamp => "",
             Fragment::Json | Fragment::JsonKey => "\"",
             _ => "'",
         };
         let mut context = context.switch_fragment(Fragment::Timestamp);
-        out.push_str(b);
+        out.push_str(delimiter);
         self.write_date(&mut context.current, out, &value.date());
         out.push(' ');
         self.write_time(&mut context.current, out, &value.time());
-        out.push_str(b);
+        out.push_str(delimiter);
     }
 
     fn write_timestamptz(&self, context: &mut Context, out: &mut AnyQuery, value: &OffsetDateTime) {
-        let b = match context.fragment {
-            Fragment::None | Fragment::ParameterBinding => "",
+        let delimiter = match context.fragment {
+            Fragment::None | Fragment::ParameterBinding | Fragment::Timestamp => "",
             Fragment::Json | Fragment::JsonKey => "\"",
             _ => "'",
         };
         let mut context = context.switch_fragment(Fragment::Timestamp);
-        out.push_str(b);
+        out.push_str(delimiter);
         self.write_timestamp(
             &mut context.current,
             out,
@@ -297,7 +286,7 @@ pub trait SqlValueWriter: SqlCoreWriter {
                 }
             }
         }
-        out.push_str(b);
+        out.push_str(delimiter);
     }
 
     /// Units used to decompose intervals (notice the decreasing order).
@@ -314,15 +303,16 @@ pub trait SqlValueWriter: SqlCoreWriter {
     }
 
     fn write_interval(&self, context: &mut Context, out: &mut AnyQuery, value: &Interval) {
-        out.push_str("INTERVAL ");
-        let b = match context.fragment {
-            Fragment::None => "",
-            Fragment::Json | Fragment::JsonKey => "\"",
-            _ => "'",
+        let (prefix, suffix) = match context.fragment {
+            Fragment::None | Fragment::ParameterBinding => ("", ""),
+            Fragment::Json | Fragment::JsonKey => ("\"", "\""),
+            _ => ("INTERVAL '", "'"),
         };
-        out.push_str(b);
+        out.push_str(prefix);
         if value.is_zero() {
             out.push_str("0 SECONDS");
+            out.push_str(suffix);
+            return;
         }
         macro_rules! write_unit {
             ($out:ident, $len:ident, $val:expr, $unit:expr) => {
@@ -339,20 +329,22 @@ pub trait SqlValueWriter: SqlCoreWriter {
             };
         }
         let mut months = value.months;
-        let mut nanos = value.nanos as i128 + value.days as i128 * Interval::NANOS_IN_DAY;
-        let mut len = out.len();
+        let mut nanos = value.days_nanos();
+        let start_len = out.len();
+        let mut len = start_len;
         if months != 0 {
             if months.unsigned_abs() > 48 || months % 12 == 0 {
                 write_unit!(out, len, months / 12, "YEAR");
-                months = months % 12;
+                months %= 12;
             }
             if months != 0 {
                 write_unit!(out, len, months, "MONTH");
             }
         }
-        for &(name, factor) in self.value_interval_units() {
+        let units = self.value_interval_units();
+        for (index, &(name, factor)) in units.iter().enumerate() {
             let rem = nanos % factor;
-            if rem == 0 || (rem != 0 && factor / rem.abs() > 1_000_000) {
+            if index + 1 == units.len() || rem == 0 || factor / rem.abs() > 1_000_000 {
                 let value = nanos / factor;
                 if value != 0 {
                     write_unit!(out, len, value, name);
@@ -363,18 +355,21 @@ pub trait SqlValueWriter: SqlCoreWriter {
                 }
             }
         }
-        out.push_str(b);
+        if out.len() == start_len {
+            out.push_str("0 SECONDS");
+        }
+        out.push_str(suffix);
     }
 
     fn write_uuid(&self, context: &mut Context, out: &mut AnyQuery, value: &Uuid) {
-        let b = match context.fragment {
-            Fragment::None => "",
+        let delimiter = match context.fragment {
+            Fragment::None | Fragment::ParameterBinding => "",
             Fragment::Json | Fragment::JsonKey => "\"",
             _ => "'",
         };
-        out.push_str(b);
+        out.push_str(delimiter);
         out.push_str(value.hyphenated().encode_lower(&mut Uuid::encode_buffer()));
-        out.push_str(b);
+        out.push_str(delimiter);
     }
 
     fn write_ipaddr(&self, context: &mut Context, out: &mut AnyQuery, value: &IpAddr) {
@@ -430,7 +425,12 @@ pub trait SqlValueWriter: SqlCoreWriter {
             out,
             value,
             |out, (k, v)| {
-                self.write_value(context, out, k);
+                if context.fragment == Fragment::Json {
+                    let mut context = context.switch_fragment(Fragment::JsonKey);
+                    self.write_value(&mut context.current, out, k);
+                } else {
+                    self.write_value(context, out, k);
+                }
                 out.push(':');
                 self.write_value(context, out, v);
             },
@@ -440,7 +440,11 @@ pub trait SqlValueWriter: SqlCoreWriter {
     }
 
     fn write_json(&self, context: &mut Context, out: &mut AnyQuery, value: &serde_json::Value) {
-        self.write_string(context, out, &value.to_string());
+        if context.fragment == Fragment::Json {
+            let _ = write!(out, "{value}");
+        } else {
+            self.write_string(context, out, &value.to_string());
+        }
     }
 
     fn write_struct(
