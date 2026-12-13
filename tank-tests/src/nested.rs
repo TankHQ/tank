@@ -1,7 +1,6 @@
 use crate::silent_logs;
 #[cfg(not(feature = "disable-maps"))]
 use futures::stream::TryStreamExt;
-use std::collections::BTreeMap;
 use std::sync::LazyLock;
 #[cfg(not(feature = "disable-lists"))]
 use tank::{AsValue, Row, Sql};
@@ -17,7 +16,7 @@ struct NestedBytes {
     #[cfg(not(feature = "disable-lists"))]
     blobs: Vec<Box<[u8]>>,
     #[cfg(not(feature = "disable-maps"))]
-    named: BTreeMap<String, Box<[u8]>>,
+    named: std::collections::BTreeMap<String, Box<[u8]>>,
 }
 
 #[cfg(not(feature = "disable-lists"))]
@@ -33,7 +32,7 @@ struct SavedList {
 struct SavedMap {
     #[tank(primary_key)]
     id: i32,
-    attributes: BTreeMap<String, String>,
+    attributes: std::collections::BTreeMap<String, String>,
 }
 
 pub async fn nested(executor: &mut impl Executor) -> Result<()> {
@@ -61,7 +60,10 @@ pub async fn nested(executor: &mut impl Executor) -> Result<()> {
             vec![0x80, 0x7F, 0xC3].into_boxed_slice(),
         ],
         #[cfg(not(feature = "disable-maps"))]
-        named: BTreeMap::from([("raw".to_string(), vec![0x00, 0xFE].into_boxed_slice())]),
+        named: std::collections::BTreeMap::from([(
+            "raw".to_string(),
+            vec![0x00, 0xFE].into_boxed_slice(),
+        )]),
     };
     NestedBytes::insert_one(executor, &bytes).await?;
     assert_eq!(
@@ -127,6 +129,7 @@ pub async fn nested(executor: &mut impl Executor) -> Result<()> {
     // Saving over a map must drop the entries that disappeared.
     #[cfg(not(feature = "disable-maps"))]
     {
+        use std::collections::BTreeMap;
         SavedMap {
             id: 1,
             attributes: BTreeMap::from([

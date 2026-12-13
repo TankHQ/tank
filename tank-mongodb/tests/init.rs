@@ -5,7 +5,7 @@ use tank_tests::generate_ssl_files;
 use testcontainers_modules::testcontainers::{
     ContainerAsync, Image, ImageExt, TestcontainersError,
     core::{
-        CmdWaitFor, ContainerState, ExecCommand, WaitFor,
+        CmdWaitFor, ContainerState, ExecCommand, ImageSelection, WaitFor,
         logs::{LogFrame, consumer::LogConsumer},
     },
     runners::AsyncRunner,
@@ -52,8 +52,8 @@ impl Image for Mongo {
         "mongo"
     }
 
-    fn tag(&self) -> &str {
-        "8.2.4"
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag("8.2.4")
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
