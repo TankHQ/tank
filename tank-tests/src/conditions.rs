@@ -1,6 +1,6 @@
 use crate::silent_logs;
 use std::sync::LazyLock;
-use tank::{Entity, Executor, Result, expr, stream::StreamExt};
+use tank::{Entity, Executor, Result, Sql, cols, expr, stream::StreamExt};
 use tokio::sync::Mutex;
 
 static MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -198,5 +198,34 @@ pub async fn conditions(executor: &mut impl Executor) -> Result<()> {
         count, 1,
         "Should find 1 entry with `id = -(-2) AND active = false`"
     );
+
+    let insert = Sql()
+        .insert_into(ConditionEntry::table())
+        .columns([
+            ConditionEntry::id,
+            ConditionEntry::name,
+            ConditionEntry::active,
+            ConditionEntry::verified,
+        ])
+        .values([cols!(5, "line1\nline2", true, NULL)])
+        .build(&executor.driver());
+    executor.execute(insert).await?;
+
+    let by_like = ConditionEntry::find_one(
+        executor,
+        expr!(ConditionEntry::name == "line1%line2" as LIKE),
+    )
+    .await?;
+    assert_eq!(by_like.map(|entry| entry.id), Some(5));
+
+    #[cfg(not(feature = "disable-glob"))]
+    {
+        let by_glob = ConditionEntry::find_one(
+            executor,
+            expr!(ConditionEntry::name == "line1*line2" as GLOB),
+        )
+        .await?;
+        assert_eq!(by_glob.map(|entry| entry.id), Some(5));
+    }
     Ok(())
 }

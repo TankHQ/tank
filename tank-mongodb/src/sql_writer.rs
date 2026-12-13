@@ -889,7 +889,7 @@ impl SqlExpressionWriter for MongoDBSqlWriter {
             op = BinaryOpType::Regexp;
             rhs = Bson::RegularExpression(Regex {
                 pattern: regex.into(),
-                options: Default::default(),
+                options: "s".into(),
             });
         }
         let key = Self::expression_binary_op_key(op).to_string();

@@ -15,7 +15,9 @@ pub fn value_to_bson(v: &Value<'_>) -> Result<Bson> {
         Value::UInt8(Some(v), ..) => Bson::Int32(*v as i32),
         Value::UInt16(Some(v), ..) => Bson::Int32(*v as i32),
         Value::UInt32(Some(v), ..) => Bson::Int64(*v as i64),
-        Value::UInt64(Some(..), ..) => Bson::Int64(i64::decode_value(v.clone())?),
+        Value::UInt64(Some(..), ..)
+        | Value::Int128(Some(..), ..)
+        | Value::UInt128(Some(..), ..) => Bson::Int64(i64::decode_value(v.clone())?),
         Value::Float32(Some(v), ..) => Bson::Double(*v as f64),
         Value::Float64(Some(v), ..) => Bson::Double(*v),
         Value::Decimal(Some(v), ..) => Bson::Decimal128(

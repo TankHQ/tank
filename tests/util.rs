@@ -1040,15 +1040,12 @@ fn json_unrepresentable() {
     );
 
     let mut map = HashMap::new();
-    map.insert(
-        Value::Interval(Some(Interval::from_days(1))),
-        Value::Int32(Some(1)),
-    );
+    map.insert(Value::Blob(Some(vec![1].into())), Value::Int32(Some(1)));
     assert_eq!(
         serde_json::Value::try_from(Value::Map(
             Some(map.into()),
             Box::new(MapType {
-                key: Value::Interval(None),
+                key: Value::Blob(None),
                 value: Value::Int32(None)
             })
         ))

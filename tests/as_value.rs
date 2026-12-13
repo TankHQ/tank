@@ -543,8 +543,16 @@ fn integer_from_json() {
     assert!(
         i128::decode_value(json(170_141_183_460_469_231_731_687_303_715_884_105_728.0)).is_err()
     );
+    assert_eq!(
+        u128::decode_value(json(170_141_183_460_469_231_731_687_303_715_884_105_728.0)).unwrap(),
+        1_u128 << 127
+    );
     assert!(
         u128::decode_value(json(340_282_366_920_938_463_463_374_607_431_768_211_456.0)).is_err()
+    );
+    assert_eq!(
+        String::decode_value(Value::Interval(Some(Interval::from_secs(90)))).unwrap(),
+        "90 SECONDS"
     );
 }
 

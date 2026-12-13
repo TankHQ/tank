@@ -51,7 +51,7 @@ fn pipeline_1() {
                                     "first col": {
                                         "$regex": Bson::RegularExpression(Regex {
                                             pattern: "^A.*$".into(),
-                                            options: Default::default(),
+                                            options: "s".into(),
                                         })
                                     }
                                 },
@@ -222,7 +222,7 @@ fn pipeline_2() {
                                 "$not": {
                                     "$regex": Bson::RegularExpression(Regex {
                                         pattern: "^FR.*$".into(),
-                                        options: Default::default(),
+                                        options: "s".into(),
                                     })
                                 },
                                 "$ne": Bson::Null
@@ -407,7 +407,7 @@ fn pipeline_4() {
                                     "sku": {
                                         "$regex": Bson::RegularExpression(Regex {
                                             pattern: r"^PRO.\[A\].*$".into(),
-                                            options: Default::default(),
+                                            options: "s".into(),
                                         })
                                     }
                                 },
@@ -416,7 +416,7 @@ fn pipeline_4() {
                                         "$not": {
                                             "$regex": Bson::RegularExpression(Regex {
                                                 pattern: "^TEST..*$".into(),
-                                                options: Default::default(),
+                                                options: "s".into(),
                                             })
                                         },
                                         "$ne": Bson::Null,
@@ -560,7 +560,7 @@ fn pipeline_4() {
                                 "$not": {
                                     "$regex": Bson::RegularExpression(Regex {
                                         pattern: "^SANDBOX.*$".into(),
-                                        options: Default::default(),
+                                        options: "s".into(),
                                     })
                                 },
                                 "$ne": Bson::Null,

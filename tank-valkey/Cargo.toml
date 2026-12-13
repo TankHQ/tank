@@ -42,7 +42,6 @@ tank-tests = { path = "../tank-tests", features = [
     "disable-groups",
     "disable-indexing",
     "disable-insert-select",
-    "disable-intervals",
     "disable-joins",
     "disable-json-access",
     "disable-lambda",

@@ -602,7 +602,7 @@ impl ExpressionVisitor for WriteMatchExpression<'_> {
                                     };
                                 Bson::RegularExpression(Regex {
                                     pattern: regex,
-                                    options: Default::default(),
+                                    options: "s".into(),
                                 })
                             } else {
                                 log::error!(

@@ -127,7 +127,9 @@ impl ToRedisArgs for ValueWrap<'_> {
                 .map(|(k, v)| (ValueWrap(k.as_value()), ValueWrap(v.as_value())))
                 .collect::<HashMap<_, _>>()
                 .write_redis_args(out),
-            tank_core::Value::Json(Some(v), ..) => v.to_string().write_redis_args(out),
+            tank_core::Value::Json(Some(v), ..) if !v.is_null() => {
+                v.to_string().write_redis_args(out)
+            }
             tank_core::Value::Struct(Some(v), ..) => v
                 .into_iter()
                 .map(|(k, v)| (k, ValueWrap(v.as_value())))
@@ -272,7 +274,6 @@ impl TryFrom<ValueWrap<'_>> for redis::Value {
             | tank_core::Value::Interval(..)
             | tank_core::Value::Uuid(..)
             | tank_core::Value::IpAddr(..)
-            | tank_core::Value::Json(..)
             | tank_core::Value::Unknown(..) => {
                 let tank_core::Value::Varchar(Some(v)) =
                     value.try_as(&tank_core::Value::Varchar(None))?
@@ -283,6 +284,7 @@ impl TryFrom<ValueWrap<'_>> for redis::Value {
                 };
                 redis::Value::BulkString(v.as_bytes().into())
             }
+            tank_core::Value::Json(Some(v)) => redis::Value::BulkString(v.to_string().into_bytes()),
             tank_core::Value::Blob(Some(v)) => redis::Value::BulkString(v.into_owned()),
             tank_core::Value::Array(Some(v), ..) => redis::Value::Array(
                 v.into_iter()

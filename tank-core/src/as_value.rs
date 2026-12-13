@@ -251,21 +251,28 @@ macro_rules! impl_as_value {
                                     format!("While parsing a {} from `{}`", any::type_name::<$source>(), v)
                                 }),
                                 Value::Json(Some(serde_json::Value::Number(v)), ..) => {
-                                    let integer = v.as_i128().or_else(|| {
-                                        let f = v.as_f64()?;
-                                        let max_exclusive = i128::MAX as f64 + 1.0;
-                                        (f.fract() == 0.0 && f >= i128::MIN as f64 && f < max_exclusive)
-                                            .then_some(f as i128)
-                                    });
-                                    if let Some(v) = integer
-                                        && let Ok(v) = <$source>::try_from(v)
-                                    {
-                                        return Ok(v);
+                                    if let Some(n) = v.as_i128() {
+                                        <$source>::try_from(n).map_err(|_| {
+                                            anyhow!(
+                                                "Value {v} from json number is out of range for {}",
+                                                any::type_name::<$source>(),
+                                            )
+                                        })
+                                    } else if let Some(n) = v.as_u128() {
+                                        <$source>::try_from(n).map_err(|_| {
+                                            anyhow!(
+                                                "Value {v} from json number is out of range for {}",
+                                                any::type_name::<$source>(),
+                                            )
+                                        })
+                                    } else if let Some(f) = v.as_f64() {
+                                        <$source>::decode_value(Value::Float64(Some(f)))
+                                    } else {
+                                        Err(anyhow!(
+                                            "Value {v} from json number is out of range for {}",
+                                            any::type_name::<$source>(),
+                                        ))
                                     }
-                                    Err(anyhow!(
-                                        "Value {v} from json number is out of range for {} (extracted integer is: {integer:?})",
-                                        any::type_name::<$source>(),
-                                    ))
                                 }
                                 Value::Json(Some(serde_json::Value::String(ref v)), ..) => <$source as AsValue>::parse(v),
                                 Value::Unknown(Some(ref v), ..) => <$source>::parse(v).with_context(|| {
@@ -612,6 +619,7 @@ impl_as_value!(
         | Value::Time(Some(..), ..)
         | Value::Timestamp(Some(..), ..)
         | Value::TimestampWithTimezone(Some(..), ..)
+        | Value::Interval(Some(..), ..)
         | Value::Uuid(Some(..), ..)
         | Value::IpAddr(Some(..), ..)
     ) => Ok(v.to_string()),
