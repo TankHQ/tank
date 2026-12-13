@@ -1,14 +1,8 @@
-mod init;
-
-use crate::init::init_scylladb;
-use std::sync::Mutex;
 use tank::{ConnectionPool, Driver, PoolConfig};
 use tank_scylladb::ScyllaDBDriver;
-use tank_tests::{init_logs, silent_logs};
+use tank_tests::silent_logs;
 
-static MUTEX: Mutex<()> = Mutex::new(());
-
-async fn check_url_parameters(url: &str) {
+pub async fn check_url_parameters(url: &str) {
     let driver = ScyllaDBDriver::new();
     let sep = if url.contains('?') { '&' } else { '?' };
 
@@ -123,20 +117,4 @@ async fn check_url_parameters(url: &str) {
             );
         }
     }
-}
-
-#[tokio::test]
-async fn url_parameters() {
-    init_logs();
-    let _guard = MUTEX.lock().unwrap();
-
-    // Unencrypted
-    let (url, container) = init_scylladb(false).await;
-    check_url_parameters(&url).await;
-    drop(container);
-
-    // SSL
-    let (ssl_url, container) = init_scylladb(true).await;
-    check_url_parameters(&ssl_url).await;
-    drop(container);
 }

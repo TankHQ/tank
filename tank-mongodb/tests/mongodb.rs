@@ -21,7 +21,13 @@ async fn mongodb() {
         .await
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
-    drop(container);
+    drop(pool);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove MongoDB container");
+    }
 
     // SSL
     let (url, container) = init(true).await;
@@ -30,7 +36,13 @@ async fn mongodb() {
         .await
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
-    drop(container);
+    drop(pool);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove MongoDB SSL container");
+    }
 }
 
 #[test]

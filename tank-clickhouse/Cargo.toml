@@ -7,6 +7,10 @@ license.workspace = true
 edition.workspace = true
 repository.workspace = true
 categories.workspace = true
+autotests = false
+
+[[test]]
+name = "clickhouse"
 
 [dependencies]
 anyhow.workspace = true

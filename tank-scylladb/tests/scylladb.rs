@@ -1,6 +1,10 @@
+mod connection;
 mod init;
 
-use crate::init::{execute_tests, init_scylladb};
+use crate::{
+    connection::check_url_parameters,
+    init::{execute_tests, init_scylladb},
+};
 use std::sync::Mutex;
 use tank::{Driver, PoolConfig};
 use tank_scylladb::ScyllaDBDriver;
@@ -17,19 +21,33 @@ pub async fn scylladb() {
     let (url, container) = init_scylladb(false).await;
     let driver = ScyllaDBDriver::new();
     let mut pool = driver
-        .connect_pool(url, PoolConfig::new())
+        .connect_pool(url.clone(), PoolConfig::new())
         .await
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
-    drop(container);
+    drop(pool);
+    check_url_parameters(&url).await;
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove ScyllaDB container");
+    }
 
     // SSL
     let (url, container) = init_scylladb(true).await;
     let driver = ScyllaDBDriver::new();
     let mut pool = driver
-        .connect_pool(url, PoolConfig::new())
+        .connect_pool(url.clone(), PoolConfig::new())
         .await
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
-    drop(container);
+    drop(pool);
+    check_url_parameters(&url).await;
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove ScyllaDB SSL container");
+    }
 }

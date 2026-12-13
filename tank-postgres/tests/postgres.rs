@@ -26,16 +26,29 @@ pub async fn postgres() {
     execute_tests(&mut pool).await;
     comments(&mut pool).await;
     prepared(&mut pool).await;
-    drop(container);
+    drop(pool);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove Postgres container");
+    }
 
     // SSL
     let (url, container) = init(true).await;
     let mut pool = DRIVER
-        .connect_pool(url, PoolConfig::new())
+        .connect_pool(url.clone(), PoolConfig::new())
         .await
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
-    drop(container);
+    drop(pool);
+    check_tls(&url).await;
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove Postgres SSL container");
+    }
 }
 
 #[tokio::test]
@@ -47,16 +60,10 @@ async fn wrong_url() {
     }
 }
 
-#[tokio::test]
-async fn check_tls() {
-    init_logs();
-    let _guard = MUTEX.lock().unwrap();
-
-    let (url_full, container) = init(true).await;
-    let url_full = Url::parse(&url_full).expect("Could not parse the url returned from init");
+async fn check_tls(url_full: &str) {
+    let url_full = Url::parse(url_full).expect("Could not parse the url returned from init");
     let mut url_base = url_full.clone();
     url_base.set_query(None);
-    let _container = container;
     let mut connection = PostgresConnection::connect(&DRIVER, url_full.to_string().into())
         .await
         .expect("Connection should succeed");

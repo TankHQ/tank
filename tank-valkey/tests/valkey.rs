@@ -36,7 +36,12 @@ pub async fn valkey() {
             .await
             .expect("A tank-tests test failed");
     }
-    drop(container);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove Valkey container");
+    }
 
     // SSL
     let (url, container) = init_valkey(true).await;
@@ -60,7 +65,12 @@ pub async fn valkey() {
             .await
             .expect("A tank-tests test failed");
     }
-    drop(container);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove Valkey SSL container");
+    }
 }
 
 #[tokio::test]

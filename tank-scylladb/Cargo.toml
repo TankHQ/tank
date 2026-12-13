@@ -13,9 +13,6 @@ autotests = false
 name = "cassandra"
 
 [[test]]
-name = "connection"
-
-[[test]]
 name = "scylladb"
 
 [features]

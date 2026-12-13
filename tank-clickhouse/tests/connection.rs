@@ -1,22 +1,13 @@
-mod init;
-
-use crate::init::init_clickhouse;
-use std::{pin::pin, sync::Mutex};
+use std::pin::pin;
 use tank::{
     AsValue, Connection, ConnectionPool, Driver, Entity, Executor, PoolConfig, QueryResult, Row,
     expr,
     stream::{StreamExt, TryStreamExt},
 };
 use tank_clickhouse::{ClickHouseConnection, ClickHouseDriver};
-use tank_tests::{init_logs, silent_logs};
+use tank_tests::silent_logs;
 
-static MUTEX: Mutex<()> = Mutex::new(());
-
-#[tokio::test]
-async fn prepared_null_reuse() {
-    init_logs();
-    let _guard = MUTEX.lock().unwrap();
-
+pub async fn prepared_null_reuse(url: &str) {
     #[derive(Entity, Debug, PartialEq, Clone)]
     #[tank(schema = "testing", name = "prepared_nullable")]
     struct PreparedNullable {
@@ -25,8 +16,6 @@ async fn prepared_null_reuse() {
         value: Option<i64>,
     }
 
-    let (url, container) = init_clickhouse().await;
-    let _container = container.expect("Could not launch the ClickHouse container");
     let mut connection = ClickHouseConnection::connect(&ClickHouseDriver::new(), url.into())
         .await
         .expect("Could not connect");
@@ -87,14 +76,7 @@ async fn prepared_null_reuse() {
     );
 }
 
-#[tokio::test]
-async fn url_parameters() {
-    init_logs();
-    let _guard = MUTEX.lock().unwrap();
-
-    let (url, container) = init_clickhouse().await;
-    let _container = container.expect("Could not launch the ClickHouse container");
-
+pub async fn url_parameters(url: &str) {
     let driver = ClickHouseDriver::new();
 
     // The default database is used when the URL has no path.
@@ -130,26 +112,7 @@ async fn url_parameters() {
     }
 }
 
-#[tokio::test]
-async fn wrong_url() {
-    init_logs();
-    silent_logs! {
-        assert!(
-            ClickHouseConnection::connect(
-                &ClickHouseDriver::new(),
-                "postgres://some_value".into(),
-            )
-            .await
-            .is_err()
-        );
-    }
-}
-
-#[tokio::test]
-async fn statement_results() {
-    let _guard = MUTEX.lock().unwrap();
-    let (url, container) = init_clickhouse().await;
-    let _container = container.expect("Could not launch the ClickHouse container");
+pub async fn statement_results(url: &str) {
     let mut connection = ClickHouseConnection::connect(&ClickHouseDriver::new(), url.into())
         .await
         .unwrap();
@@ -183,14 +146,7 @@ async fn statement_results() {
     assert!(rows.iter().all(|r| matches!(r, QueryResult::Row(_))));
 }
 
-#[tokio::test]
-async fn connection_settings() {
-    init_logs();
-    let _guard = MUTEX.lock().unwrap();
-
-    let (url, container) = init_clickhouse().await;
-    let _container = container.expect("Could not launch the ClickHouse container");
-
+pub async fn connection_settings(url: &str) {
     let mut connection = ClickHouseConnection::connect(&ClickHouseDriver::new(), url.into())
         .await
         .expect("Could not connect");

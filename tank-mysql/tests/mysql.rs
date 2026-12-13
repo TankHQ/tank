@@ -26,7 +26,13 @@ pub async fn mysql() {
     execute_tests(&mut pool).await;
     comments(&mut pool).await;
     prepared(&mut pool).await;
-    drop(container);
+    drop(pool);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove MySQL container");
+    }
 
     // SSL
     let (ssl_url, container) = init_mysql(true).await;
@@ -61,5 +67,11 @@ pub async fn mysql() {
     execute_tests(&mut pool).await;
     comments(&mut pool).await;
     prepared(&mut pool).await;
-    drop(container);
+    drop(pool);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove MySQL SSL container");
+    }
 }

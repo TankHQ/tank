@@ -26,7 +26,13 @@ pub async fn mariadb() {
     execute_tests(&mut pool).await;
     comments(&mut pool).await;
     prepared(&mut pool).await;
-    drop(container);
+    drop(pool);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove MariaDB container");
+    }
 
     // SSL
     let (ssl_url, container) = init_mariadb(true).await;
@@ -62,5 +68,11 @@ pub async fn mariadb() {
     execute_tests(&mut pool).await;
     comments(&mut pool).await;
     prepared(&mut pool).await;
-    drop(container);
+    drop(pool);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove MariaDB SSL container");
+    }
 }

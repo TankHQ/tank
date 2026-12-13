@@ -35,7 +35,12 @@ pub async fn redis() {
             .await
             .expect("A tank-tests test failed");
     }
-    drop(container);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove Redis container");
+    }
 
     // SSL
     let (ssl_url, container) = init_redis(true).await;
@@ -59,5 +64,10 @@ pub async fn redis() {
             .await
             .expect("A tank-tests test failed");
     }
-    drop(container);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove Redis SSL container");
+    }
 }

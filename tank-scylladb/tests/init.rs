@@ -1,5 +1,5 @@
-// Shared by the `scylladb`, `cassandra` and `connection` test binaries, so
-// each sees the others' helpers as dead code.
+// Shared by the `scylladb` and `cassandra` test binaries, so
+// each sees the other's helpers as dead code.
 #![allow(dead_code)]
 #[path = "paging.rs"]
 mod paging;

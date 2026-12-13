@@ -21,7 +21,13 @@ pub async fn cassandra() {
         .await
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
-    drop(container);
+    drop(pool);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove Cassandra container");
+    }
 
     // SSL
     let (ssl_url, container) = init_cassandra(true).await;
@@ -31,5 +37,11 @@ pub async fn cassandra() {
         .await
         .expect("Failed to connect");
     execute_tests(&mut pool).await;
-    drop(container);
+    drop(pool);
+    if let Some(container) = container {
+        container
+            .rm()
+            .await
+            .expect("Failed to remove Cassandra SSL container");
+    }
 }
