@@ -149,9 +149,6 @@ impl Connection for ScyllaDBConnection {
                 session = session.use_keyspace(keyspace, true);
             }
         }
-        if CryptoProvider::get_default().is_none() {
-            let _ = default_provider().install_default();
-        }
         let mut root_store = RootCertStore::empty();
         let mut client_certs = Vec::new();
         let mut client_key = None;
@@ -314,7 +311,14 @@ impl Connection for ScyllaDBConnection {
         }
 
         if ssl {
-            let builder = ClientConfig::builder().with_root_certificates(root_store);
+            let builder = ClientConfig::builder_with_provider(
+                CryptoProvider::get_default()
+                    .cloned()
+                    .unwrap_or_else(|| Arc::new(default_provider())),
+            )
+            .with_safe_default_protocol_versions()
+            .context(context)?
+            .with_root_certificates(root_store);
             let config = match (client_certs.is_empty(), client_key) {
                 (false, Some(key)) => builder
                     .with_client_auth_cert(client_certs, key)
