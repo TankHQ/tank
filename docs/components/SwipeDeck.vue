@@ -104,8 +104,12 @@
         let groups = [...root.value.querySelectorAll(":scope > .vp-code-group")]
         for (let i = cards.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1))
-            [cards[i], cards[j]] = [cards[j], cards[i]]
-            [groups[i], groups[j]] = [groups[j], groups[i]]
+            const card = cards[i]
+            cards[i] = cards[j]
+            cards[j] = card
+            const group = groups[i]
+            groups[i] = groups[j]
+            groups[j] = group
         }
         sync()
         terminal.value?.init(groups)
