@@ -39,7 +39,7 @@ Tank's `#[tank(...)]` attributes configure tables and columns. DDL and constrain
 - <Badge type="tip" text="field" /> `unique`: Field-level unique constraint.
 - <Badge type="tip" text="field" /> `clustering_key`: Marks an existing primary-key field as a clustering key for ScyllaDB/Cassandra. Declare partition-key fields before clustering-key fields.
 - <Badge type="tip" text="field" /> `type_override = (postgres = "TEXT", mysql = "VARCHAR(128)")`: Override column type in DDL (support depends on the driver). Keys are `postgres` (or `postgresql`), `sqlite`, `mysql`, `mariadb`, `duckdb`, `clickhouse`, `scylladb` and `cassandra`.
-- <Badge type="tip" text="field" /> `conversion_type = T`: Controls how a field is stored and loaded. `T` must implement `AsValue` and `From` conversions to and from the field type. Recognized field types may also need a matching `type_override` when changing representation.
+- <Badge type="tip" text="field" /> `conversion_type = T`: Controls how a field is stored and loaded, and determines its database column type via `T::as_empty_value()`. `T` must implement `AsValue` and `From` conversions to and from the field type.
 - <Badge type="tip" text="field" /> `ignore`: Excludes the field from storage and decoding. It retains the entity's `Default` value, or the field's default when the entity has no `Default` implementation.
 - <Badge type="tip" text="field" /> `default = expression`: Column default expression, convertible to `DefaultValueType`.
 - <Badge type="tip" text="field" /> `references = OtherEntity::column`: Foreign key reference.

@@ -5,8 +5,10 @@ use std::{
     collections::BTreeMap,
     fmt::{self, Debug},
 };
-use syn::{Error, Expr, ExprLit, Field, Ident, Lit, LitStr, Result, Token, Type, parenthesized};
-use tank_core::{Action, PrimaryKeyType, TypeDecoded, ValueOwned, decode_type};
+use syn::{
+    Error, Expr, ExprLit, Field, Ident, Lit, LitStr, Result, Token, Type, TypePath, parenthesized,
+};
+use tank_core::{Action, PrimaryKeyType, TypeDecoded, ValueOwned, decode_type, matches_path};
 
 pub(crate) struct ColumnMetadata {
     pub(crate) ident: Ident,
@@ -195,14 +197,30 @@ pub fn decode_column(field: &Field) -> Result<ColumnMetadata> {
         }
     }
     if !metadata.ignored {
-        let TypeDecoded { value, nullable } = match &field.ty {
-            Type::Path(..) | Type::Array(..) => decode_type(&field.ty)?,
-            Type::Reference(v) => decode_type(&v.elem)?,
-            Type::Ptr(v) => decode_type(&v.elem)?,
-            _ => Default::default(),
-        };
-        metadata.value = value;
-        metadata.nullable = nullable;
+        if let Some(conversion_type) = &metadata.conversion_type {
+            let field_nullable = decode_type(&field.ty)
+                .map(|decoded| decoded.nullable)
+                .unwrap_or_else(|_| {
+                    matches!(
+                        &field.ty,
+                        Type::Path(TypePath { path, .. })
+                            if matches_path(path, &["std", "option", "Option"])
+                    )
+                });
+            let conversion_nullable = decode_type(conversion_type)
+                .map(|decoded| decoded.nullable)
+                .unwrap_or(false);
+            metadata.nullable = field_nullable || conversion_nullable;
+        } else {
+            let TypeDecoded { value, nullable } = match &field.ty {
+                Type::Path(..) | Type::Array(..) => decode_type(&field.ty)?,
+                Type::Reference(v) => decode_type(&v.elem)?,
+                Type::Ptr(v) => decode_type(&v.elem)?,
+                _ => Default::default(),
+            };
+            metadata.value = value;
+            metadata.nullable = nullable;
+        }
     }
     Ok(metadata)
 }

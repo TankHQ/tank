@@ -222,3 +222,112 @@ fn entity_decoding_order() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn recognized_field_conversion() -> Result<()> {
+    struct FixedAscii<const N: usize>([u8; N]);
+
+    impl<const N: usize> AsValue for FixedAscii<N> {
+        fn as_empty_value() -> tank::ValueOwned {
+            Value::Varchar(None)
+        }
+
+        fn as_value<'a>(self) -> Value<'a>
+        where
+            Self: 'a,
+        {
+            let text = std::str::from_utf8(&self.0)
+                .unwrap_or_default()
+                .trim_end_matches('\0');
+            Value::Varchar((!text.is_empty()).then(|| text.to_owned().into()))
+        }
+
+        fn decode_value(value: impl AsValue) -> Result<Self> {
+            let mut bytes = [0u8; N];
+            if let Some(text) = Option::<String>::decode_value(value)? {
+                let len = std::cmp::min(text.len(), N);
+                bytes[..len].copy_from_slice(&text.as_bytes()[..len]);
+            }
+            Ok(Self(bytes))
+        }
+    }
+
+    impl<const N: usize> From<[u8; N]> for FixedAscii<N> {
+        fn from(value: [u8; N]) -> Self {
+            Self(value)
+        }
+    }
+
+    impl<const N: usize> From<FixedAscii<N>> for [u8; N] {
+        fn from(value: FixedAscii<N>) -> Self {
+            value.0
+        }
+    }
+
+    struct OptionalFixedAscii<const N: usize>(Option<[u8; N]>);
+
+    impl<const N: usize> AsValue for OptionalFixedAscii<N> {
+        fn as_empty_value() -> tank::ValueOwned {
+            Value::Varchar(None)
+        }
+
+        fn as_value<'a>(self) -> Value<'a>
+        where
+            Self: 'a,
+        {
+            match self.0 {
+                Some(bytes) => FixedAscii(bytes).as_value(),
+                None => Value::Varchar(None),
+            }
+        }
+
+        fn decode_value(value: impl AsValue) -> Result<Self> {
+            Ok(Self(Option::<String>::decode_value(value)?.map(|text| {
+                let mut bytes = [0u8; N];
+                let len = std::cmp::min(text.len(), N);
+                bytes[..len].copy_from_slice(&text.as_bytes()[..len]);
+                bytes
+            })))
+        }
+    }
+
+    impl<const N: usize> From<Option<[u8; N]>> for OptionalFixedAscii<N> {
+        fn from(value: Option<[u8; N]>) -> Self {
+            Self(value)
+        }
+    }
+
+    impl<const N: usize> From<OptionalFixedAscii<N>> for Option<[u8; N]> {
+        fn from(value: OptionalFixedAscii<N>) -> Self {
+            value.0
+        }
+    }
+
+    #[derive(tank::Entity, Debug, PartialEq)]
+    struct Security {
+        #[tank(primary_key)]
+        id: i64,
+        #[tank(conversion_type = FixedAscii<12>)]
+        ticker: [u8; 12],
+        #[tank(conversion_type = OptionalFixedAscii<4>)]
+        mic: Option<[u8; 4]>,
+    }
+
+    assert_eq!(Security::columns()[1].value, Value::Varchar(None));
+    assert!(!Security::columns()[1].nullable);
+    assert_eq!(Security::columns()[2].value, Value::Varchar(None));
+    assert!(Security::columns()[2].nullable);
+
+    let mut ticker = [0u8; 12];
+    ticker[..4].copy_from_slice(b"AAPL");
+    let item = Security {
+        id: 1,
+        ticker,
+        mic: Some(*b"XNAS"),
+    };
+    let values: Vec<_> = item.row_values().collect();
+    assert_eq!(values[1], "AAPL".as_value());
+    assert_eq!(values[2], "XNAS".as_value());
+    assert_eq!(Security::from_row(item.row())?, item);
+    Ok(())
+}

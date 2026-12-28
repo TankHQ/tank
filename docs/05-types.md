@@ -103,7 +103,7 @@ Here’s a `host:port` example that encodes a network address as a string that m
 ### Example: Conversion Type
 When the custom type lives outside your crate or when you want to change the serialization logic for known types, you can use a conversion wrapper type that implements `AsValue`.
 
-For recognized field types, changing the stored representation may also require a matching `type_override`. One `AsValue` implementation handles both `MethodWrap` and `MethodWrap::<Option<Method>>`. `TryFrom` rejects SQL `NULL` for required methods, while optional methods preserve it as `None`. The example uses `http::Method`, also re-exported as `reqwest::Method`.
+One `AsValue` implementation handles both `MethodWrap` and `MethodWrap::<Option<Method>>`. `TryFrom` rejects SQL `NULL` for required methods, while optional methods preserve it as `None`. The example uses `http::Method`, also re-exported as `reqwest::Method`.
 
 <<< @/../tests/conversion_type.rs#method-conversion
 

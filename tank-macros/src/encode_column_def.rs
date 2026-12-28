@@ -6,12 +6,10 @@ use tank_core::{Value, quote_btree_map, quote_option};
 
 pub fn encode_column_def(metadata: &ColumnMetadata, column_ref: TokenStream) -> TokenStream {
     let type_override = quote_btree_map(&metadata.type_override);
-    let value = if matches!(metadata.value, Value::Unknown(..)) {
-        let ty = if let Some(conversion_type) = &metadata.conversion_type {
-            conversion_type
-        } else {
-            &metadata.ty
-        };
+    let value = if let Some(conversion_type) = &metadata.conversion_type {
+        quote!(<#conversion_type as ::tank::AsValue>::as_empty_value())
+    } else if matches!(metadata.value, Value::Unknown(..)) {
+        let ty = &metadata.ty;
         quote!(<#ty as ::tank::AsValue>::as_empty_value())
     } else {
         metadata.value.to_token_stream()
