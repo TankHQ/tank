@@ -15,7 +15,7 @@ bundled = ["libduckdb-sys/bundled"]
 [dependencies]
 anyhow.workspace = true
 futures.workspace = true
-libduckdb-sys = { version = "1.20000", default-features = false, features = [
+libduckdb-sys = { version = "1.20001", default-features = false, features = [
     "buildtime_bindgen",
     "capi-v1",
 ] }

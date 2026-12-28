@@ -23,7 +23,7 @@ anyhow.workspace = true
 async-stream.workspace = true
 futures.workspace = true
 log.workspace = true
-redis = { version = "1.0.4", features = [
+redis = { version = "1.8.6", features = [
     "aio",
     "rust_decimal",
     "tls-rustls-webpki-roots",
