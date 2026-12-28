@@ -1,74 +1,41 @@
-use crate::{ValueWrap, util::postgres_type_to_value};
+use crate::TankParam;
 use anyhow::anyhow;
 use std::{
     any::Any,
-    borrow::Cow,
     fmt::{self, Debug, Display},
-    mem,
 };
-use tank_core::{AsValue, CollectionType, Prepared, Result, RowLabels, Value, ValueOwned};
-use tokio_postgres::Statement;
+use tank_core::{AsValue, Prepared, Result, ValueOwned};
 
 /// Postgres prepared statement.
 #[derive(Debug)]
 pub struct PostgresPrepared {
-    pub(crate) statement: Statement,
-    pub(crate) labels: RowLabels,
+    pub(crate) sql: String,
     pub(crate) params: Vec<ValueOwned>,
+    pub(crate) encoded_params: Vec<TankParam>,
     pub(crate) index: u64,
 }
 
 impl PostgresPrepared {
-    pub(crate) fn new(statement: Statement) -> Self {
-        let labels = statement
-            .columns()
-            .iter()
-            .map(|c| c.name().to_string())
-            .collect();
+    pub(crate) fn new(sql: String) -> Self {
         Self {
-            statement,
-            labels,
+            sql,
             params: Vec::new(),
+            encoded_params: Vec::new(),
             index: 0,
         }
     }
 
+    /// Encodes the bound values into wtx parameters.
     #[inline]
-    pub(crate) fn take_params(&mut self) -> Result<Vec<ValueWrap<'static>>> {
+    pub(crate) fn encode_params(&mut self) -> Result<()> {
         self.index = 0;
         if self.params.is_empty() {
-            return Ok(Vec::new());
+            self.encoded_params.clear();
+            return Ok(());
         }
-        let types = self.statement.params();
-        mem::take(&mut self.params)
-            .into_iter()
-            .enumerate()
-            .map(|(i, param)| {
-                let Some(t) = types.get(i) else {
-                    return Err(anyhow!(
-                        "Parameter {i} has no corresponding PostgreSQL type"
-                    ));
-                };
-                let mut target = postgres_type_to_value(t);
-                if matches!(target, Value::List(..)) {
-                    // Postgres array OIDs do not encode dimensionality, so match the bound value's depth.
-                    let mut inner = &param;
-                    while let Value::Array(_, collection) | Value::List(_, collection) = inner {
-                        inner = &collection.element;
-                        if matches!(inner, Value::Array(..) | Value::List(..)) {
-                            target = Value::List(
-                                None,
-                                Box::new(CollectionType {
-                                    element: target,
-                                    len: 0,
-                                }),
-                            );
-                        }
-                    }
-                }
-                Ok(ValueWrap(Cow::Owned(param.try_as(&target)?)))
-            })
-            .collect()
+        let result = TankParam::encode_all(&self.params, &mut self.encoded_params);
+        self.params.clear();
+        result
     }
 }
 
@@ -96,15 +63,23 @@ impl Prepared for PostgresPrepared {
     }
 
     fn bind_index(&mut self, value: impl AsValue, index: u64) -> Result<&mut Self> {
-        let len = self.statement.params().len();
-        self.params.resize_with(len, Default::default);
-        let target = usize::try_from(index)
-            .ok()
-            .and_then(|i| self.params.get_mut(i))
-            .ok_or_else(|| {
-                anyhow!("Index {index} cannot be bound, the query has only {len} parameters")
-            })?;
-        *target = value.as_value().into_owned();
+        let idx = usize::try_from(index).map_err(|_| {
+            anyhow!(
+                "Index {index} cannot be bound, only {} parameters are currently bound",
+                self.params.len(),
+            )
+        })?;
+        if idx > self.params.len() {
+            return Err(anyhow!(
+                "Index {index} cannot be bound, only {} parameters are currently bound",
+                self.params.len(),
+            ));
+        }
+        if let Some(slot) = self.params.get_mut(idx) {
+            *slot = value.as_value().into_owned();
+        } else {
+            self.params.push(value.as_value().into_owned());
+        }
         self.index = index.saturating_add(1);
         Ok(self)
     }
@@ -112,7 +87,6 @@ impl Prepared for PostgresPrepared {
 
 impl Display for PostgresPrepared {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("PostgresPrepared: ")?;
-        self.statement.fmt(f)
+        write!(f, "PostgresPrepared: {}", self.sql)
     }
 }
